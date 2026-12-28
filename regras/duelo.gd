@@ -1,0 +1,100 @@
+extends RefCounted
+## A partida: dois campos no mesmo relógio, as ondas e as almas que viram ataque.
+## Toda ordem passa por manda() e fica gravada em "ordens". Refazer as mesmas ordens
+## com a mesma semente dá a mesma partida: é a base do duelo contra gravações.
+
+const D = preload("res://regras/dados.gd")
+const Campo = preload("res://regras/campo.gd")
+const Rival = preload("res://regras/rival.gd")
+
+var campos: Array[Campo] = [Campo.new(), Campo.new()]
+var rivais: Array = [null, null]
+var passo := 0
+var tempo := 0.0
+var onda := 0
+## -1 em jogo, 0 ou 1 quem venceu, 2 empate
+var vencedor := -1
+var ordens: Array[Dictionary] = []
+
+
+func poe_rival(lado: int, nivel: String, semente: int) -> void:
+	rivais[lado] = Rival.new(self, lado, nivel, semente)
+	campos[lado].ouro_mult = D.RIVAIS[nivel].ouro
+
+
+func manda(lado: int, ordem: Dictionary) -> bool:
+	if vencedor != -1:
+		return false
+	var c := campos[lado]
+	var ok := false
+	match ordem.o:
+		"construir": ok = c.construir(ordem.lugar, ordem.tipo)
+		"melhorar": ok = c.melhorar(ordem.lugar)
+		"vender": ok = c.vender(ordem.lugar)
+		"mover": ok = c.mover(ordem.p)
+		"golpe": ok = c.golpe()
+		"muralha": ok = c.muralha(ordem.p)
+		"enviar": ok = _enviar(lado, ordem.qual)
+	if ok:
+		ordens.append({"passo": passo, "lado": lado, "ordem": ordem})
+	return ok
+
+
+func _enviar(lado: int, qual: int) -> bool:
+	if qual < 0 or qual >= D.ENVIOS.size():
+		return false
+	var c := campos[lado]
+	var d: Dictionary = D.ENVIOS[qual]
+	if c.almas < d.custo or c.envio_espera > 0.0 or onda == 0:
+		return false
+	c.almas -= d.custo
+	c.envio_espera = D.ENVIO_ESPERA
+	campos[1 - lado].por_na_fila(d.tipo, d.quantos, 0.7, 1.5, true)
+	campos[1 - lado].eventos.append({"e": "invasao", "qual": qual, "p": D.CAMINHO[0]})
+	return true
+
+
+func falta_onda() -> float:
+	if onda >= D.ONDAS.size():
+		return 0.0
+	return D.PRIMEIRA_ONDA + onda * D.ENTRE_ONDAS - tempo
+
+
+func anda() -> void:
+	if vencedor != -1:
+		return
+	for r in rivais:
+		if r != null:
+			r.anda(D.PASSO)
+	passo += 1
+	tempo = passo * D.PASSO
+	if onda < D.ONDAS.size() and falta_onda() <= 0.0:
+		onda += 1
+		for c in campos:
+			c.onda = onda
+			if onda > 1:
+				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
+			for g in D.ONDAS[onda - 1]:
+				c.por_na_fila(g[0], g[1], g[2], g[3], false)
+			c.eventos.append({"e": "onda", "p": D.CAMINHO[0]})
+	for c in campos:
+		c.anda(D.PASSO)
+	_confere_fim()
+
+
+func _confere_fim() -> void:
+	var a := campos[0]
+	var b := campos[1]
+	if a.chama <= 0 or b.chama <= 0:
+		vencedor = 2 if a.chama == b.chama else (1 if a.chama <= 0 else 0)
+		return
+	var limpo := onda >= D.ONDAS.size() and a.fila.is_empty() and b.fila.is_empty() \
+		and a.inimigos.is_empty() and b.inimigos.is_empty()
+	if not limpo and tempo < D.TEMPO_MAXIMO:
+		return
+	if a.chama != b.chama:
+		vencedor = 0 if a.chama > b.chama else 1
+	elif a.mortes != b.mortes:
+		vencedor = 0 if a.mortes > b.mortes else 1
+	else:
+		vencedor = 2

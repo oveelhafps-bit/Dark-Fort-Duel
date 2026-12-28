@@ -1,0 +1,109 @@
+# Gera o APK do Dark Fort Duel a cada envio para a main e põe na página de versões.
+name: Construir APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: construir
+  cancel-in-progress: true
+
+env:
+  GODOT: "4.8"
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot guardado de uma construção anterior
+        id: modelos
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-stable-android-v1
+
+      - name: Baixar o Godot oficial (só quando não está guardado)
+        if: steps.modelos.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT}-stable
+          modelos=~/.local/share/godot/export_templates/${GODOT}.stable
+          mkdir -p ~/godot $modelos
+          cd ~/godot
+          curl -sSfL -o somas.txt $base/SHA512-SUMS.txt
+          for f in Godot_v${GODOT}-stable_linux.x86_64.zip Godot_v${GODOT}-stable_export_templates.tpz; do
+            curl -sSfL -o $f $base/$f
+            grep " $f\$" somas.txt | sha512sum -c -
+          done
+          unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT}-stable_linux.x86_64 godot
+          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d $modelos
+          rm -f *.zip *.tpz
+
+      # Chave só para os APKs de teste: sempre a mesma, para a versão nova instalar por cima da antiga.
+      # Para a Play Store, criar outra e guardar fora do repositório.
+      - name: Chave de teste (criada uma vez)
+        run: |
+          set -e
+          if [ ! -f android/teste.keystore ]; then
+            mkdir -p android
+            keytool -genkeypair -keystore android/teste.keystore -alias teste -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android -dname "CN=Dark Fort Duel (teste)"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f android/teste.keystore
+            git commit -m "Chave dos APKs de teste (criada pela construção automática)"
+            git push
+          fi
+
+      - name: Configurar o Android para o Godot
+        run: |
+          mkdir -p ~/.config/godot
+          for v in 4 ${GODOT}; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-$v.tres
+          done
+
+      - name: Conferir as regras
+        run: |
+          ~/godot/godot --headless --path . --import || true
+          ~/godot/godot --headless --path . -s res://testes/regras.gd
+
+      - name: Gerar o APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/teste.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: teste
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -e
+          n=${{ github.run_number }}
+          sed -i "s/^version\/code=.*/version\/code=$n/; s/^version\/name=.*/version\/name=\"0.$n\"/" export_presets.cfg
+          mkdir -p construcao
+          touch construcao/.gdignore android/.gdignore
+          ~/godot/godot --headless --path . --export-release "Android" construcao/DarkFortDuel.apk
+          test -s construcao/DarkFortDuel.apk
+
+      - name: Conferir o APK (assinatura, nome e celulares aceitos)
+        run: |
+          set -e
+          f=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
+          $f/apksigner verify --print-certs construcao/DarkFortDuel.apk | head -3
+          $f/aapt2 dump badging construcao/DarkFortDuel.apk | grep -E "^package|sdkVersion|targetSdk|application-label:|native-code|uses-permission|orientation|landscape" || true
+          ls -la construcao
+
+      - name: APK na página de versões
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ultima-versao --yes --cleanup-tag || true
+          gh release create ultima-versao construcao/DarkFortDuel.apk --target "$(git rev-parse HEAD)" \
+            --title "Dark Fort Duel 0.${{ github.run_number }}" --notes "APK de teste para Android." --latest

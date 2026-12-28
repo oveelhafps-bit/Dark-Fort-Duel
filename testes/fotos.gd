@@ -1,0 +1,144 @@
+extends SceneTree
+## Joga pela tela, com toques de verdade, confere cada um e tira fotos.
+## Rodar: godot --path . --position 5000,5000 -s res://testes/fotos.gd -- C:/pasta
+
+const D = preload("res://regras/dados.gd")
+
+var pasta := "user://"
+var cena
+var erros := 0
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		pasta = args[0]
+	_roda()
+
+
+func confere(nome: String, ok: bool) -> void:
+	print(("certo: " if ok else "ERRO: ") + nome)
+	if not ok:
+		erros += 1
+
+
+func toca(p: Vector2) -> void:
+	var tela: Vector2 = root.get_final_transform() * (p + cena.position)
+	for aperta in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = aperta
+		ev.position = tela
+		ev.global_position = tela
+		Input.parse_input_event(ev)
+		await process_frame
+	await process_frame
+
+
+func foto(nome: String) -> void:
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(pasta.path_join(nome + ".png"))
+
+
+## Adianta a partida sem esperar o relógio da tela.
+func adianta(segundos: float) -> void:
+	for i in int(segundos / D.PASSO):
+		cena.duelo.anda()
+		if i % 30 == 0:
+			cena._ouve(cena.duelo.campos[0])
+	cena.duelo.campos[0].eventos.clear()
+	for i in 12:
+		await process_frame
+
+
+func _roda() -> void:
+	await process_frame
+	cena = load("res://jogo/principal.tscn").instantiate()
+	root.add_child(cena)
+	await process_frame
+	for i in 40:
+		cena.duelo.anda()
+	await adianta(50)
+	await foto("1_menu")
+	await toca(cena._r_nivel(1).get_center())
+	confere("começa contra o rival normal", cena.estado == "jogo" and cena.nivel == "normal")
+	var c = cena.duelo.campos[0]
+	await toca(D.LUGARES[4])
+	confere("abre o menu de construir", cena.menu_lugar == 4)
+	await foto("2_construir")
+	await toca(cena._r_opcao(0, 4).get_center())
+	confere("constrói arqueiros", c.torres[4] != null and c.torres[4].tipo == "arqueiros" and cena.menu_lugar == -1)
+	await toca(D.LUGARES[2])
+	await toca(cena._r_opcao(1, 4).get_center())
+	confere("constrói braseiro", c.torres[2] != null and c.torres[2].tipo == "braseiro")
+	await toca(Vector2(500, 330))
+	confere("herói anda", c.heroi.destino.distance_to(Vector2(500, 330)) < 2.0)
+	await adianta(24)
+	await foto("3_onda1")
+	c.ouro += 2000
+	c.almas += 200
+	await toca(D.LUGARES[1])
+	await toca(cena._r_opcao(2, 4).get_center())
+	await toca(D.LUGARES[5])
+	await toca(cena._r_opcao(3, 4).get_center())
+	await toca(D.LUGARES[6])
+	await toca(cena._r_opcao(3, 4).get_center())
+	confere("constrói sino e balistas", c.torres[1].tipo == "sino" and c.torres[5].tipo == "balista" and c.torres[6].tipo == "balista")
+	await toca(D.LUGARES[4])
+	await foto("4_melhorar")
+	await toca(cena._r_opcao(0, 2).get_center())
+	confere("melhora", c.torres[4].nivel == 1)
+	await toca(cena._r_envio(0).get_center())
+	confere("envia a matilha", cena.duelo.campos[1].fila.any(func(f): return f.enviado))
+	await adianta(105)
+	cena.efeitos.clear()
+	for i in 60:
+		await process_frame
+	await toca(cena.R_MURALHA)
+	confere("mira a muralha", cena.mirando)
+	await toca(Vector2(480, 300))
+	confere("ergue a muralha", c.muralhas.size() == 1 and not cena.mirando)
+	await toca(cena.R_GOLPE)
+	confere("golpe", c.heroi.golpe > 0.0)
+	for i in 15:
+		await process_frame
+	await foto("5_briga")
+	await toca(cena.R_PAUSA.get_center())
+	var passo: int = cena.duelo.passo
+	for i in 10:
+		await process_frame
+	confere("pausa para o jogo", cena.estado == "pausa" and cena.duelo.passo == passo)
+	await toca(cena._r_fim(0).get_center())
+	confere("continua", cena.estado == "jogo")
+	c.chama = 20
+	while cena.duelo.vencedor == -1 and not c.inimigos.any(func(e): return e.tipo == "rei" and e.prog > 420.0):
+		cena.duelo.anda()
+	c.eventos.clear()
+	for i in 8:
+		await process_frame
+	await foto("6_rei")
+	# Quadros por segundo com a tela cheia
+	var ini := Time.get_ticks_usec()
+	for i in 120:
+		await process_frame
+	print("quadro médio: %.1f ms" % ((Time.get_ticks_usec() - ini) / 120000.0))
+	while cena.duelo.vencedor == -1:
+		cena.duelo.anda()
+	for i in 5:
+		await process_frame
+	confere("chega ao fim", cena.estado == "fim")
+	await foto("7_fim")
+	await toca(cena._r_fim(1).get_center())
+	confere("volta ao menu", cena.estado == "menu")
+	# Celular comprido (20:9) e tablet (4:3)
+	for f in [[Vector2i(1600, 720), "8_comprido"], [Vector2i(1024, 768), "9_tablet"]]:
+		root.size = f[0]
+		for i in 5:
+			await process_frame
+		await toca(cena._r_nivel(0).get_center())
+		confere("toque certo em " + f[1], cena.estado == "jogo")
+		await adianta(25)
+		await foto(f[1])
+		cena.estado = "menu"
+	print("TELA: %d erros" % erros)
+	quit(1 if erros > 0 else 0)
