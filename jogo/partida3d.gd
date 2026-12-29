@@ -6,9 +6,12 @@ const M = preload("res://jogo/malhas3d.gd")
 
 const B = preload("res://jogo/boneco3d.gd")
 const VOO := 1.25
+## Só o desenho das torres cresce; alcance e lugar são os das regras
+const TORRE := 1.24
 
-var m_boneco: StandardMaterial3D
 var m_gente: ShaderMaterial
+var m_torre: ShaderMaterial
+var m_peca: ShaderMaterial
 var copias := {}
 var conta := {}
 var torres_no: Array = []
@@ -33,15 +36,16 @@ var _deitado: Basis
 func _ready() -> void:
 	super()
 	_deitado = Basis(Vector3.RIGHT, -PI / 2.0)
-	m_boneco = StandardMaterial3D.new()
-	m_boneco.vertex_color_use_as_albedo = true
-	m_boneco.vertex_color_is_srgb = true
-	m_boneco.roughness = 0.55
-	m_boneco.metallic_specular = 0.6
 	m_gente = B.material()
 	m_gente.set_shader_parameter("claro", 0.55)
 	m_gente.set_shader_parameter("forca_contorno", 1.6)
 	m_gente.next_pass = B.contorno()
+	m_torre = B.torre_material()
+	m_torre.set_shader_parameter("claro", 0.95)
+	m_torre.set_shader_parameter("forca_contorno", 1.6)
+	m_torre.next_pass = m_gente.next_pass
+	m_peca = m_torre.duplicate()
+	m_peca.set_shader_parameter("neve", 0.0)
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
 			var n: String = tipo + "_" + p
@@ -58,12 +62,12 @@ func _ready() -> void:
 	for i in D.LUGARES.size():
 		var no := MeshInstance3D.new()
 		no.position = lugar3(D.LUGARES[i])
-		no.material_override = m_pedra
+		no.material_override = m_torre
 		no.visible = false
 		no.layers = 9
 		add_child(no)
 		var pe := MeshInstance3D.new()
-		pe.material_override = m_boneco
+		pe.material_override = m_peca
 		pe.visible = false
 		pe.layers = 9
 		add_child(pe)
@@ -171,6 +175,9 @@ func alivia(n: int) -> void:
 		f.visible = n < 2
 	sol.shadow_enabled = n < 3
 	m_gente.next_pass = B.contorno() if n < 2 else null
+	m_torre.next_pass = m_gente.next_pass
+	m_peca.next_pass = m_gente.next_pass
+	torre_qual.fill("")
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
@@ -230,7 +237,7 @@ func ouve(ev: Dictionary) -> void:
 
 ## Ponta da arma ou topo da torre, de onde sai o tiro.
 func _boca(tipo: String, nivel: int) -> float:
-	return {"arqueiros": 1.75 + nivel * 0.18, "braseiro": 1.4 + nivel * 0.15, "sino": 0.9, "balista": 1.3 + nivel * 0.2}[tipo]
+	return TORRE * {"arqueiros": 1.75 + nivel * 0.18, "braseiro": 1.4 + nivel * 0.15, "sino": 0.9, "balista": 1.3 + nivel * 0.2}[tipo]
 
 
 ## "passo" é a fração do passo das regras já andada, para o movimento ficar liso.
@@ -278,10 +285,11 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			torre_qual[i] = qual
 			torres_no[i].visible = tr != null
 			if tr != null:
-				torres_no[i].mesh = M.pega(qual)
-			pe.visible = tr != null and (tr.tipo == "sino" or tr.tipo == "balista")
+				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 2 else "")
+			pe.visible = tr != null and tr.tipo != "braseiro"
 			if pe.visible:
-				pe.mesh = M.pega(tr.tipo + "_peca")
+				pe.mesh = B.malha("%s_peca_%d" % [tr.tipo, tr.nivel], "_l" if leveza >= 2 else "")
+				pe.rotation = Vector3(0, giro_torre[i], 0) if tr.tipo != "sino" else Vector3.ZERO
 		if tr == null:
 			var f := 0.55 + 0.25 * sin(t * 3.0)
 			_anel(p, 0.40, Color(1.0, 0.75, 0.4, 1.4 if marcado == i else f * 0.55))
@@ -291,21 +299,30 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		nasce[i] = minf(nasce[i] + dt * 2.6, 1.0)
 		var n: float = nasce[i] - 1.0
 		var sobe := 1.0 + 2.7 * n * n * n + 1.7 * n * n
-		torres_no[i].scale = Vector3(lerpf(0.8, 1.0, sobe), maxf(sobe, 0.05), lerpf(0.8, 1.0, sobe))
+		torres_no[i].scale = Vector3(lerpf(0.8, 1.0, sobe), maxf(sobe, 0.05), lerpf(0.8, 1.0, sobe)) * TORRE
 		pe.scale = torres_no[i].scale
 		var recuo: float = recuos.get(i, 0.0)
 		var apagada: bool = tr.apagada > 0.0
+		pe.position = p + Vector3(0, B.encaixe(tr.tipo, tr.nivel) * sobe * TORRE, 0)
 		match tr.tipo:
 			"braseiro":
 				if not apagada:
-					var y: float = 1.15 + tr.nivel * 0.15
-					_chama3(p + Vector3(0, y, 0), 0.62 + tr.nivel * 0.12 + recuo * 0.3)
+					var y: float = (1.17 + tr.nivel * 0.15) * TORRE
+					_chama3(p + Vector3(0, y, 0), 0.74 + tr.nivel * 0.16 + recuo * 0.3)
 					_mancha(p + Vector3(0, y + 0.3, 0), 1.0, Color(1.0, 0.42, 0.12, 0.5))
+					if tr.nivel == 2:
+						for lado in [-1.0, 1.0]:
+							_chama3(p + Vector3(lado * 0.52, 0.72 * sobe, 0.32) * TORRE, 0.3)
 			"sino":
-				pe.position = p + Vector3(0, (1.66 + tr.nivel * 0.12) * sobe, 0)
-				pe.rotation = Vector3(sin(t * 10.0) * recuo * 0.55, 0, 0)
+				# Balança de leve ao vento e forte quando toca; as runas pulsam junto
+				pe.rotation = Vector3(sin(t * 10.0) * recuo * 0.55 + sin(t * 1.3 + i) * 0.04, 0, 0)
+				if not apagada:
+					_mancha(p + Vector3(0, 1.55 + tr.nivel * 0.15, 0), 0.6 + 0.12 * tr.nivel, Color(0.62, 0.36, 1.0, 0.16 + 0.06 * sin(t * 2.2 + i) + recuo * 0.5))
+			"arqueiros":
+				# Vira para o alvo, inclina para trás ao soltar a flecha e respira
+				pe.rotation.y = lerp_angle(pe.rotation.y, giro_torre[i] + sin(t * 0.6 + i) * 0.06, 1.0 - exp(-dt * 12.0))
+				pe.rotation.x = -recuo * 0.16 + sin(t * 2.0 + i) * 0.015
 			"balista":
-				pe.position = p + Vector3(0, (0.92 + tr.nivel * 0.2) * sobe, 0)
 				pe.rotation.y = lerp_angle(pe.rotation.y, giro_torre[i], 1.0 - exp(-dt * 14.0))
 				pe.position -= Vector3(sin(pe.rotation.y), 0, cos(pe.rotation.y)) * recuo * 0.14
 		if apagada:

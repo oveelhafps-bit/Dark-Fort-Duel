@@ -14,6 +14,9 @@ uniform vec3 contorno : source_color = vec3(1.0, 0.72, 0.48);
 uniform float forca_contorno = 0.9;
 // Na partida a estrada é escura e a câmera fica longe: os personagens ganham luz de presença
 uniform float claro = 0.0;
+// Neve assentada no que olha para cima (torres)
+uniform float neve = 0.0;
+varying float cima_local;
 
 varying vec3 local;
 varying vec4 extra;
@@ -24,6 +27,7 @@ void vertex() {
 	extra.x = extra.x * 2.0 - 1.0;
 	VERTEX = balanca(VERTEX, UV2.x, MODEL_MATRIX[3].xyz, TIME);
 	local = VERTEX;
+	cima_local = NORMAL.y;
 }
 
 void fragment() {
@@ -76,6 +80,12 @@ void fragment() {
 	}
 	if (camada >= 9) {
 		EMISSION += pow(COLOR.rgb, vec3(2.2)) * luz * 2.4;
+	}
+	if (neve > 0.0) {
+		float q = smoothstep(0.93, 1.03, cima_local + (extra.y - 0.5) * 0.7 + (fino - 0.5) * 0.25) * neve * (1.0 - clamp(luz * 20.0, 0.0, 1.0)) * smoothstep(0.35, 0.7, ao);
+		cor = mix(cor, vec3(0.80, 0.84, 0.95), q);
+		rug = mix(rug, 0.85, q);
+		METALLIC *= 1.0 - q;
 	}
 	EMISSION += cor * claro * mix(0.35, 1.0, ao);
 	NORMAL = n;

@@ -94,7 +94,7 @@ class Peca {
   mat(x, y, z) {
     let ds = this.s.map(s => s.f(x, y, z)), tot = 0; for (let i = 0; i < ds.length; i++) if (!this.s[i].op) for (let j = i + 1; j < ds.length; j++) if (this.s[j].op) ds[i] = max(ds[i], -ds[j]); const r = { c: [0, 0, 0], metal: 0, luz: 0, solta: 0, sujo: 0 };
     const base = min(...ds.map((v, i) => this.s[i].op ? 9 : v));
-    this.s.forEach((s, i) => { const v = s.op ? abs(ds[i]) - .004 : ds[i] - base; const w = exp(-max(v, 0) / .004); if (w < 1e-4) return; const q = w * (s.op ? 3 : s.mat.luz ? 14 : 1); tot += q; for (let j = 0; j < 3; j++) r.c[j] += s.mat.c[j] * q; for (const n of ['metal', 'luz', 'solta', 'sujo']) r[n] += s.mat[n] * q; });
+    this.s.forEach((s, i) => { const v = s.op ? abs(ds[i]) - .004 : ds[i] - base; const w = exp(-max(v, 0) / .004); if (w < 1e-4) return; const q = w * (s.op ? 3 : s.mat.luz ? 14 : 1); tot += q; const tom = s.mat.tom ? s.mat.tom(x, y, z) : 1; for (let j = 0; j < 3; j++) r.c[j] += min(s.mat.c[j] * tom, 1) * q; for (const n of ['metal', 'luz', 'solta', 'sujo']) r[n] += (typeof s.mat[n] === 'function' ? s.mat[n](x, y, z) : s.mat[n]) * q; });
     r.c = r.c.map(v => v / tot); for (const n of ['metal', 'luz', 'solta', 'sujo']) r[n] /= tot; return r;
   }
   grad(x, y, z, h = .004) {
@@ -372,5 +372,101 @@ const TUDO = {
     p = new Peca(.014); p.u(PRATA, .015, cap([0, 0, 0], [0, -.17, 0], .052, .046), el([0, -.195, .045], [.055, .043, .11])); p.u(OURO, .005, cx([0, -.08, .05], [.01, .08, .011], .005)); p.u(OURO, 0, anel([0, -.155, .005], .052, .058, .011)); grava('heroi_canela', p, [[-.1, -.27, -.09], [.1, .08, .2]]);
   },
 };
+// ================= TORRES =================
+const tinge = (m, k) => ({ ...m, c: m.c.map(v => clamp(v * k, 0, 1)) });
+const mad = i => tinge(M('#94683f', 0, 0, { sujo: .8 }), .72 + .55 * H(i, 3, 7));
+const BRONZE = M('#b98a3a', .85, 0, { sujo: .9 }), CARVAO = M('#1d1614', 0, .06), BRASA = M('#ff5a12', 0, .8), BRASA2 = M('#c22c08', 0, .5), CORDA2 = M('#a58a58'), CERA = M('#d8cba4');
+// Parede redonda de pedra em fiadas: junta funda, cada bloco com saliência e tom próprios
+const bloco = (x, y, z, y0, hc, n) => { const k = floor((y - y0) / hc), u = (atan2(z, x) / (2 * PI) + 1) * n + (k & 1) * .5 + H(k, 5, 1) * .3, i = floor(u); return [k, ((i % n) + n) % n, u - i, (y - y0) / hc - k]; };
+const pedraria = (p, y0, y1, r0, r1, { n = 9, hc = .19, cor = '#aeaab4' } = {}) => {
+  const f = (x, y, z) => { const R = mix(r0, r1, clamp((y - y0) / (y1 - y0), 0, 1)), raio = hypot(x, z), fora = max(raio - R - .03, y0 - y, y - y1); if (fora > .08) return fora * .75;
+    const [k, i, fu, fv] = bloco(x, y, z, y0, hc, n), e = min(min(fu, 1 - fu) * 2 * PI * R / n, min(fv, 1 - fv) * hc), t = clamp(e / .036, 0, 1); return max(raio - (R - .042 + .042 * t * (2 - t) + .026 * H(i, k, 9)), y0 - y, y - y1) * .7; };
+  const m = M(cor, 0, 0, { sujo: .8 }); m.tom = (x, y, z) => { const [k, i] = bloco(x, y, z, y0, hc, n); return .72 + .5 * H(i, k, 4); }; p.u(m, 0, f); return p;
+};
+const roda = (n, f, a0 = 0) => { for (let i = 0; i < n; i++) { const a = a0 + i / n * 2 * PI; f(cos(a), sin(a), PI / 2 - a, i); } };
+const merloes = (p, y, R, n, h, m = '#a09ca6') => roda(n, (c, s, g, i) => p.u(tinge(M(m, 0, 0, { sujo: .8 }), .8 + .4 * H(i, 2, 2)), 0, cx([R * c, y + h / 2, R * s], [PI * R / n * .62, h / 2 + .01 * H(i, 8, 1), .055], .018, [0, g, 0])), PI / n);
+const bandeira = (p, [x, y, z], alto, cor = '#c8371f') => {
+  p.u(mad(4), 0, cap([x, y, z], [x, y + alto, z], .02, .016)); p.u(OURO, 0, el([x, y + alto + .02, z], [.032, .04, .032]));
+  const t = y + alto - .13, pn = P(cor); pn.solta = X => -clamp((X - x) / .34, .001, 1);
+  p.u(pn, 0, (X, Y, Z) => { const q = (X - x) / .36; return max((abs(Z - z - .02 * sin(q * 7)) - .014) * .8, -q * .36, (X - x - .36 + .12 * (1 - min(abs(Y - t) / .1, 1))) * .7, (abs(Y - t) - .105 + .025 * q) * .9); });
+};
+const estandarte = (p, y0, y1, z0, z1, w, cor = '#b32c1c') => { p.u(mad(2), 0, cap([-w - .04, y0 + .015, z0 + .005], [w + .04, y0 + .015, z0 + .005], .02)); p.u(P(cor), 0, pano([[y0, w, z0 + .02], [y1, w, z1 + .035]], .011, { n: 2, amp: .015, rasgo: .06 })); const ym = mix(y0, y1, .42), zm = mix(z0, z1, .42) + .045; p.u(OURO, .012, el([0, ym - .02, zm], [.045, .055, .018]), cap([0, ym, zm], [0, ym + .1, zm], .03, .004), cap([-.025, ym - .02, zm], [-.055, ym + .05, zm], .02, .004), cap([.025, ym - .02, zm], [.055, ym + .05, zm], .02, .004)); };
+const vela = (p, [x, y, z], h) => { p.u(CERA, .006, cap([x, y, z], [x, y + h, z], .034, .028)); p.u(ROXO, 0, el([x, y + h + .055, z], [.02, .042, .02])); };
+const cristal = (p, [x, y, z], [X, Y, Z], r) => p.u(M('#9a55f0', .2, .55), 0, cap([x, y, z], [X, Y, Z], r, .004));
+
+const TORRES = {
+  arqueiros(n) {
+    let p = new Peca(.022, .004); const h = 1.25 + n * .18;
+    if (n < 2) {
+      const pe = n ? .55 : 0; if (n) { pedraria(p, 0, .6, .5, .44); p.u(M('#a8a4ae'), .01, cil([0, .61, 0], .47, .035, .015)); }
+      for (const x of [-1, 1]) for (const z of [-1, 1]) p.u(mad(x * 2 + z + 9), 0, cap([x * (n ? .35 : .43), pe, z * (n ? .35 : .43)], [x * .33, h + .02, z * .33], .055, .048));
+      for (let l = 0; l < 4; l++) { const g = l * PI / 2, q = (a, y, b) => [a * cos(g) + b * sin(g), y, -a * sin(g) + b * cos(g)], b = n ? .7 : .22, t = h - .12, w = n ? .33 : .38; p.u(mad(l + 20), 0, cap(q(-w, b, w), q(.33, t, .34), .028), cap(q(w, b, w + .02), q(-.33, t, .36), .028)); p.u(CORDA2, 0, el(q(0, (b + t) / 2, w), [.045, .05, .045])); }
+      for (let k = 0; k < 6; k++) p.u(mad(k), 0, cx([-.40 + k * .16, h, 0], [.074, .036, .5 + .02 * H(k, 1, 1)], .012));
+      for (let l = 0; l < 4; l++) { const g = l * PI / 2, q = (a, y, b) => [a * cos(g) + b * sin(g), y, -a * sin(g) + b * cos(g)]; for (let k = 0; k < 6; k++) { const a = -.45 + k * .165, t = h + .22 + .07 * H(k, l, 3); p.u(mad(k * 5 + l), .004, cap(q(a, h - .08, .47), q(a, t, .485), .043), cap(q(a, t, .485), q(a, t + .1, .487), .04, .004)); } p.u(n ? FERRO : CORDA2, 0, cap(q(-.47, h + .12, .53), q(.47, h + .12, .53), .02)); }
+      if (n) { const e = [1.5, 0, 0]; for (const x of [-.22, .22]) { p.u(M('#3f78a8', 0, 0, { sujo: .9 }), 0, cil([x, h + .1, .555], .15, .02, .012, e)); p.u(ACO, 0, anel([x, h + .1, .555], .145, .145, .018, e), el([x, h + .1, .585], [.045, .045, .03])); } bandeira(p, [-.44, h, -.44], 1.05); }
+    } else {
+      pedraria(p, 0, h - .16, .5, .39); p.u(M('#a8a4ae', 0, 0, { sujo: .8 }), .02, torno([0, h - .26, 0], [[.38, 0], [.53, .17], [.53, .27]])); p.u(OURO, 0, anel([0, h - .06, 0], .535, .535, .02), anel([0, .3, 0], .505, .505, .018)); rebites(p, OURO, [0, h - .06, 0], .55, .55, 16, [0, 0, 0], .018);
+      merloes(p, h, .47, 9, .25); p.tira(CARVAO, .004, el([0, h + .16, 0], [.41, .17, .41])); estandarte(p, h - .12, .5, .53, .47, .15); for (const x of [-1, 1]) bandeira(p, [x * .38, h, -.3], 1.05); p.tira(VAZIO, .01, cx([.3, .75, .34], [.03, .1, .1], .02, [0, .72, 0]), cx([-.3, .75, .34], [.03, .1, .1], .02, [0, -.72, 0]));
+    }
+    grava('arqueiros_' + n, p, [[-.72, -.02, -.72], [.82, h + 1.2, .72]]);
+
+    p = new Peca(.0165); const C = P(['#5b8a50', '#3f7fa8', '#e0d5ae'][n]), C2 = tinge(C, .72), PELE = M('#dca47e'), ARCO = n === 2 ? OURO : n ? ACO : mad(3);
+    p.u(C2, 0, torno([0, 0, 0], [[.19, 0], [.15, .2], [.125, .38], [.09, .47]], { n: 7, amp: .06, zf: .9 })); p.u(C, .015, torno([0, .28, 0], [[.185, 0], [.16, .1], [.08, .2]], { n: 8, amp: .06, zf: .95, rasgo: .03 })); p.u(COURO, 0, anel([0, .25, 0], .15, .137, .017));
+    p.u(C, .02, torno([0, .43, -.01], [[.115, 0], [.13, .1], [.1, .2], [0, .28]], { zf: 1.08 }), cap([0, .66, -.06], [0, .64, -.17], .04, .008)); p.tira(C2, .01, el([0, .53, .13], [.078, .085, .085])); p.u(PELE, .01, el([0, .53, .05], [.066, .07, .055]), el([0, .52, .108], [.014, .018, .016])); p.espelho(VAZIO, 0, el([.027, .545, .1], [.011, .013, .01]));
+    if (n) { p.u(n === 2 ? OURO : ACO, 0, anel([0, .6, .0], .118, .128, .017, [-.2, 0, 0])); p.u(n === 2 ? FOGO : ACO, 0, el([0, .625, .128], [.022, .028, .016])); }
+    p.u(C, .015, cap([.13, .42, 0], [.13, .43, .18], .05, .042), cap([.13, .43, .18], [.04, .43, .33], .042, .034), cap([-.14, .42, 0], [-.2, .42, -.06], .05, .042), cap([-.2, .42, -.06], [-.04, .44, .08], .04, .032)); p.u(COURO, .008, el([.02, .43, .36], [.038, .042, .038]), el([-.01, .44, .1], [.036, .036, .036]));
+    const pt = i => { const y = -.36 + i * .09; return [.02, .43 + y, .38 - 1.15 * y * y + (abs(y) > .33 ? .03 : 0)]; }; for (let i = 0; i < 8; i++) p.u(ARCO, .006, cap(pt(i), pt(i + 1), .013 + .011 * sin((i + .3) / 8 * PI), .013 + .011 * sin((i + 1) / 8 * PI))); p.u(CERA, 0, cap(pt(0), [0, .44, .1], .0065), cap(pt(8), [0, .44, .1], .0065));
+    p.u(mad(6), 0, cap([0, .44, .1], [.01, .44, .52], .009)); p.u(n === 2 ? FOGO : ACO, 0, cap([.01, .44, .5], [.01, .44, .6], .024, .003)); p.u(COURO, 0, cap([-.05, .28, -.15], [.07, .52, -.17], .042)); for (let i = 0; i < 3; i++) p.u(M('#d8432c'), 0, cap([.06 + i * .02, .55, -.18 + i * .012], [.09 + i * .02, .63, -.19 + i * .012], .015, .01));
+    grava('arqueiros_peca_' + n, p, [[-.32, -.02, -.32], [.32, .88, .68]]);
+  },
+  braseiro(n) {
+    const p = new Peca(.021, .004), y = .95 + n * .15, FE = { ...tinge(FERRO, n === 2 ? .8 : .7), luz: .06 }, BORDA = { ...(n === 2 ? OURO : FERRO), luz: .06 };
+    pedraria(p, 0, .17, .52, .5, { n: 10, hc: .17 }); pedraria(p, .16, y - .02, .43, .33, { n: 9 }); p.u(M('#a8a4ae'), .015, cil([0, y - .01, 0], .37, .04, .015));
+    p.u(FE, .01, torno([0, y, 0], [[.2, 0], [.38, .12], [.49, .3], [.5, .36]])); p.tira(CARVAO, .01, el([0, y + .42, 0], [.42, .24, .42])); p.u(BORDA, 0, anel([0, y + .345, 0], .49, .49, .032), anel([0, y + .12, 0], .4, .4, .018)); rebites(p, n === 2 ? OURO : ACO, [0, y + .24, 0], .478, .478, 14, [0, 0, 0], .021);
+    for (let i = 0; i < 44; i++) { const a = i * 2.4, r = .38 * sqrt((i + .5) / 44); p.u([BRASA, CARVAO, BRASA2, BRASA, CARVAO][i % 5], .004, cx([r * cos(a), y + .25 + .05 * H(i, 1, 5) + .06 * (1 - r / .36), r * sin(a)], [.03 + .035 * H(i, 4, 1), .03, .025 + .03 * H(i, 5, 1)], .012, [H(i, 2, 2) * 1.2 - .6, i * 1.3, H(i, 3, 2) * 1.2 - .6])); }
+    if (n === 0) roda(3, (c, s) => p.u(FERRO, .006, cap([.36 * c, y - .3, .36 * s], [.5 * c, y + .3, .5 * s], .026)), .5);
+    if (n >= 1) { const G = n === 2 ? OURO : ACO, q = n === 2 ? 6 : 8; roda(q, (c, s) => p.u(G, .012, cap([.47 * c, y + .22, .47 * s], [.61 * c, y + .36, .61 * s], .042, .034), cap([.61 * c, y + .36, .61 * s], [.58 * c, y + (n === 2 ? .68 : .56), .58 * s], .034, .004)), PI / q); roda(n === 2 ? 5 : 3, (c, s) => { caveirinha(p, [.40 * c, y - .13, .40 * s], 1.6); }, PI / 2); }
+    if (n === 2) { estandarte(p, y - .24, .2, .385, .47, .13); p.u(OURO, 0, anel([0, .52, 0], .425, .425, .02), anel([0, .17, 0], .515, .515, .02)); for (const x of [-1, 1]) { p.u(FERRO, .01, cap([x * .45, .1, .28], [x * .52, .62, .32], .024)); p.u(tinge(FERRO, .8), 0, cil([x * .52, .66, .32], .08, .04, .02)); p.u(BRASA, 0, el([x * .52, .71, .32], [.06, .04, .06])); } }
+    if (n === 1) for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; for (let k = 0; k < 5; k++) p.u(FERRO, 0, anel([.43 * cos(a), y - .06 - k * .075, .43 * sin(a)], .026, .036, .011, k & 1 ? [1.57, a, 0] : [1.57, a + 1.57, 0])); }
+    grava('braseiro_' + n, p, [[-.72, -.02, -.72], [.72, y + .78, .72]]);
+  },
+  sino(n) {
+    let p = new Peca(.021, .004); const h = 1.5 + n * .12, V = n === 2 ? tinge(M('#5a4a6a', 0, 0, { sujo: .8 }), 1.1) : mad(5);
+    pedraria(p, 0, .2, .57, .55, { n: 10, hc: .2, cor: '#a39db0' }); pedraria(p, .19, .38, .47, .45, { n: 10, hc: .19, cor: '#aea8ba' });
+    for (const s of [-1, 1]) {
+      if (n < 2) { p.u(mad(s + 3), 0, cap([s * .46, .3, .0], [s * .41, h + .22, 0], .072, .06)); p.u(mad(s + 8), 0, cap([s * .43, h - .28, 0], [s * .14, h + .2, 0], .035), cap([s * .46, .34, .28], [s * .43, .95, .03], .038), cap([s * .46, .34, -.28], [s * .43, .95, -.03], .038)); }
+      else { for (let k = 0; k < 8; k++) p.u(tinge(V, .8 + .5 * H(k, s + 2, 1)), 0, cx([s * (.45 - k * .005), .46 + k * .2, 0], [.095 + .012 * (k & 1), .096, .11 + .012 * (k & 1)], .02)); p.u(OURO, 0, cx([s * .44, .62, 0], [.115, .025, .13], .01), cx([s * .42, h - .06, 0], [.115, .025, .13], .01)); }
+      if (n === 1) for (const q of [.62, 1.0, h - .02]) p.u(FERRO, 0, cil([s * (.46 - (q - .3) * .035), q, 0], .083, .03, .008));
+      p.u(n === 2 ? OURO : n ? FERRO : mad(7), .02, cap([s * .56, h + .26, 0], [s * .68, h + .34, 0], .06, .05), cap([s * .68, h + .34, 0], [s * (n === 2 ? .66 : .71), h + (n === 2 ? .72 : .5), 0], .05, .005));
+    }
+    p.u(n === 2 ? V : mad(11), 0, cx([0, h + .26, 0], [.6, .07, .085], .02)); p.u(n ? (n === 2 ? OURO : FERRO) : CORDA2, 0, cx([0, h + .26, 0], [.05, .082, .1], .012), cx([.3, h + .26, 0], [.025, .078, .094], .008), cx([-.3, h + .26, 0], [.025, .078, .094], .008));
+    caveirinha(p, [0, h + .3, .12], n === 2 ? 2.4 : 1.9);
+    if (n) { for (const [x, z, a] of [[.24, .36, .1], [-.26, .35, .15], [-.38, .22, .07], [.38, .24, .13]]) vela(p, [x, .37, z], a); }
+    if (n === 2) { roda(5, (c, s, g, i) => { cristal(p, [.5 * c, .12, .5 * s], [.64 * c, .55 + .15 * H(i, 1, 1), .64 * s], .07); cristal(p, [.53 * c + .07 * s, .12, .53 * s - .07 * c], [.68 * c + .16 * s, .38, .68 * s - .16 * c], .045); }, PI / 5); }
+    grava('sino_' + n, p, [[-.84, -.02, -.84], [.84, h + .85, .84]]);
+
+    const b = new Peca(.0175, .0045), S = [BRONZE, M('#6d7a78', .85, 0, { sujo: .8 }), OURO][n]; b.u(S, 0, torno([0, -.64, 0], [[.35, 0], [.315, .06], [.245, .2], [.21, .38], [.14, .5], [0, .555]])); b.tira(VAZIO, .01, el([0, -.66, 0], [.29, .3, .29])); b.u(tinge(S, .75), 0, anel([0, -.6, 0], .345, .345, .026), anel([0, -.3, 0], .232, .232, .016), anel([0, -.52, 0], .29, .29, .012)); b.u(FERRO, .01, cap([0, -.4, 0], [0, -.64, 0], .022), el([0, -.67, 0], [.065, .07, .065])); b.u(S, .012, anel([0, -.05, 0], .05, .065, .022, [1.57, 0, 0]));
+    roda(n === 0 ? 5 : 8, (c, s, g, i) => { const R = .268; b.u(ROXO, 0, cx([R * c, -.41, R * s], [.012, .05, .02], .005, [0, g, 0]), cx([(R + .002) * c, -.41 + (i % 3 - 1) * .025, (R + .002) * s], [.03, .01, .02], .004, [0, g, .5 * (i % 2 ? 1 : -1)])); }, PI / 2);
+    grava('sino_peca_' + n, b, [[-.42, -.78, -.42], [.42, .06, .42]]);
+  },
+  balista(n) {
+    let p = new Peca(.021, .004); const y = .88 + n * .2;
+    pedraria(p, 0, .2, .55, .53, { n: 10, hc: .2 }); pedraria(p, .19, y - .05, .5, .42); p.u(M('#a8a4ae', 0, 0, { sujo: .8 }), .02, torno([0, y - .2, 0], [[.4, 0], [.53, .13], [.53, .2]]));
+    const deck = cil([0, y + .012, 0], .47, .03, .01); for (let k = 0; k < 7; k++) { const c = cx([-.42 + k * .14, y + .012, 0], [.065, .034, .5], .01); p.u(mad(k + 30), 0, (a, b, d) => max(deck(a, b, d), c(a, b, d))); }
+    p.u(n === 2 ? OURO : FERRO, 0, anel([0, y - .02, 0], .535, .535, n === 2 ? .028 : .02)); rebites(p, n === 2 ? OURO : ACO, [0, y - .02, 0], .553, .553, 16, [0, 0, 0], .018); p.tira(VAZIO, .012, cx([0, .42, .5], [.09, .15, .12], .06)); p.u(mad(12), 0, cx([0, .4, .43], [.085, .17, .02], .01)); p.u(FERRO, 0, cx([0, .46, .455], [.085, .014, .008], .004), cx([0, .33, .455], [.085, .014, .008], .004));
+    if (n) merloes(p, y + .02, .5, 9, n === 2 ? .15 : .12); if (n === 1) bandeira(p, [-.4, y, -.36], .95); if (n === 2) { for (const x of [-1, 1]) bandeira(p, [x * .4, y, -.36], .95); estandarte(p, y - .06, .62, .545, .5, .14); p.u(OURO, 0, anel([0, .2, 0], .53, .53, .02)); }
+    for (let i = 0; i < 4; i++) { p.u(mad(i + 40), 0, cap([.48 + .03 * i, .02, .3 - i * .055], [.42 + .02 * i, .62, .2 - i * .05], .018)); p.u(ACO, 0, cap([.42 + .02 * i, .6, .2 - i * .05], [.407 + .02 * i, .73, .18 - i * .05], .032, .003)); }
+    grava('balista_' + n, p, [[-.72, -.02, -.72], [.82, y + (n ? 1.12 : .3), .72]]);
+
+    p = new Peca(.0185, .003); const G = [mad(3), ACO, OURO][n], K = n === 2 ? M('#6d2418') : mad(1);
+    p.u(FERRO, .01, cil([0, .04, 0], .15, .04, .015), cap([0, .04, 0], [0, .24, 0], .06, .05)); p.u(K, 0, cx([0, .29, .02], [.07, .055, .55], .02)); p.u(mad(9), 0, cx([0, .345, .05], [.028, .012, .5], .006)); p.u(n === 2 ? OURO : FERRO, 0, cx([0, .29, .42], [.1, .075, .05], .015), cx([0, .29, -.3], [.08, .066, .03], .01), cx([0, .29, .12], [.08, .064, .02], .01));
+    const lado = (yy, e) => { for (const s of [-1, 1]) { const a = [s * .08, yy, .42], b = [s * .36 * e, yy + .01, .40], c = [s * .60 * e, yy + .015, .22]; p.u(G, .012, cap(a, b, .056, .046), cap(b, c, .046, .026)); p.u(n === 2 ? OURO : FERRO, 0, el([s * .2 * e, yy, .415], [.03, .064, .064])); p.u(CERA, 0, cap(c, [s * .02, .36, -.14], .011)); } };
+    lado(.30, 1); if (n === 2) lado(.42, .82); p.u(CORDA2, 0, el([.0, .36, -.14], [.04, .03, .03]));
+    p.u(mad(6), 0, cap([0, .385, -.14], [0, .385, .66], .02)); p.u(n === 2 ? FOGO : ACO, 0, lamina([0, .385, .6], [0, .385, .86], .07, .035, { ponta: .75, lado: [1, 0, 0] })); for (const s of [-1, 1]) { p.u(M('#c8371f'), 0, cx([s * .03, .39, -.05], [.03, .008, .06], .004)); p.u(mad(15), 0, cil([s * .12, .29, -.42], .085, .018, .008, [0, 0, 1.57])); for (let i = 0; i < 4; i++) p.u(FERRO, 0, cap([s * .13, .29, -.42], [s * .13, .29 + .12 * cos(i * PI / 2 + .4), -.42 + .12 * sin(i * PI / 2 + .4)], .014)); }
+    if (n) caveirinha(p, [0, .31, .49], n === 2 ? 2 : 1.5);
+    grava('balista_peca_' + n, p, [[-.72, -.02, -.66], [.72, .62, .92]]);
+  },
+};
+for (const t in TORRES) for (const n of [0, 1, 2]) TUDO[t + n] = () => TORRES[t](n);
 const quais = process.argv[2] ? [process.argv[2]] : Object.keys(TUDO);
 for (const q of quais) TUDO[q]();

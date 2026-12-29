@@ -42,4 +42,6 @@ Juntas e movimento ficam em `jogo/boneco3d.gd`; o material, em `jogo/boneco3d.gd
 Depois de mudar um personagem, rode também `testes/faz_icones3d.gd` e `--import`.
 Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA`). O traço escuro em volta é
 `contorno3d.gdshader`. Versão `_m`: menu e fim de duelo, desenhados por `jogo/palco.gd`.
+As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<nível>` é o corpo e
+`<torre>_peca_<nível>` é o que se mexe (arqueiro, sino, balista); `testes/torres.gd` fotografa todas.
 As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.

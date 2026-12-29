@@ -130,3 +130,29 @@ static func monta(tipo: String, mat: Material, fase := 0.8, anda := 0.6, golpe :
 		i.material_override = mat
 		g.add_child(i)
 	return g
+
+
+# ---------- torres ----------
+
+## Altura em que a peça que se mexe (arqueiro, sino, balista) encaixa em cada nível.
+static func encaixe(tipo: String, nivel: int) -> float:
+	return {"arqueiros": 1.28 + nivel * 0.18, "sino": 1.66 + nivel * 0.12, "balista": 0.92 + nivel * 0.2}.get(tipo, 0.0)
+
+
+static func torre_material() -> ShaderMaterial:
+	var m := material()
+	m.set_shader_parameter("neve", 0.9)
+	return m
+
+
+static func monta_torre(tipo: String, nivel: int, mat: Material, mat_peca: Material) -> Node3D:
+	var g := Node3D.new()
+	for q in [["%s_%d" % [tipo, nivel], 0.0, mat], ["%s_peca_%d" % [tipo, nivel], encaixe(tipo, nivel), mat_peca]]:
+		if q[1] == 0.0 and "_peca_" in q[0]:
+			continue
+		var i := MeshInstance3D.new()
+		i.mesh = malha(q[0], "_p")
+		i.position.y = q[1]
+		i.material_override = q[2]
+		g.add_child(i)
+	return g

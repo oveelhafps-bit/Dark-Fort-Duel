@@ -55,12 +55,12 @@ func _roda() -> void:
 			poe.call(M.pega("forte"), Transform3D(Basis(), -P.lugar3(P.D.FORTE)), mat)
 			poe.call(P.malha_chama(), Transform3D(Basis().scaled(Vector3.ONE * 1.25), Vector3(0, 2.62, -0.75)), chama)
 		else:
-			poe.call(M.pega(nome + "_0"), Transform3D(), mat)
-			if nome == "sino":
-				poe.call(M.pega("sino_peca"), Transform3D(Basis(), Vector3(0, 1.66, 0)), mat)
-			elif nome == "balista":
-				poe.call(M.pega("balista_peca"), Transform3D(Basis(), Vector3(0, 0.92, 0)), mat)
-			elif nome == "braseiro":
+			var torre := B.monta_torre(nome, 0, gente, gente)
+			for i in torre.get_children():
+				torre.remove_child(i)
+				g.add_child(i)
+			torre.free()
+			if nome == "braseiro":
 				poe.call(P.malha_chama(), Transform3D(Basis().scaled(Vector3.ONE * 0.75), Vector3(0, 1.15, 0)), chama)
 		g.rotation.y = 0.75
 		var caixa := AABB()

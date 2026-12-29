@@ -43,12 +43,13 @@ func _init() -> void:
 				cus.append(clampi(int(x * 255.0), 0, 255))
 		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
 		_grava(cheia, nome + "_p")
-		var alvo: int = ALVO.get(nome, mini(ni / 3 / 5, 5200))
+		var torre: bool = nome.get_slice("_", 0) in ["arqueiros", "braseiro", "sino", "balista"]
+		var alvo: int = (2600 if "_peca" in nome else 9000) if torre else ALVO.get(nome, mini(ni / 3 / 5, 5200))
 		var magra := _enxuga(v, n, c, uv, uv2, cus, idx, alvo)
 		total += magra.surface_get_array_index_len(0) / 3
 		print("%-20s %6d -> %5d" % [nome, ni / 3, magra.surface_get_array_index_len(0) / 3])
 		_grava(magra, nome)
-		_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), nome + "_l")
+		_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo * 2 / 3 if torre else alvo / 3), nome + "_l")
 		if nome.get_slice("_", 0) in NO_MENU and not nome.right(1).is_valid_int():
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, clampi(ni / 3 / 4, 900, 14000)), nome + "_m")
 		if nome == "corvo_asa":
