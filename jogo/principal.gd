@@ -130,7 +130,7 @@ func _ready() -> void:
 	logo.material.set_shader_parameter("ruido", load("res://arte/cena/ruido.png"))
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo.size = Vector2(560, 327)
+	logo.size = Vector2(317, 290)
 	add_child(logo)
 	_pinta(_retrato(numero))
 	pintura_t = 1.0
@@ -169,7 +169,7 @@ func _ajusta() -> void:
 	esquerda = -position.x + folga
 	topo = -position.y
 	baixo = 720.0 + position.y
-	logo.position = Vector2(coluna() - 34, -58)
+	logo.position = Vector2(coluna() - 8, -8)
 	R_PAUSA = Rect2(1222 + lado, 8 + topo, 48, 48)
 	R_VELOCIDADE = Rect2(1168 + lado, 8 + topo, 48, 48)
 	R_RIVAL = Rect2(872 + lado, 8 + topo, 288, 50)

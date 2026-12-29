@@ -9,7 +9,8 @@ config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://arte/marca/icone_512.png"
 run/main_scene="res://jogo/principal.tscn"
 boot_splash/bg_color=Color(0.05, 0.05, 0.075, 1)
-boot_splash/show_image=false
+boot_splash/show_image=true
+boot_splash/image="res://arte/marca/carregando.png"
 run/max_fps.mobile=60
 
 [display]

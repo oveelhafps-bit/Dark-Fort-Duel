@@ -54,7 +54,7 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 ## Menu
 
 `arte/menu/` (também usado no painel da partida): `tela_r1` a `tela_r10` são os dez rivais, `tela_heroi` a vitória e `tela_forja` a Forja; pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
-`testes/faz_logo.gd` e o fogo do nome é `jogo/logo.gdshader`.
+`testes/faz_marca.py testes/marca arte` (logotipo, ícone e tela de carregamento, a partir das pinturas em `testes/marca`) e o fogo, a lava e os olhos dele são `jogo/logo.gdshader`.
 
 ## Mapas
 
