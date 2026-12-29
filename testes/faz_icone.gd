@@ -27,7 +27,7 @@ func _pinta(nome: String, lado: int, fundo: bool, frente: bool, escala: float) -
 	var f := Node2D.new()
 	v.add_child(f)
 	f.scale = Vector2.ONE * escala
-	f.position = meio - (D.FORTE + Vector2(0, -22)) * escala
+	f.position = meio - (D.MAPAS[0].forte + Vector2(0, -22)) * escala
 	f.draw.connect(func():
 		if frente:
 			A.forte(f, 1.0, 0.35))

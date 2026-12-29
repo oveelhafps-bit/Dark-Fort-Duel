@@ -47,5 +47,13 @@ As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<n�
 O castelo (`forte_0` torre da chama, `forte_1` torre da frente, `forte_2` muralha) e o `circulo` também; são postos em
 campo por `cena3d.gd` (`PARTES_FORTE`) e não têm versão `_l`. Árvore seca, lápides, cruzes e pedras
 também são esculpidos; `arvores()` e `soltos()` dizem onde ficam.
-Os pinheiros são montados galho por galho em `testes/faz_pinheiros.gd`.
+Os pinheiros e as outras plantas são montados galho por galho em `testes/faz_plantas.gd`.
 As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
+
+## Mapas
+
+Cada duelo é num campo (duelo 1 no primeiro mapa, 2 no segundo, e recomeça depois do último).
+- `regras/mapas.gd`: caminho, forte, lugares de torre e onde o Guardião começa.
+- `jogo/climas.gd`: cores, céu, luz, lagos, árvores e o que cai do céu, na mesma ordem.
+- Mudou caminho, lugar ou lago: rode `testes/faz_texturas.gd` (pinta `arte/cena/chao_N.png`), depois `testes/regras.gd`
+  (confere distâncias), `testes/simula.gd -- 40 N` (equilíbrio) e `testes/roda_mapas.sh C:/pasta` (fotos).

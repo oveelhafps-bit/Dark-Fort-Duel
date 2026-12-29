@@ -125,7 +125,7 @@ func _roda() -> void:
 	confere("um toque volta para o seu campo", cena.vendo == 0 and c.heroi.destino.distance_to(cena.cena.chao_em(Vector2(500, 400) + cena.position)) > 1.0)
 	await toca(cena.MINI.get_center())
 	confere("mapa pequeno mostra o rival", cena.vendo == 1)
-	cena.duelo.campos[0].eventos.append({"e": "chegou", "p": cena.D.FORTE, "enviado": false, "dano": 1})
+	cena.duelo.campos[0].eventos.append({"e": "chegou", "p": cena.duelo.campos[0].forte, "enviado": false, "dano": 1})
 	cena._process(0.06)
 	cena._process(0.06)
 	confere("chama atacada: avisa e continua mostrando o ataque", cena.vendo == 1 and cena.alarme > 0.0)

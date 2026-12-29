@@ -22,7 +22,7 @@ func _init() -> void:
 		while vezes < 15:
 			vezes += 1
 			total += 1
-			var d := Duelo.new()
+			var d := Duelo.new(D.mapa_do_duelo(n))
 			d.poe_rival(0, perfil, semente * 10007 + total * 2)
 			d.campos[0].poe_forja(forja)
 			d.poe_rival(1, D.rival_do_duelo(n), semente * 10007 + total * 2 + 1)

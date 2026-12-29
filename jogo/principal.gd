@@ -75,6 +75,7 @@ func _ready() -> void:
 	add_child(som)
 	som.liga(progresso.som)
 	cena = Partida3D.new()
+	cena.mapa = D.mapa_do_duelo(numero)
 	palco = Palco.new()
 	add_child(palco)
 	mundo = Node2D.new()
@@ -112,7 +113,7 @@ func _ajusta() -> void:
 
 ## Atrás do menu, o computador joga sozinho.
 func _prepara_demo() -> void:
-	duelo = Duelo.new()
+	duelo = Duelo.new(D.mapa_do_duelo(numero))
 	duelo.poe_rival(0, "normal", randi())
 	duelo.poe_rival(1, "normal", randi())
 	_limpa()
@@ -121,16 +122,35 @@ func _prepara_demo() -> void:
 func comeca(n: int) -> void:
 	numero = clampi(n, 1, progresso.liberado)
 	rival = D.rival_do_duelo(numero)
-	duelo = Duelo.new()
+	duelo = Duelo.new(rival.mapa)
 	duelo.campos[0].poe_forja(progresso.forja)
 	duelo.poe_rival(1, rival, randi())
 	estado = "jogo"
 	_limpa()
 	dadas.clear()
-	_avisa("Toque num círculo de pedra e construa uma torre", 5.0)
+	_avisa(("" if numero == 1 else D.MAPAS[rival.mapa].nome + ": ") + "toque num círculo de pedra e construa uma torre", 5.0)
+	aviso = aviso[0].to_upper() + aviso.substr(1)
+
+
+## Cada mapa tem a sua cena; só refaz quando o mapa muda.
+func _troca_cena(mapa: int) -> void:
+	if cena.mapa == mapa:
+		return
+	var nova := Partida3D.new()
+	nova.mapa = mapa
+	var leveza: int = cena.leveza
+	var onde := cena.get_index()
+	cena.free()
+	cena = nova
+	add_child(cena)
+	move_child(cena, onde)
+	if leveza > 0:
+		cena.alivia(leveza)
+	_ajusta()
 
 
 func _limpa() -> void:
+	_troca_cena(duelo.mapa)
 	_ve(0)
 	acumulado = 0.0
 	velocidade = 1
@@ -271,7 +291,7 @@ func _p_px(p: Vector2, altura := 0.0) -> Vector2:
 
 
 func _p_lugar(i: int) -> Vector2:
-	return _p_px(D.LUGARES[i])
+	return _p_px(duelo.campos[0].lugares[i])
 
 
 func _efeito(tipo: String, p: Vector2, dura: float, mais := {}) -> void:
@@ -515,15 +535,15 @@ func _desenha_rival() -> void:
 	var e := 0.25
 	var o := MINI.position - Vector2(0, 60) * e
 	var pts := PackedVector2Array()
-	for p in D.CAMINHO:
+	for p in c.caminho:
 		pts.append(o + Vector2(maxf(p.x, 0), p.y) * e)
 	hud.draw_polyline(pts, Color("4a4238"), 11)
-	A.chama(hud, o + D.FORTE * e, 13, t)
-	for i in D.LUGARES.size():
+	A.chama(hud, o + c.forte * e, 13, t)
+	for i in c.lugares.size():
 		var tr = c.torres[i]
 		if tr != null:
 			var cor: Color = {"arqueiros": Color("c08a55"), "braseiro": A.FOGO, "sino": Color("a88bff"), "balista": Color("c3c9d2")}[tr.tipo]
-			var m: Vector2 = o + D.LUGARES[i] * e
+			var m: Vector2 = o + c.lugares[i] * e
 			hud.draw_rect(Rect2(m - Vector2(5, 5), Vector2(10, 10)), cor if tr.apagada <= 0.0 else FERRO_ESCURO)
 			for k in tr.nivel:
 				hud.draw_circle(m + Vector2(-3 + k * 6, 8), 2, A.FOGO_CLARO)
@@ -688,7 +708,7 @@ func _desenha_menu() -> void:
 	var r := D.rival_do_duelo(numero)
 	_caixa(R_CARTAO, Color("1c1413"), BORDA)
 	var novo := numero == progresso.liberado
-	_meio(Vector2(640, 392), "Duelo %d" % numero + ("" if novo else "  (vencido)"), 27, A.FOGO if novo else APAGADO, f_forte)
+	_meio(Vector2(640, 392), "Duelo %d  ·  %s" % [numero, D.MAPAS[r.mapa].nome] + ("" if novo else "  (vencido)"), 27, A.FOGO if novo else APAGADO, f_forte)
 	_meio(Vector2(640, 441), r.nome, 46, PAPEL, f_forte)
 	_meio(Vector2(640, 481), "Vencendo: +%d cinzas" % D.premio(numero, 0, 0), 25, APAGADO)
 	for par in [[R_ANTES, numero > 1, -1.0], [R_DEPOIS, numero < progresso.liberado, 1.0]]:
@@ -828,9 +848,11 @@ func toca(p: Vector2) -> void:
 				comeca(numero)
 			elif R_ANTES.has_point(p) and numero > 1:
 				numero -= 1
+				_prepara_demo()
 				som.toca("toque")
 			elif R_DEPOIS.has_point(p) and numero < progresso.liberado:
 				numero += 1
+				_prepara_demo()
 				som.toca("toque")
 			elif R_FORJA.has_point(p):
 				estado = "forja"
@@ -926,7 +948,7 @@ func _toca_jogo(p: Vector2) -> void:
 		duelo.manda(0, {"o": "muralha", "p": cena.chao_em(p + position)})
 		mirando = false
 		return
-	for i in D.LUGARES.size():
+	for i in c.lugares.size():
 		var l := _p_lugar(i)
 		var alto := 84.0 if c.torres[i] != null else 26.0
 		if Rect2(l.x - 36, l.y - alto, 72, alto + 26).has_point(p):

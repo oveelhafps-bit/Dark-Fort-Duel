@@ -40,16 +40,24 @@ func _init() -> void:
 		im.convert(Image.FORMAT_RGB8)
 		im.save_png(PASTA + par[0] + ".png")
 
+	for q in D.MAPAS.size():
+		_chao(q)
+	print("TEXTURAS prontas")
+	quit()
+
+
+func _chao(qual: int) -> void:
+	var m: Dictionary = D.MAPAS[qual]
 	# Máscara do chão: R = distância até o meio da estrada, G = sombra de contato, B = gelo
 	var ao := PackedFloat32Array()
 	ao.resize(W * H)
 	ao.fill(1.0)
 	var blobs: Array = []
-	for a in C.arvores():
+	for a in C.arvores(qual):
 		blobs.append([a.p, 0.95 * a.s, 0.62])
-	for l in D.LUGARES:
+	for l in m.lugares:
 		blobs.append([C.lugar3(l), 1.15, 0.6])
-	blobs.append([C.lugar3(D.FORTE), 2.5, 0.75])
+	blobs.append([C.lugar3(m.forte), 2.5, 0.75])
 	for b in blobs:
 		var cx: float = (b[0].x - C.CHAO.position.x) / C.CHAO.size.x * W
 		var cy: float = (b[0].z - C.CHAO.position.y) / C.CHAO.size.y * H
@@ -60,7 +68,7 @@ func _init() -> void:
 				if d < 1.0:
 					ao[y * W + x] *= 1.0 - b[2] * pow(1.0 - d, 1.3)
 	var pts: Array = []
-	for p in D.CAMINHO:
+	for p in m.caminho:
 		var q: Vector3 = C.lugar3(p)
 		pts.append(Vector2(q.x, q.z))
 	pts[0].x = -30.0
@@ -71,11 +79,11 @@ func _init() -> void:
 			var menor := 9.0
 			for i in range(1, pts.size()):
 				menor = minf(menor, p.distance_to(Geometry2D.get_closest_point_to_segment(p, pts[i - 1], pts[i])))
-			var e := (p - C.LAGO) / C.LAGO_RAIO
-			var ang := e.angle()
-			var borda := 1.0 + 0.10 * sin(ang * 3.0 + 1.0) + 0.06 * sin(ang * 7.0)
-			var gelo := clampf((borda - e.length()) * 5.0 + 0.5, 0.0, 1.0)
+			var gelo := 0.0
+			for l in C.Climas.CLIMAS[qual].lagos:
+				var e: Vector2 = (p * 50.0 + Vector2(500, 360) - l[0]) / l[1]
+				var ang := e.angle()
+				var borda := 1.0 + 0.10 * sin(ang * 3.0 + 1.0) + 0.06 * sin(ang * 7.0)
+				gelo = maxf(gelo, clampf((borda - e.length()) * 5.0 + 0.5, 0.0, 1.0))
 			mas.set_pixel(x, y, Color(clampf(menor / 2.0, 0, 1), ao[y * W + x], gelo))
-	mas.save_png(PASTA + "chao.png")
-	print("TEXTURAS prontas")
-	quit()
+	mas.save_png(PASTA + "chao_%d.png" % qual)

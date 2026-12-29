@@ -7,7 +7,8 @@ const D = preload("res://regras/dados.gd")
 const Campo = preload("res://regras/campo.gd")
 const Rival = preload("res://regras/rival.gd")
 
-var campos: Array[Campo] = [Campo.new(), Campo.new()]
+var mapa := 0
+var campos: Array[Campo] = []
 var rivais: Array = [null, null]
 var passo := 0
 var tempo := 0.0
@@ -15,6 +16,12 @@ var onda := 0
 ## -1 em jogo, 0 ou 1 quem venceu, 2 empate
 var vencedor := -1
 var ordens: Array[Dictionary] = []
+
+
+## Os dois lados lutam no mesmo mapa.
+func _init(qual_mapa := 0) -> void:
+	mapa = qual_mapa
+	campos = [Campo.new(mapa), Campo.new(mapa)]
 
 
 ## "quem" é o nome de um perfil pronto (D.RIVAIS) ou o perfil inteiro.
@@ -54,7 +61,7 @@ func _enviar(lado: int, qual: int) -> bool:
 	c.almas -= d.custo
 	c.envio_espera = D.ENVIO_ESPERA
 	campos[1 - lado].por_na_fila(d.tipo, d.quantos, 0.7, 1.5, true)
-	campos[1 - lado].eventos.append({"e": "invasao", "qual": qual, "p": D.CAMINHO[0]})
+	campos[1 - lado].eventos.append({"e": "invasao", "qual": qual, "p": campos[1 - lado].caminho[0]})
 	return true
 
 
@@ -80,7 +87,7 @@ func anda() -> void:
 				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
 			for g in D.ONDAS[onda - 1]:
 				c.por_na_fila(g[0], g[1], g[2], g[3], false)
-			c.eventos.append({"e": "onda", "p": D.CAMINHO[0]})
+			c.eventos.append({"e": "onda", "p": c.caminho[0]})
 	for c in campos:
 		c.anda(D.PASSO)
 	_confere_fim()

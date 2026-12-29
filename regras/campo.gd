@@ -34,9 +34,9 @@ class Torre:
 
 
 class Heroi:
-	var pos := D.HEROI_INICIO
-	var antes := D.HEROI_INICIO
-	var destino := D.HEROI_INICIO
+	var pos := Vector2.ZERO
+	var antes := Vector2.ZERO
+	var destino := Vector2.ZERO
 	var vida: float = D.HEROI.vida
 	var espera := 0.0
 	var volta := 0.0
@@ -45,6 +45,11 @@ class Heroi:
 	var segurando := 0
 
 
+var mapa := 0
+var caminho: Array
+var lugares: Array
+var forte: Vector2
+var heroi_inicio: Vector2
 var chama: int = D.CHAMA
 var ouro: int = D.OURO
 var almas := 0
@@ -68,13 +73,22 @@ var total := 0.0
 var total_ar := 0.0
 
 
-func _init() -> void:
-	torres.resize(D.LUGARES.size())
-	for i in range(1, D.CAMINHO.size()):
-		var t: float = D.CAMINHO[i - 1].distance_to(D.CAMINHO[i])
+func _init(qual_mapa := 0) -> void:
+	mapa = qual_mapa
+	var m: Dictionary = D.MAPAS[mapa]
+	caminho = m.caminho
+	lugares = m.lugares
+	forte = m.forte
+	heroi_inicio = m.heroi
+	heroi.pos = heroi_inicio
+	heroi.antes = heroi_inicio
+	heroi.destino = heroi_inicio
+	torres.resize(lugares.size())
+	for i in range(1, caminho.size()):
+		var t: float = caminho[i - 1].distance_to(caminho[i])
 		_trechos.append(t)
 		total += t
-	total_ar = D.CAMINHO[0].distance_to(D.FORTE)
+	total_ar = caminho[0].distance_to(forte)
 
 
 ## Melhorias permanentes de quem joga neste campo. Só antes de a partida começar.
@@ -96,12 +110,12 @@ func heroi_max() -> float:
 ## Ponto do caminho a "d" pixels da entrada. O que sobra de um trecho passa para o próximo.
 func ponto(d: float) -> Vector2:
 	if d <= 0.0:
-		return D.CAMINHO[0]
+		return caminho[0]
 	for i in _trechos.size():
 		if d <= _trechos[i]:
-			return D.CAMINHO[i].lerp(D.CAMINHO[i + 1], d / _trechos[i])
+			return caminho[i].lerp(caminho[i + 1], d / _trechos[i])
 		d -= _trechos[i]
-	return D.CAMINHO[-1]
+	return caminho[-1]
 
 
 func fracao(e: Inimigo) -> float:
@@ -121,7 +135,7 @@ func construir(lugar: int, tipo: String) -> bool:
 	t.tipo = tipo
 	t.gasto = custo
 	torres[lugar] = t
-	eventos.append({"e": "construiu", "p": D.LUGARES[lugar]})
+	eventos.append({"e": "construiu", "p": lugares[lugar]})
 	return true
 
 
@@ -137,7 +151,7 @@ func melhorar(lugar: int) -> bool:
 	ouro -= custo
 	t.gasto += custo
 	t.nivel += 1
-	eventos.append({"e": "construiu", "p": D.LUGARES[lugar]})
+	eventos.append({"e": "construiu", "p": lugares[lugar]})
 	return true
 
 
@@ -265,7 +279,7 @@ func _anda_inimigos(dt: float) -> void:
 			continue
 		e.prog += d.vel * fator * dt
 		if e.ar:
-			e.pos = D.CAMINHO[0].lerp(D.FORTE, minf(e.prog / total_ar, 1.0))
+			e.pos = caminho[0].lerp(forte, minf(e.prog / total_ar, 1.0))
 		else:
 			e.pos = ponto(e.prog)
 		if fracao(e) >= 1.0:
@@ -296,7 +310,7 @@ func _rei(e: Inimigo, dt: float) -> void:
 	e.relogio = D.REI_ESPERA
 	eventos.append({"e": "rei", "p": e.pos})
 	for i in torres.size():
-		if torres[i] != null and D.LUGARES[i].distance_to(e.pos) <= D.REI_RAIO:
+		if torres[i] != null and lugares[i].distance_to(e.pos) <= D.REI_RAIO:
 			torres[i].apagada = D.REI_APAGA
 
 
@@ -328,7 +342,7 @@ func _torres_atiram(dt: float) -> void:
 		if t.espera > 0.0:
 			continue
 		var d: Dictionary = D.TORRES[t.tipo]
-		var p: Vector2 = D.LUGARES[i]
+		var p: Vector2 = lugares[i]
 		var alvo := _alvo(p, d.alcance[t.nivel], d.ar)
 		if alvo == null:
 			t.espera = 0.0
@@ -363,7 +377,7 @@ func _heroi(dt: float) -> void:
 		h.volta -= dt
 		if h.volta <= 0.0:
 			h.vida = heroi_max()
-			h.pos = D.FORTE + Vector2(0, 80)
+			h.pos = forte + Vector2(0, 80)
 			h.antes = h.pos
 			h.destino = h.pos
 		return

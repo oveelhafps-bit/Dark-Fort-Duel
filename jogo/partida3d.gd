@@ -42,7 +42,9 @@ func _ready() -> void:
 	m_torre = B.torre_material()
 	m_torre.set_shader_parameter("claro", 0.95)
 	m_torre.set_shader_parameter("forca_contorno", 1.6)
+	_veste(m_torre, 0.9)
 	m_torre.next_pass = m_gente.next_pass
+	m_gente.set_shader_parameter("contorno", clima.contorno)
 	m_peca = m_torre.duplicate()
 	m_peca.set_shader_parameter("neve", 0.0)
 	for tipo in B.PECAS:
@@ -58,9 +60,9 @@ func _ready() -> void:
 		m.shader = load("res://jogo/brilho3d.gdshader")
 		m.set_shader_parameter("forma", par[1])
 		_copias(par[0], q, m, par[2], false)
-	for i in D.LUGARES.size():
+	for i in M.lugares.size():
 		var no := MeshInstance3D.new()
-		no.position = lugar3(D.LUGARES[i])
+		no.position = lugar3(M.lugares[i])
 		no.material_override = m_torre
 		no.visible = false
 		no.layers = 9
@@ -78,7 +80,7 @@ func _ready() -> void:
 	# Luz só para bonecos e torres: sem ela, de costas para o sol, somem na estrada
 	var frente := DirectionalLight3D.new()
 	frente.rotation_degrees = Vector3(-50, 25, 0)
-	frente.light_color = Color(0.86, 0.90, 1.0)
+	frente.light_color = clima.frente
 	frente.light_energy = 1.05
 	frente.light_specular = 0.3
 	frente.light_cull_mask = 8
@@ -229,8 +231,8 @@ func ouve(ev: Dictionary) -> void:
 				if m.p.distance_to(ev.p) < 4.0:
 					m.t = 99.0
 		"construiu":
-			for i in D.LUGARES.size():
-				if D.LUGARES[i] == ev.p:
+			for i in M.lugares.size():
+				if M.lugares[i] == ev.p:
 					nasce[i] = 0.0
 		"chegou":
 			ferida = 1.0
@@ -254,7 +256,7 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	fogo.light_energy = (0.5 + 1.7 * vida) * (1.0 + 0.15 * sin(t * 11.0) + 0.1 * sin(t * 17.3)) + ferida * 3.0
 	_torres(c, recuos, marcado, dt)
 	if marcado >= 0 and alcance > 0.0:
-		_anel(lugar3(D.LUGARES[marcado]), alcance / 50.0, Color(1.0, 0.72, 0.35, 0.8))
+		_anel(lugar3(M.lugares[marcado]), alcance / 50.0, Color(1.0, 0.72, 0.35, 0.8))
 	for e in c.inimigos:
 		_inimigo(e, passo, dt)
 	for m in mortos:
@@ -277,9 +279,9 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 
 
 func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
-	for i in D.LUGARES.size():
+	for i in M.lugares.size():
 		var tr = c.torres[i]
-		var p := lugar3(D.LUGARES[i])
+		var p := lugar3(M.lugares[i])
 		var qual := "" if tr == null else "%s_%d" % [tr.tipo, tr.nivel]
 		var pe: MeshInstance3D = pecas_no[i]
 		if qual != torre_qual[i]:

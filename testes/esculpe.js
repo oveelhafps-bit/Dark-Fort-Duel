@@ -537,7 +537,7 @@ TUDO.circulo = () => {
   for (let i = 0; i < 5; i++) { const a = i * 1.3 + .4; p.u(tinge(LAJE, .7), 0, el([.7 * cos(a), .02, .7 * sin(a)], [.05, .04, .04], [0, a, 0])); }
   grava('circulo', p, [[-.8, -.02, -.8], [.8, .42, .8]]);
 };
-// ================= CENÁRIO (pinheiros: faz_pinheiros.gd): árvore seca, lápides, cruzes e pedras =================
+// ================= CENÁRIO (pinheiros: faz_plantas.gd): árvore seca, lápides, cruzes e pedras =================
 const NEVE = M('#e4eaf6', 0, .06, { sujo: 0 }), PEDRAG = M('#8b8894', 0, 0, { sujo: .9 });
 TUDO.seca = () => {
   const p = new Peca(.026, .006), T = M('#5b4a48', 0, 0, { sujo: 1 }); let s = 1; const rd = () => H(s++, 17, 5);

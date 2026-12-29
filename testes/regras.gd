@@ -44,7 +44,7 @@ func _init() -> void:
 	for par in [["braseiro", false], ["sino", false], ["arqueiros", true], ["balista", true]]:
 		c = Campo.new()
 		c.ouro = 9999
-		for l in D.LUGARES.size():
+		for l in c.lugares.size():
 			c.construir(l, par[0])
 		e = c.nascer("corvo", false)
 		for i in 600:
@@ -123,13 +123,37 @@ func _init() -> void:
 		d.anda()
 	confere("parado perde", d.vencedor == 1)
 
+	# Mapas: torre longe da estrada, dos vizinhos e do forte, e tudo dentro da tela
+	for q in D.MAPAS.size():
+		var m: Dictionary = D.MAPAS[q]
+		c = Campo.new(q)
+		var perto := 999.0
+		var vizinho := 999.0
+		for a in m.lugares:
+			for k in range(1, m.caminho.size()):
+				perto = minf(perto, Geometry2D.get_closest_point_to_segment(a, m.caminho[k - 1], m.caminho[k]).distance_to(a))
+			for b in m.lugares:
+				if a != b:
+					vizinho = minf(vizinho, a.distance_to(b))
+			vizinho = minf(vizinho, a.distance_to(m.forte))
+		confere("%s: lugares (estrada %.0f, vizinho %.0f)" % [m.nome, perto, vizinho], perto >= 74.0 and vizinho >= 95.0)
+		confere(m.nome + ": tela", m.lugares.all(func(a): return Rect2(60, 160, 900, 530).has_point(a)))
+		confere(m.nome + ": portão por baixo", m.caminho[-1] == m.forte + Vector2(0, 50) and m.caminho[-2].x == m.forte.x)
+		confere(m.nome + ": tamanho %.0f" % c.total, c.total > 1650.0 and c.total < 2350.0)
+		d = Duelo.new(q)
+		d.poe_rival(0, "normal", 5)
+		d.poe_rival(1, "normal", 6)
+		while d.vencedor == -1:
+			d.anda()
+		confere(m.nome + ": partida inteira", d.onda >= 5)
+
 	# Refazer as ordens gravadas dá a mesma partida
-	d = Duelo.new()
+	d = Duelo.new(1)
 	d.poe_rival(0, "normal", 11)
 	d.poe_rival(1, "normal", 12)
 	while d.vencedor == -1:
 		d.anda()
-	var r := Duelo.new()
+	var r := Duelo.new(1)
 	var i := 0
 	while r.vencedor == -1 and r.passo < 99999:
 		while i < d.ordens.size() and d.ordens[i].passo == r.passo:

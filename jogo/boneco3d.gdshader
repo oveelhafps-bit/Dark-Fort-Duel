@@ -16,6 +16,12 @@ uniform float forca_contorno = 0.9;
 uniform float claro = 0.0;
 // Neve assentada no que olha para cima (torres)
 uniform float neve = 0.0;
+uniform vec3 cor_neve = vec3(0.80, 0.84, 0.95);
+// Outros climas: cor da folhagem e da neve que já vêm na malha (a = quanto troca) e tinta geral
+uniform vec4 copa = vec4(1.0, 1.0, 1.0, 0.0);
+// Neve já esculpida na malha vira a cobertura do clima (limo, cinza, folhas)
+uniform float troca_neve = 0.0;
+uniform vec3 tinta_geral = vec3(1.0);
 // Árvores: a copa balança devagar
 uniform float vento = 0.0;
 varying float cima_local;
@@ -39,8 +45,21 @@ void vertex() {
 void fragment() {
 	vec3 cor = pow(COLOR.rgb, vec3(2.2));
 	float ao = COLOR.a;
+	bool folha = COLOR.g > COLOR.r + 0.02 && UV.y < 0.1;
+	if (copa.a > 0.0 && folha) {
+		float forca = dot(cor, vec3(0.3, 0.6, 0.1));
+		cor = mix(cor, copa.rgb * (0.35 + 2.6 * min(forca, 0.5)), copa.a);
+	}
+	cor *= tinta_geral;
 	float metal = UV.x;
 	float luz = UV.y;
+	if (troca_neve > 0.0) {
+		float menor = min(COLOR.r, min(COLOR.g, COLOR.b));
+		float maior = max(COLOR.r, max(COLOR.g, COLOR.b));
+		float branco = smoothstep(0.55, 0.72, menor) * (1.0 - smoothstep(0.10, 0.18, maior - menor)) * (1.0 - step(0.12, luz)) * troca_neve;
+		cor = mix(cor, cor_neve, branco);
+		luz *= 1.0 - branco;
+	}
 	float quina = extra.x;
 	vec3 n = NORMAL;
 	float rug = 0.85;
@@ -89,7 +108,7 @@ void fragment() {
 	}
 	if (neve > 0.0) {
 		float q = smoothstep(0.93, 1.03, cima_local + (extra.y - 0.5) * 0.7 + (fino - 0.5) * 0.25) * neve * (1.0 - clamp(luz * 20.0, 0.0, 1.0)) * smoothstep(0.35, 0.7, ao);
-		cor = mix(cor, vec3(0.80, 0.84, 0.95), q);
+		cor = mix(cor, cor_neve, q);
 		rug = mix(rug, 0.85, q);
 		METALLIC *= 1.0 - q;
 	}

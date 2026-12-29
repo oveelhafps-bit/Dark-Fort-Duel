@@ -4,19 +4,7 @@ extends RefCounted
 
 const PASSO := 1.0 / 30.0
 
-const CAMINHO: Array[Vector2] = [
-	Vector2(-40, 190), Vector2(250, 190), Vector2(250, 420), Vector2(480, 420),
-	Vector2(480, 170), Vector2(720, 170), Vector2(720, 520), Vector2(930, 520),
-	Vector2(930, 340),
-]
-const FORTE := Vector2(930, 290)
-
-## Lugares onde dá para construir.
-const LUGARES: Array[Vector2] = [
-	Vector2(155, 280), Vector2(365, 225), Vector2(365, 335), Vector2(365, 505),
-	Vector2(600, 255), Vector2(600, 385), Vector2(820, 415), Vector2(820, 255),
-	Vector2(620, 555),
-]
+const MAPAS := preload("res://regras/mapas.gd").MAPAS
 
 const CHAMA := 20
 const OURO := 180
@@ -95,7 +83,6 @@ const HEROI := {
 	"vida": 240.0, "vel": 135.0, "dano": 16.0, "espera": 0.6, "alcance": 62.0,
 	"segura": 2, "raio": 36.0, "volta": 12.0, "cura": 14.0,
 }
-const HEROI_INICIO := Vector2(720, 330)
 const GOLPE := {"espera": 14.0, "dano": 75.0, "raio": 115.0}
 const MURALHA := {"espera": 22.0, "dano": 26.0, "raio": 44.0, "lento": 0.5, "dura": 5.0}
 
@@ -130,8 +117,13 @@ static func rival_do_duelo(n: int) -> Dictionary:
 	for i in mini(pontos, FORJA.size() * FORJA_MAX):
 		var id: String = FORJA[i % FORJA.size()].id
 		forja[id] = forja.get(id, 0) + 1
-	return {"nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
+	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
 		"pensa": lerpf(3.6, 0.8, f), "ouro": lerpf(0.72, 1.2, f), "envia": lerpf(0.25, 1.0, f), "forja": forja}
+
+
+## Cada duelo é num campo; depois do último, começa de novo.
+static func mapa_do_duelo(n: int) -> int:
+	return (n - 1) % MAPAS.size()
 
 
 static func premio(n: int, vencedor: int, onda: int) -> int:

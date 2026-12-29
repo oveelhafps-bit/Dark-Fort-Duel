@@ -75,7 +75,7 @@ static func chao(c: CanvasItem) -> void:
 		var v := Color(0.24, 0.30, 0.22, 0.7).darkened(r.randf() * 0.4)
 		for k in 3:
 			c.draw_line(p + Vector2(k * 3 - 3, 0), p + Vector2(k * 5 - 5, -r.randf_range(5, 11)), v, 1.5)
-	var pts := PackedVector2Array(D.CAMINHO)
+	var pts := PackedVector2Array(D.MAPAS[0].caminho)
 	pts[0].x = -800
 	_estrada(c, pts, 62, Color("0e1013"))
 	_estrada(c, pts, 54, Color("3a332c"))
@@ -105,13 +105,13 @@ static func _estrada(c: CanvasItem, pts: PackedVector2Array, w: float, cor: Colo
 
 
 static func _livre(p: Vector2) -> bool:
-	if p.distance_to(D.FORTE) < 120:
+	if p.distance_to(D.MAPAS[0].forte) < 120:
 		return false
-	for l in D.LUGARES:
+	for l in D.MAPAS[0].lugares:
 		if p.distance_to(l) < 75:
 			return false
-	for i in range(1, D.CAMINHO.size()):
-		if Geometry2D.get_closest_point_to_segment(p, D.CAMINHO[i - 1], D.CAMINHO[i]).distance_to(p) < 62:
+	for i in range(1, D.MAPAS[0].caminho.size()):
+		if Geometry2D.get_closest_point_to_segment(p, D.MAPAS[0].caminho[i - 1], D.MAPAS[0].caminho[i]).distance_to(p) < 62:
 			return false
 	return true
 
@@ -151,7 +151,7 @@ static func lugar(c: CanvasItem, p: Vector2, marcado: bool, t: float) -> void:
 
 
 static func forte(c: CanvasItem, vida: float, t: float) -> void:
-	var p: Vector2 = D.FORTE
+	var p: Vector2 = D.MAPAS[0].forte
 	oval(c, p + Vector2(0, 46), 74, 22, SOMBRA)
 	for x in [-52, 52]:
 		c.draw_rect(Rect2(p + Vector2(x - 17, -58), Vector2(34, 104)), PEDRA_ESCURA)

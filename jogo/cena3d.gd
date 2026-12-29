@@ -4,18 +4,21 @@ extends Node3D
 
 const D = preload("res://regras/dados.gd")
 
+const Climas = preload("res://jogo/climas.gd")
 const B3 = preload("res://jogo/boneco3d.gd")
 
 ## Peças do castelo e onde ficam, contando do meio dele
 const PARTES_FORTE := [["forte_0", Vector3(0, 0, -0.75)], ["forte_1", Vector3(-1.12, 0, 0.55)], ["forte_1", Vector3(1.12, 0, 0.55)], ["forte_2", Vector3.ZERO]]
 
 const CHAO := Rect2(-20, -15, 44, 26)
-const LAGO := Vector2(-6.4, 5.2)
-const LAGO_RAIO := Vector2(3.3, 1.55)
 const INCLINA := 52.0
 const CAMPO_VISAO := 26.0
 const LONGE := 31.5
 
+## Qual campo de batalha. Escolha antes de pôr na árvore.
+var mapa := 0
+var M: Dictionary
+var clima: Dictionary
 var camada := 12
 var camera: Camera3D
 var sol: DirectionalLight3D
@@ -39,12 +42,15 @@ static func lugar3(p: Vector2, y := 0.0) -> Vector3:
 	return Vector3((p.x - 500.0) / 50.0, y, (p.y - 360.0) / 50.0)
 
 
-static func arvores() -> Array:
+static func arvores(qual: int) -> Array:
+	var m: Dictionary = D.MAPAS[qual]
 	var r := RandomNumberGenerator.new()
-	r.seed = 21
+	r.seed = 21 + qual * 100
 	# Na margem de trás do lago, para o gelo ter o que refletir
-	var feitas: Array = [{"p": Vector3(-9.0, 0, 3.25), "s": 0.95, "g": 1.0}, {"p": Vector3(-7.5, 0, 3.4), "s": 0.75, "g": 2.0},
-		{"p": Vector3(-5.6, 0, 3.55), "s": 0.85, "g": 4.0}]
+	var feitas: Array = []
+	if Climas.CLIMAS[qual].margem:
+		feitas = [{"p": Vector3(-9.0, 0, 3.25), "s": 0.95, "g": 1.0}, {"p": Vector3(-7.5, 0, 3.4), "s": 0.75, "g": 2.0},
+			{"p": Vector3(-5.6, 0, 3.55), "s": 0.85, "g": 4.0}]
 	var tenta := 0
 	while feitas.size() < 130 and tenta < 6000:
 		tenta += 1
@@ -53,19 +59,19 @@ static func arvores() -> Array:
 		var dentro := px.x > -60 and px.x < 1010 and px.y > 60 and px.y < 720
 		if dentro and feitas.size() > 104:
 			continue
-		if px.distance_to(D.FORTE) < 175 or ((Vector2(p.x, p.z) - LAGO) / LAGO_RAIO).length() < 1.3:
+		if px.distance_to(m.forte) < 175 or Climas.no_lago(qual, px) < 1.3:
 			continue
 		var livre := true
-		for l in D.LUGARES:
+		for l in m.lugares:
 			# Na frente (mais embaixo) a copa taparia a torre
 			if absf(px.x - l.x) < 85 and px.y > l.y - 60 and px.y < l.y + 175:
 				livre = false
-		for i in range(1, D.CAMINHO.size()):
-			var a: Vector2 = D.CAMINHO[i - 1]
+		for i in range(1, m.caminho.size()):
+			var a: Vector2 = m.caminho[i - 1]
 			if i == 1:
 				a.x = -900
 			for k in [0.0, 60.0, 120.0]:
-				if Geometry2D.get_closest_point_to_segment(px - Vector2(0, k), a, D.CAMINHO[i]).distance_to(px - Vector2(0, k)) < 62:
+				if Geometry2D.get_closest_point_to_segment(px - Vector2(0, k), a, m.caminho[i]).distance_to(px - Vector2(0, k)) < 62:
 					livre = false
 		for f in feitas:
 			if f.p.distance_to(p) < (0.95 if not dentro else 1.7):
@@ -109,6 +115,8 @@ func poe_chama(p: Vector3, s: float) -> MeshInstance3D:
 # ---------- montagem ----------
 
 func _ready() -> void:
+	M = D.MAPAS[mapa]
+	clima = Climas.CLIMAS[mapa]
 	_materiais()
 	_luz()
 	_cenario()
@@ -121,16 +129,30 @@ func _materiais() -> void:
 	m_chao.shader = load("res://jogo/chao3d.gdshader")
 	for n in ["ruido", "neve_n", "pedra_n", "grao_n"]:
 		m_chao.set_shader_parameter(n, load("res://arte/cena/%s.png" % n))
-	m_chao.set_shader_parameter("mascara", load("res://arte/cena/chao.png"))
+	m_chao.set_shader_parameter("mascara", load("res://arte/cena/chao_%d.png" % mapa))
+	m_chao.set_shader_parameter("liquido", clima.liquido)
+	for n in ["chao_a", "chao_b", "terra_a", "terra_b", "agua_a", "agua_b", "faisca", "atravessa"]:
+		m_chao.set_shader_parameter(n, Climas.v3(clima[n]))
+	m_chao.set_shader_parameter("moita_cor", Climas.v3(clima.moita))
+	m_chao.set_shader_parameter("moita_forca", clima.moita_forca)
+	m_chao.set_shader_parameter("racha_cor", Climas.v3(clima.racha))
+	m_chao.set_shader_parameter("resto_forca", clima.resto)
+	m_chao.set_shader_parameter("molhado_forca", clima.molhado)
 	m_forte = B3.torre_material()
 	m_forte.set_shader_parameter("claro", 0.55)
 	m_forte.set_shader_parameter("forca_contorno", 1.4)
+	_veste(m_forte, 0.9)
 	m_forte.next_pass = B3.contorno()
 	m_mata = B3.torre_material()
 	m_mata.set_shader_parameter("claro", 0.75)
-	m_mata.set_shader_parameter("neve", 0.5)
+	_veste(m_mata, 0.5)
+	m_mata.set_shader_parameter("copa", Vector4(clima.copa.r, clima.copa.g, clima.copa.b, clima.copa.a))
+	m_mata.set_shader_parameter("tinta_geral", Climas.v3(clima.tinta))
 	m_mata.set_shader_parameter("vento", 0.011)
 	m_solto = m_forte.duplicate()
+	m_solto.set_shader_parameter("tinta_geral", Climas.v3(clima.tinta))
+	for m in [m_mata, m_solto, m_forte]:
+		m.set_shader_parameter("troca_neve", 0.0 if clima.cai == "neve" else 1.0)
 	m_chama = StandardMaterial3D.new()
 	m_chama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_chama.vertex_color_use_as_albedo = true
@@ -138,6 +160,13 @@ func _materiais() -> void:
 	m_chama.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m_chama.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m_chama.albedo_color = Color(1.0, 1.0, 1.0, 0.75)
+
+
+## Neve, limo, cinza ou folhas assentadas por cima, e a cor da luz de contorno do clima.
+func _veste(m: ShaderMaterial, neve: float) -> void:
+	m.set_shader_parameter("neve", neve * clima.neve)
+	m.set_shader_parameter("cor_neve", Climas.v3(clima.cor_neve))
+	m.set_shader_parameter("contorno", clima.contorno)
 
 
 func _luz() -> void:
@@ -152,7 +181,7 @@ func _luz() -> void:
 	add_child(camera)
 	camera.make_current()
 	sol = DirectionalLight3D.new()
-	sol.rotation_degrees = Vector3(-27, -118, 0)
+	sol.rotation_degrees = clima.sol_giro
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 60
 	sol.shadow_blur = 1.8
@@ -162,12 +191,14 @@ func _luz() -> void:
 	fogo.light_color = Color(1.0, 0.45, 0.14)
 	fogo.omni_range = 9.0
 	fogo.light_specular = 0.25
-	fogo.position = lugar3(D.FORTE, 3.0) + Vector3(0, 0, 1.4)
+	fogo.position = lugar3(M.forte, 3.0) + Vector3(0, 0, 1.4)
 	add_child(fogo)
 	ceu = Sky.new()
 	var s := ShaderMaterial.new()
 	s.shader = load("res://jogo/ceu.gdshader")
 	s.set_shader_parameter("ruido", load("res://arte/cena/ruido.png"))
+	for par in [["alto", "ceu_alto"], ["meio", "ceu_meio"], ["baixo", "ceu_baixo"], ["cor_nuvem", "nuvem"], ["cor_sol", "ceu_sol"]]:
+		s.set_shader_parameter(par[0], Climas.v3(clima[par[1]]))
 	ceu.sky_material = s
 	ceu.radiance_size = Sky.RADIANCE_SIZE_128
 	ambiente = Environment.new()
@@ -188,23 +219,27 @@ func _cenario() -> void:
 	# Floresta
 	# De longe basta a malha leve; perto da estrada vai a completa. Uma em cada dez é árvore seca
 	var grupos := {}
-	var lista := arvores()
+	var lista := arvores(mapa)
 	for i in lista.size():
 		var a: Dictionary = lista[i]
 		var px := Vector2(a.p.x, a.p.z) * 50.0 + Vector2(500, 360)
 		var perto: bool = px.x > -60 and px.x < 1010 and px.y > 60 and px.y < 720
-		var nome: String = "seca" if i % 10 == 7 else "pinheiro_%d" % (i % 3)
+		var nome: String = "seca" if i % 10 == 7 else clima.arvores[i % clima.arvores.size()]
 		_junta(grupos, nome + ("" if perto else "_l"), Transform3D(Basis(Vector3.UP, a.g).scaled(Vector3.ONE * a.s), a.p))
 	_planta(grupos, m_mata, 1)
 	grupos = {}
-	for q in soltos():
+	for q in soltos(mapa):
 		_junta(grupos, q[0], q[1])
 	_planta(grupos, m_solto, 9)
-	var f := lugar3(D.FORTE)
+	grupos = {}
+	for q in mato(mapa):
+		_junta(grupos, q[0], q[1])
+	_planta(grupos, m_mata, 9, false)
+	var f := lugar3(M.forte)
 	for q in PARTES_FORTE:
 		_esculpido(q[0], f + q[1], 0.0)
-	for i in D.LUGARES.size():
-		_esculpido("circulo", lugar3(D.LUGARES[i]), i * 2.1)
+	for i in M.lugares.size():
+		_esculpido("circulo", lugar3(M.lugares[i]), i * 2.1)
 	poe_chama(f + Vector3(0, 2.72, -0.75), 1.35)
 	poe_chama(f + Vector3(-0.62, 0.95, 0.95), 0.3)
 	poe_chama(f + Vector3(0.62, 0.95, 0.95), 0.3)
@@ -241,7 +276,7 @@ static func _junta(grupos: Dictionary, nome: String, x: Transform3D) -> void:
 
 
 ## Um desenho por tipo de peça, com todas as cópias juntas.
-func _planta(grupos: Dictionary, mat: Material, camadas: int) -> void:
+func _planta(grupos: Dictionary, mat: Material, camadas: int, sombra := true) -> void:
 	for nome in grupos:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -253,24 +288,27 @@ func _planta(grupos: Dictionary, mat: Material, camadas: int) -> void:
 		no.multimesh = mm
 		no.material_override = mat
 		no.layers = camadas
+		if not sombra:
+			no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(no)
 
 
 ## Lápides, cruzes e pedras: nome da peça e lugar. O sorteio é sempre o mesmo.
-static func soltos() -> Array:
+static func soltos(qual: int) -> Array:
+	var m: Dictionary = D.MAPAS[qual]
 	var feitos: Array = []
 	var r := RandomNumberGenerator.new()
-	r.seed = 12
+	r.seed = 12 + qual * 100
 	# Gasta sorteios antigos, para tudo ficar onde sempre esteve
-	for i in D.LUGARES.size() * 14 * 3:
+	for i in m.lugares.size() * 14 * 3:
 		r.randf()
 	while feitos.size() < 46:
 		var px := Vector2(r.randf_range(-200, 1000), r.randf_range(70, 760))
 		var perto := 999.0
-		for i in range(1, D.CAMINHO.size()):
-			perto = minf(perto, Geometry2D.get_closest_point_to_segment(px, D.CAMINHO[i - 1], D.CAMINHO[i]).distance_to(px))
-		var ruim := perto < 40 or px.distance_to(D.FORTE) < 130 or ((Vector2(lugar3(px).x, lugar3(px).z) - LAGO) / LAGO_RAIO).length() < 1.15
-		for l in D.LUGARES:
+		for i in range(1, m.caminho.size()):
+			perto = minf(perto, Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px))
+		var ruim := perto < 40 or px.distance_to(m.forte) < 130 or Climas.no_lago(qual, px) < 1.15
+		for l in m.lugares:
 			ruim = ruim or l.distance_to(px) < 50
 		if ruim:
 			continue
@@ -298,6 +336,33 @@ static func soltos() -> Array:
 	return feitos
 
 
+## Capim, junco (só na beira da água), cogumelos e pedras miúdas do clima.
+static func mato(qual: int) -> Array:
+	var m: Dictionary = D.MAPAS[qual]
+	var r := RandomNumberGenerator.new()
+	r.seed = 300 + qual
+	var feitos: Array = []
+	for tipo in Climas.CLIMAS[qual].mato:
+		var falta: int = tipo[1]
+		var tenta := 0
+		while falta > 0 and tenta < 4000:
+			tenta += 1
+			var px := Vector2(r.randf_range(-150, 1010), r.randf_range(70, 760))
+			var agua := Climas.no_lago(qual, px)
+			if agua < 1.0 if tipo[0] != "junco" else (agua < 0.92 or agua > 1.12):
+				continue
+			var ruim: bool = px.distance_to(m.forte) < 110
+			for i in range(1, m.caminho.size()):
+				ruim = ruim or Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px) < 42
+			for l in m.lugares:
+				ruim = ruim or l.distance_to(px) < 48
+			if ruim:
+				continue
+			falta -= 1
+			feitos.append([tipo[0], Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * tipo[2] * r.randf_range(0.8, 1.35)), lugar3(px))])
+	return feitos
+
+
 func _efeitos() -> void:
 	# Fachos de luz: do sol entre as árvores e da chama do forte
 	var g := Gradient.new()
@@ -316,21 +381,46 @@ func _efeitos() -> void:
 		q.mesh = qm
 		q.position = Vector3(r.randf_range(-11, 4), 1.6, r.randf_range(-7, 5))
 		q.rotation = Vector3(camera.rotation.x, 0, deg_to_rad(-20))
-		q.material_override = _aditivo(tx, Color(1.0, 0.62, 0.32, r.randf_range(0.05, 0.11)))
+		q.material_override = _aditivo(tx, Color(clima.facho, r.randf_range(0.05, 0.11)))
 		add_child(q)
 		fachos.append(q)
 	var halo := MeshInstance3D.new()
 	var hm := QuadMesh.new()
 	hm.size = Vector2(6.5, 6.5)
 	halo.mesh = hm
-	halo.position = lugar3(D.FORTE, 3.0) + Vector3(0, 0, -0.3)
+	halo.position = lugar3(M.forte, 3.0) + Vector3(0, 0, -0.3)
 	halo.rotation = camera.rotation
 	halo.material_override = _aditivo(tx, Color(1.0, 0.42, 0.12, 0.22))
 	add_child(halo)
 	fachos.append(halo)
 	# Neve caindo, brasas subindo
-	particulas.append(_particula(tx, 260, 7.0, Vector3(1, 6, -1), Vector3(13, 0.5, 8), Vector3(0.7, -1.0, 0.2), 0.9, 0.05, Color(1, 0.97, 0.94, 0.85), 0.0))
-	particulas.append(_particula(tx, 46, 2.6, lugar3(D.FORTE, 3.0) + Vector3(0, 0, -0.7), Vector3(0.25, 0.1, 0.25), Vector3(0.35, 1, 0), 1.3, 0.06, Color(1, 0.55, 0.18, 1), 1.0))
+	match clima.cai:
+		"neve":
+			particulas.append(_particula(tx, 260, 7.0, Vector3(1, 6, -1), Vector3(13, 0.5, 8), Vector3(0.7, -1.0, 0.2), 0.9, 0.05, Color(1, 0.97, 0.94, 0.85), 0.0))
+		"vagalume":
+			var g2 := _particula(tx, 70, 6.0, Vector3(1, 0.9, 0), Vector3(12, 0.6, 7), Vector3(0.4, 0.3, 0.2), 0.35, 0.13, Color(0.65, 1.0, 0.35, 1.0), 0.0)
+			g2.spread = 180
+			g2.color_ramp = _pisca()
+			particulas.append(g2)
+		"cinza":
+			particulas.append(_particula(tx, 150, 8.0, Vector3(1, 6, -1), Vector3(13, 0.5, 8), Vector3(-0.6, -1.0, 0.2), 0.75, 0.05, Color(0.62, 0.56, 0.54, 0.6), 0.0))
+			particulas.append(_particula(tx, 110, 5.0, Vector3(1, 0.2, 0), Vector3(12, 0.2, 7), Vector3(-0.5, 1, 0), 0.8, 0.055, Color(1, 0.42, 0.10, 1), 0.15))
+		"folha":
+			for cor in ["d8601a", "e8a828", "b8341a"]:
+				var f2 := _particula(null, 30, 8.0, Vector3(-1, 5.5, -1), Vector3(13, 1.0, 8), Vector3(0.9, -0.75, 0.2), 0.95, 0.14, Color(cor), 0.0)
+				f2.angle_max = 360
+				f2.angular_velocity_min = -160
+				f2.angular_velocity_max = 160
+				particulas.append(f2)
+	particulas.append(_particula(tx, 46, 2.6, lugar3(M.forte, 3.0) + Vector3(0, 0, -0.7), Vector3(0.25, 0.1, 0.25), Vector3(0.35, 1, 0), 1.3, 0.06, Color(1, 0.55, 0.18, 1), 1.0))
+
+
+## O vaga-lume acende e apaga duas vezes na vida.
+static func _pisca() -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.45, 0.7, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color(1, 1, 1, 0.1), Color.WHITE, Color(1, 1, 1, 0)])
+	return g
 
 
 func _aditivo(tx: Texture2D, cor: Color) -> StandardMaterial3D:
@@ -366,6 +456,13 @@ func _particula(tx: Texture2D, n: int, vida: float, p: Vector3, area: Vector3, d
 	c.mesh = q
 	var m := _aditivo(tx, cor)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.vertex_color_use_as_albedo = true
+	if tx == null:
+		# Folha: um losango de cor cheia, girando
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		q.size = Vector2(tam, tam * 0.6)
 	c.material_override = m
 	add_child(c)
 	return c
@@ -384,10 +481,10 @@ func aplica(n: int) -> void:
 	ambiente.background_color = Color("b9d6ea")
 	ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if n >= 5 else Environment.AMBIENT_SOURCE_COLOR
 	ambiente.ambient_light_color = Color("c4d2e0")
-	ambiente.ambient_light_energy = 0.62 if n >= 5 else 0.65
+	ambiente.ambient_light_energy = clima.ambiente if n >= 5 else 0.65
 	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if n >= 5 else Environment.REFLECTION_SOURCE_DISABLED
-	sol.light_color = Color(1.0, 0.70, 0.46) if n >= 5 else Color.WHITE
-	sol.light_energy = 1.35 if n >= 5 else 0.75
+	sol.light_color = clima.sol if n >= 5 else Color.WHITE
+	sol.light_energy = clima.sol_forca if n >= 5 else 0.75
 	fogo.visible = n >= 5
 	fogo.light_energy = 2.2
 	# 6. Sombras
@@ -402,12 +499,12 @@ func aplica(n: int) -> void:
 	for f in fachos:
 		f.visible = n >= 10
 	ambiente.fog_enabled = n >= 10
-	ambiente.fog_light_color = Color(0.62, 0.45, 0.44)
-	ambiente.fog_density = 0.0055
+	ambiente.fog_light_color = clima.nevoa
+	ambiente.fog_density = clima.nevoa_forca
 	ambiente.fog_sky_affect = 0.0
 	# 12. Cor de filme
 	ambiente.tonemap_mode = Environment.TONE_MAPPER_FILMIC if n >= 12 else Environment.TONE_MAPPER_LINEAR
-	ambiente.tonemap_exposure = 0.92 if n >= 12 else 1.0
+	ambiente.tonemap_exposure = clima.exposicao if n >= 12 else 1.0
 	ambiente.tonemap_white = 2.6
 	ambiente.glow_enabled = n >= 12
 	ambiente.glow_intensity = 0.4
@@ -415,7 +512,7 @@ func aplica(n: int) -> void:
 	ambiente.glow_hdr_threshold = 1.05
 	ambiente.adjustment_enabled = n >= 12
 	ambiente.adjustment_contrast = 1.14
-	ambiente.adjustment_saturation = 1.12
+	ambiente.adjustment_saturation = clima.saturacao
 
 
 func _process(dt: float) -> void:

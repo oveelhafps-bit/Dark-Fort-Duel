@@ -4,8 +4,6 @@ extends RefCounted
 
 const D = preload("res://regras/dados.gd")
 
-const PREFERIDOS := [4, 2, 5, 1, 6, 7, 3, 0, 8]
-
 var duelo_ref: WeakRef
 var lado: int
 var perfil: Dictionary
@@ -13,6 +11,7 @@ var rng := RandomNumberGenerator.new()
 var relogio := 1.0
 var plano := {}
 var envio := -1
+var preferidos: Array
 
 
 func _init(duelo, qual_lado: int, quem: Dictionary, semente: int) -> void:
@@ -20,6 +19,24 @@ func _init(duelo, qual_lado: int, quem: Dictionary, semente: int) -> void:
 	lado = qual_lado
 	perfil = quem
 	rng.seed = semente
+	var m: Dictionary = D.MAPAS[duelo.mapa]
+	preferidos = m.get("preferidos", [])
+	if preferidos.is_empty():
+		preferidos = _melhores_lugares(m, duelo.campos[lado])
+
+
+## Do lugar que alcança mais estrada para o que alcança menos.
+static func _melhores_lugares(m: Dictionary, c) -> Array:
+	var alcanca := []
+	for l in m.lugares:
+		var n := 0
+		for k in int(c.total / 10.0):
+			if c.ponto(k * 10.0).distance_to(l) <= 160.0:
+				n += 1
+		alcanca.append(n)
+	var ordem := range(alcanca.size())
+	ordem.sort_custom(func(a, b): return a < b if alcanca[a] == alcanca[b] else alcanca[a] > alcanca[b])
+	return ordem
 
 
 func anda(dt: float) -> void:
@@ -43,9 +60,9 @@ func _conta(c, tipos: Array) -> int:
 
 
 func _novo_plano(duelo, c) -> Dictionary:
-	var livres: Array = PREFERIDOS.filter(func(l): return c.torres[l] == null)
-	var melhoraveis: Array = PREFERIDOS.filter(func(l): return c.torres[l] != null and c.torres[l].nivel < 2)
-	var feitas: int = D.LUGARES.size() - livres.size()
+	var livres: Array = preferidos.filter(func(l): return c.torres[l] == null)
+	var melhoraveis: Array = preferidos.filter(func(l): return c.torres[l] != null and c.torres[l].nivel < 2)
+	var feitas: int = c.lugares.size() - livres.size()
 	if livres.is_empty() or (feitas >= 4 and not melhoraveis.is_empty() and rng.randf() < 0.6):
 		if melhoraveis.is_empty():
 			return {}
@@ -91,11 +108,11 @@ func _luta(duelo, c) -> void:
 		duelo.manda(lado, {"o": "muralha", "p": c.ponto(lider.prog + 20.0)})
 	# Machucado, recua para se curar; senão, espera o líder um pouco à frente.
 	if c.heroi.vida < c.heroi_max() * 0.3:
-		duelo.manda(lado, {"o": "mover", "p": D.FORTE + Vector2(-60, 0)})
+		duelo.manda(lado, {"o": "mover", "p": c.forte + Vector2(-60, 0)})
 	elif lider.prog > c.total * 0.55 and c.heroi.segurando == 0:
 		duelo.manda(lado, {"o": "mover", "p": c.ponto(lider.prog + 60.0)})
 	elif c.heroi.segurando == 0:
-		duelo.manda(lado, {"o": "mover", "p": D.HEROI_INICIO})
+		duelo.manda(lado, {"o": "mover", "p": c.heroi_inicio})
 
 
 func _ataca(duelo, c) -> void:

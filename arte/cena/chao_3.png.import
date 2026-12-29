@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmd3ra2rlvqcj"
-path="res://.godot/imported/chao.png-1a2274e9d731fa32cba9f4a424674602.ctex"
+uid="uid://boqqpn3g7ssiu"
+path="res://.godot/imported/chao_3.png-c4b548bed1c9c710e03d1f7b7a73fff6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/cena/chao.png"
-dest_files=["res://.godot/imported/chao.png-1a2274e9d731fa32cba9f4a424674602.ctex"]
+source_file="res://arte/cena/chao_3.png"
+dest_files=["res://.godot/imported/chao_3.png-c4b548bed1c9c710e03d1f7b7a73fff6.ctex"]
 
 [params]
 
