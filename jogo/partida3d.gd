@@ -323,7 +323,7 @@ func alivia(n: int) -> void:
 	m_solto.next_pass = m_gente.next_pass if n < 1 else null
 	cenario_leve(n >= 1)
 	m_caminho.clear()
-	torre_qual.fill("")
+	_refaz_torres()
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
@@ -357,7 +357,14 @@ func ajusta(altura: float) -> void:
 	espelho.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## O próximo quadro confere todas as torres de novo. "?" nunca é igual a torre nenhuma, nem a lugar vazio:
+## com "" a torre da partida passada ficava na tela, porque o lugar já parecia vazio.
+func _refaz_torres() -> void:
+	torre_qual.fill("?")
+
+
 func limpa() -> void:
+	_refaz_torres()
 	mortos.clear()
 	rumo.clear()
 	vida_antes.clear()

@@ -14,6 +14,7 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 - Cada rival da escada tem um golpe só dele (`PODERES`, em `regras/dados.gd`), avisado 2 segundos antes.
 - Modos (botão Modos): **Duelo** (a escada), **Guerra** (`regras/guerra.gd`: os dois castelos no mesmo campo, tropas brigam quando se encontram; chefe na onda 6 e na 12; números em `GUERRA`) e **Sem Fim** (`regras/semfim.gd`: ondas sem parar, chefe a cada 5, almas compram preces em vez de ataques; números em `SEMFIM_*` e `PRECES`). Só a escada libera rival.
 - Heróis (`HEROIS` em `regras/dados.gd`): Guardião, Arqueira (vence o duelo 2) e Mago (vence o duelo 4). Nos duelos online quem luta é sempre o Guardião, e só saem os quatro primeiros mapas: por isso `VERSAO` continua 3.
+- Partidas seguidas (o campo tem de começar vazio): `testes/seguidas.gd`.
 - Medir modos e heróis: `testes/modos.gd`; regras deles: `testes/regras_modos.gd`; fotos: `testes/fotos_modos.gd`.
 - Três missões por dia, iguais para todos, pagas em cinzas (`regras/missoes.gd`).
 - O herói anda até onde você tocar, segura até 2 inimigos na estrada e tem 2 poderes.
