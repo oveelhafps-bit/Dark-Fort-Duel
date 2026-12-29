@@ -52,7 +52,7 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 
 ## Menu
 
-`arte/menu/`: pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
+`arte/menu/` (também usado no painel da partida): pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
 `testes/faz_logo.gd` e o fogo do nome é `jogo/logo.gdshader`.
 
 ## Mapas
