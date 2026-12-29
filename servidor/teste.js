@@ -1,0 +1,87 @@
+// Confere o servidor inteiro sem internet. Rodar: node servidor/teste.js
+import servidor from "./servidor.js";
+import { banco } from "./local.js";
+
+let agora = 1e12, certos = 0, erros = 0;
+const env = { DB: banco(), AGORA: () => agora };
+const confere = (nome, ok) => { if (ok) certos++; else { erros++; console.log("ERRO: " + nome); } };
+const pede = async (onde, d, cru) => {
+	const r = await servidor.fetch(new Request("http://x" + onde, { method: "POST", body: cru ?? JSON.stringify(d ?? {}) }), env);
+	return { codigo: r.status, ...(await r.json()) };
+};
+const ordens = JSON.stringify([[10, 0, 4, 0], [300, 0, 2, 1], [900, 0, 5, 2], [1000, 3, 500, 300], [1200, 6, 0]]);
+const fecha = (j, bilhete, mais = {}) => pede("/resultado", { ...j, bilhete, versao: 1, vencedor: 0, fim: 8000, ordens, forja: { heroi: 2 }, ...mais });
+const novo = async () => { const r = await pede("/entra"); return { id: r.id, chave: r.chave }; };
+
+const a = await novo(), b = await novo(), c = await novo();
+const p = await pede("/painel", a);
+confere("entra com 1000 pontos e fora do ranking", p.eu.pontos === 1000 && p.eu.lugar === 0 && p.melhores.length === 0 && /^\S+ .+ \d+$/.test(p.eu.nome));
+confere("a chave não fica guardada", !JSON.stringify(env.DB.sql.prepare("SELECT * FROM jogadores").all()).includes(a.chave));
+confere("chave errada", (await pede("/painel", { id: a.id, chave: "x" })).codigo === 401);
+confere("chave de outro", (await pede("/painel", { id: a.id, chave: b.chave })).codigo === 401);
+const n1 = await pede("/nome", a), n2 = await pede("/nome", a), n3 = await pede("/nome", a);
+confere("troca o nome", new Set([n1.eu.nome, n2.eu.nome, n3.eu.nome]).size > 1);
+
+let r = await pede("/rival", { ...a, versao: 1 });
+confere("sem ninguém: vai o computador", r.rival === null && r.bilhete && r.mapa >= 0 && r.mapa < 4);
+confere("rápido demais", (await fecha(a, r.bilhete)).codigo === 400);
+agora += 200e3;
+confere("bilhete errado", (await fecha(a, "nada")).codigo === 409);
+confere("bilhete de outro", (await fecha(b, r.bilhete)).codigo === 409);
+let f = await fecha(a, r.bilhete);
+confere("computador não vale ponto", f.codigo === 200 && f.muda === 0 && f.eu.pontos === 1000 && f.eu.lugar === 0);
+confere("bilhete só vale uma vez", (await fecha(a, r.bilhete)).codigo === 409);
+
+r = await pede("/rival", { ...a, versao: 1 });
+confere("nunca contra si mesmo", r.rival === null);
+r = await pede("/rival", { ...b, versao: 2 });
+confere("versão nova não vê gravação antiga", r.rival === null);
+r = await pede("/rival", { ...b, versao: 1 });
+confere("recebe a gravação do outro", r.rival?.ordens === ordens && r.rival.fim === 8000 && r.rival.forja.heroi === 2 && r.rival.pontos === 1000);
+confere("não entrega id nem chave do rival", !JSON.stringify(r).includes(a.id));
+agora += 200e3;
+const dois = await Promise.all([fecha(b, r.bilhete), fecha(b, r.bilhete)]);
+confere("dois envios juntos contam um", dois.filter((x) => x.codigo === 200).length === 1);
+f = dois.find((x) => x.codigo === 200);
+confere("vitória soma 16", f.muda === 16 && f.eu.pontos === 1016 && f.eu.lugar === 1 && f.eu.vitorias === 1);
+r = await pede("/rival", { ...c, versao: 1 });
+f = await fecha(c, r.bilhete, { vencedor: 1, fim: 100 });
+confere("derrota tira, e desistir já no começo não grava", f.muda < 0 && env.DB.sql.prepare("SELECT COUNT(*) n FROM partidas WHERE jogador = ?").get(c.id).n === 0);
+const pc = await pede("/painel", c);
+confere("ranking em ordem e marca quem sou", pc.melhores.length === 2 && pc.melhores[0].pontos === 1016 && pc.melhores[1].eu === 1 && pc.eu.lugar === 2);
+
+env.DB.sql.exec("UPDATE jogadores SET pontos = 1000, jogos = 1");
+for (const j of [a, b, c]) {
+	const q = await pede("/painel", j);
+	confere("empate: o lugar bate com a lista", q.melhores[q.eu.lugar - 1]?.eu === 1);
+}
+
+for (let i = 0; i < 8; i++) {
+	r = await pede("/rival", { ...b, versao: 1 });
+	agora += 200e3;
+	await fecha(b, r.bilhete);
+}
+confere("guarda só as 5 últimas", env.DB.sql.prepare("SELECT COUNT(*) n FROM partidas WHERE jogador = ?").get(b.id).n === 5);
+
+r = await pede("/rival", { ...a, versao: 1 });
+agora += 200e3;
+for (const [nome, mais] of [["ordens não são lista", { ordens: "{}" }], ["ordens com texto", { ordens: '[[1,0,"x",1]]' }], ["fora de ordem", { ordens: "[[9,4],[1,4]]" }],
+	["ordens enormes", { ordens: "[" + "[1,4],".repeat(4000) + "[1,4]]" }], ["vencedor 7", { vencedor: 7 }], ["forja 99", { forja: { heroi: 99 } }], ["fim texto", { fim: "1" }], ["versão nula", { versao: null }]])
+	confere("recusa " + nome, (await fecha(a, r.bilhete, mais)).codigo === 400);
+confere("recusa não gasta o bilhete", (await fecha(a, r.bilhete)).codigo === 200);
+confere("corpo que não é JSON", (await pede("/painel", null, "oi")).codigo === 400);
+confere("corpo enorme", (await pede("/painel", null, "x".repeat(40000))).codigo === 413);
+confere("caminho que não existe", (await pede("/nada", a)).codigo === 404);
+confere("texto maldoso não quebra o banco", (await pede("/painel", { id: "' OR 1=1 --", chave: "x" })).codigo === 401);
+r = await pede("/rival", { ...a, versao: 1 });
+agora += 4000e3;
+confere("bilhete vence em 1 hora", (await fecha(a, r.bilhete)).codigo === 409);
+await pede("/apaga", b);
+confere("apagar leva tudo", (await pede("/painel", b)).codigo === 401 && env.DB.sql.prepare("SELECT COUNT(*) n FROM partidas WHERE jogador = ?").get(b.id).n === 0);
+const opt = await servidor.fetch(new Request("http://x/painel", { method: "OPTIONS" }), env);
+confere("navegador pode chamar", opt.status === 204 && opt.headers.get("access-control-allow-origin") === "*");
+const plano = env.DB.sql.prepare("EXPLAIN QUERY PLAN SELECT id, jogador FROM partidas WHERE versao = 1 AND pontos >= 1000 ORDER BY pontos ASC LIMIT 15").all().map((x) => x.detail).join();
+confere("procura pelo índice: " + plano, plano.includes("por_nivel") && !plano.includes("SCAN"));
+
+console.log(`SERVIDOR: ${certos} certos, ${erros} erros`);
+process.exit(erros ? 1 : 0);

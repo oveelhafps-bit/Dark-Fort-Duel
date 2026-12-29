@@ -4,6 +4,9 @@ extends RefCounted
 
 const PASSO := 1.0 / 30.0
 
+## Mudou algum número ou mapa? Some 1: as partidas gravadas na regra antiga deixam de aparecer no online.
+const VERSAO := 1
+
 const MAPAS := preload("res://regras/mapas.gd").MAPAS
 
 const CHAMA := 20

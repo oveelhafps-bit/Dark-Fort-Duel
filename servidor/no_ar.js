@@ -1,0 +1,41 @@
+// Confere o servidor de verdade e apaga o que criou. Rodar: node servidor/no_ar.js https://endereco
+const base = process.argv[2];
+let certos = 0, erros = 0;
+const tempos = [];
+const confere = (n, ok, extra) => { if (ok) certos++; else { erros++; console.log("ERRO: " + n, extra ?? ""); } };
+const pede = async (onde, d) => {
+	const t = performance.now();
+	const r = await fetch(base + onde, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(d ?? {}) });
+	const s = { codigo: r.status, ...(await r.json()) };
+	tempos.push(performance.now() - t);
+	return s;
+};
+const ordens = JSON.stringify([[10, 0, 4, 0], [300, 0, 2, 1], [900, 0, 5, 2], [1000, 3, 500, 300], [1200, 6, 0]]);
+const gente = [];
+const VERSAO = 999999;   // gravações de teste nunca aparecem para quem joga
+try {
+	for (let i = 0; i < 2; i++) { const r = await pede("/entra"); confere("entra", r.codigo === 200 && r.chave, r); gente.push({ id: r.id, chave: r.chave }); }
+	const [a, b] = gente;
+	confere("chave errada", (await pede("/painel", { ...a, chave: "x" })).codigo === 401);
+	const joga = async (j, vencedor) => {
+		const r = await pede("/rival", { ...j, versao: VERSAO });
+		const manda = () => pede("/resultado", { ...j, bilhete: r.bilhete, versao: VERSAO, vencedor, fim: 8000, ordens, forja: { heroi: 1 } });
+		if (vencedor === 0) confere("rápido demais", (await manda()).codigo === 400);
+		await new Promise((ok) => setTimeout(ok, 27000));
+		const f = await Promise.all([manda(), manda()]);
+		confere("um resultado só", f.filter((x) => x.codigo === 200).length === 1, f);
+		return [r, f.find((x) => x.codigo === 200)];
+	};
+	const [r1] = await joga(a, 0);
+	confere("primeiro: computador", r1.rival === null, r1);
+	const [r2, f2] = await joga(b, 0);
+	confere("segundo: gravação do primeiro", r2.rival?.ordens === ordens, r2);
+	confere("pontos", f2?.muda === 16 && f2.eu.pontos === 1016, f2);
+	const p = await pede("/painel", b);
+	confere("ranking", p.melhores.some((x) => x.eu === 1) && p.eu.lugar >= 1, p);
+} finally {
+	for (const j of gente) confere("apaga", (await pede("/apaga", j)).apagado === true);
+}
+tempos.sort((x, y) => x - y);
+console.log(`NO AR: ${certos} certos, ${erros} erros | resposta típica ${Math.round(tempos[tempos.length >> 1])} ms, pior ${Math.round(tempos.at(-1))} ms`);
+process.exit(erros ? 1 : 0);

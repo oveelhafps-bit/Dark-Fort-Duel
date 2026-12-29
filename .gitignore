@@ -7,3 +7,6 @@ construcao/
 !android/teste.keystore
 testes/barro/
 arte/cena/bonecos/*_p.res
+
+servidor/node_modules/
+servidor/.wrangler/

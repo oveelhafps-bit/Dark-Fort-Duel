@@ -64,3 +64,13 @@ Cada duelo é num campo (duelo 1 no primeiro mapa, 2 no segundo, e recomeça dep
   (confere distâncias), `testes/simula.gd -- 40 N` (equilíbrio) e `testes/roda_mapas.sh C:/pasta` (fotos).
 
 As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `rostos.jpg` junta os rostos dos dez rivais, recortados das pinturas `tela_r*.jpg`. `jogo/fundo.gdshader` dá vida às pinturas de tela cheia.
+
+## Online (duelo gravado)
+
+- Cada um enfrenta a partida que outra pessoa jogou (`regras/gravacao.gd` repete as ordens). Pontos e ranking ficam no servidor.
+- `servidor/`: `servidor.js` (Cloudflare Workers), `esquema.sql` (banco D1), `local.js` (o mesmo servidor no PC) e `teste.js`.
+- O endereço fica em `SERVIDOR`, em `jogo/rede.gd`. Vazio, o botão Online não aparece.
+- Mudou regra, número ou mapa? Some 1 em `VERSAO`, em `regras/dados.gd`: as gravações antigas saem de cena.
+- Publicar o servidor: `cd servidor && npm install && npx wrangler deploy`. Conferir o que está no ar: `node servidor/no_ar.js <endereço>`.
+- Testar tudo no PC: `bash testes/roda_online.sh C:/pasta` (cerca de 1 minuto).
+- Guarda só apelido sorteado, pontos e partidas. O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.

@@ -6,6 +6,7 @@ extends RefCounted
 const D = preload("res://regras/dados.gd")
 const Campo = preload("res://regras/campo.gd")
 const Rival = preload("res://regras/rival.gd")
+const Gravacao = preload("res://regras/gravacao.gd")
 
 var mapa := 0
 var campos: Array[Campo] = []
@@ -31,6 +32,12 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 	campos[lado].ouro_mult = perfil.ouro
 	if perfil.has("forja"):
 		campos[lado].poe_forja(perfil.forja)
+
+
+## Põe neste lado a partida gravada de outra pessoa.
+func poe_gravacao(lado: int, lista: Array, fim: int, forja: Dictionary) -> void:
+	rivais[lado] = Gravacao.new(self, lado, lista, fim)
+	campos[lado].poe_forja(forja)
 
 
 func manda(lado: int, ordem: Dictionary) -> bool:

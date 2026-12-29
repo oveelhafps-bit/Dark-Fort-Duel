@@ -164,5 +164,34 @@ func _init() -> void:
 		and r.campos[0].chama == d.campos[0].chama and r.campos[1].chama == d.campos[1].chama \
 		and r.campos[0].ouro == d.campos[0].ouro and r.campos[1].almas == d.campos[1].almas)
 
+	# Partida gravada como rival: passa por texto e joga quase igual contra o mesmo adversário
+	const G = preload("res://regras/gravacao.gd")
+	for q in D.MAPAS.size():
+		var o := Duelo.new(q)
+		o.poe_rival(0, "normal", 21 + q)
+		o.poe_rival(1, "normal", 31 + q)
+		while o.vencedor == -1:
+			o.anda()
+		var texto := G.escreve(o.ordens, 0)
+		var lista := G.le(texto, q)
+		confere("gravação %d lê tudo (%d ordens, %d letras)" % [q, lista.size(), texto.length()],
+			lista.size() == o.ordens.filter(func(x): return x.lado == 0).size() and texto.length() < 8000)
+		var g := Duelo.new(q)
+		g.poe_gravacao(1, lista, o.passo, {})
+		g.poe_rival(0, "facil", 41)
+		while g.vencedor == -1:
+			g.anda()
+		var fez := g.ordens.filter(func(x): return x.lado == 1 and x.ordem.o == "construir").size()
+		confere("gravação %d luta e vence o fácil (%d obras, chama %d x %d)" % [q, fez, g.campos[1].chama, g.campos[0].chama], fez >= 4 and g.vencedor == 1)
+	# Sem ordem nenhuma o computador assume
+	var s := Duelo.new()
+	s.poe_gravacao(1, [], 0, {})
+	while s.vencedor == -1:
+		s.anda()
+	confere("gravação vazia: o computador assume", s.vencedor == 1)
+	for ruim in ["", "{}", "[1]", "[[0]]", "[[0,9]]", "[[0,0,99,0]]", "[[0,0,1,7]]", "[[5,4],[1,4]]", "[[0,6,-1]]", "[[0,3,\"a\",2]]", "[[0,4,1]]", "[[0,1,1.0e999]]"]:
+		confere("recusa " + ruim, G.le(ruim, 0).is_empty())
+	confere("forja de fora é limitada", G.le_forja({"heroi": 999.0, "x": 5.0, "sino": "a"}) == {"arqueiros": 0, "braseiro": 0, "balista": 0, "heroi": D.FORJA_MAX, "forte": 0, "cofre": 0})
+
 	print("REGRAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)

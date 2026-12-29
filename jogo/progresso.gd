@@ -11,6 +11,8 @@ var cinzas := 0
 var forja := {}
 var vitorias := 0
 var som := true
+## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
+var conta := {}
 
 
 func _init() -> void:
@@ -24,6 +26,9 @@ func _init() -> void:
 	cinzas = maxi(int(d.get("cinzas", 0)), 0)
 	vitorias = maxi(int(d.get("vitorias", 0)), 0)
 	som = bool(d.get("som", true))
+	var c = d.get("conta", {})
+	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
+		conta = {"id": c.id, "chave": c.chave}
 	var f = d.get("forja", {})
 	if f is Dictionary:
 		for i in D.FORJA:
@@ -35,7 +40,7 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som}))
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta}))
 	a.close()
 
 
@@ -68,3 +73,11 @@ func fecha(numero: int, vencedor: int, onda: int) -> Dictionary:
 			novo = true
 	guarda()
 	return {"cinzas": ganho, "novo": novo}
+
+
+## Duelo online: paga cinzas como o último duelo liberado, mas não libera rival novo.
+func premia(vencedor: int, onda: int) -> Dictionary:
+	var ganho := D.premio(liberado, vencedor, onda)
+	cinzas += ganho
+	guarda()
+	return {"cinzas": ganho, "novo": false}

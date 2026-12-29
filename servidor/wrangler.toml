@@ -1,0 +1,12 @@
+# Publicar o servidor: cd servidor && npx wrangler deploy
+# Criar as tabelas (uma vez): npx wrangler d1 execute dark-fort-duel --remote --file esquema.sql
+name = "dark-fort-duel"
+main = "servidor.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dark-fort-duel"
+database_id = "8fb80e5d-b4f0-43f9-a08c-bb063e215b9a"
