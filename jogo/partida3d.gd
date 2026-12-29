@@ -4,18 +4,11 @@ extends "res://jogo/cena3d.gd"
 
 const M = preload("res://jogo/malhas3d.gd")
 
-const CORPOS := {
-	"esqueleto": {"quadril": 0.42, "abre": 0.08, "perna": "esqueleto", "ombro": Vector3(0.21, 0.82, 0.02), "esc": 1.25, "alto": 1.5},
-	"cavaleiro": {"quadril": 0.43, "abre": 0.10, "perna": "cavaleiro", "ombro": Vector3(0.29, 0.84, 0.03), "esc": 1.35, "alto": 1.75},
-	"coveiro": {"quadril": 0.0, "abre": 0.0, "perna": "", "ombro": Vector3(0.20, 0.72, 0.08), "esc": 1.3, "alto": 1.75},
-	"rei": {"quadril": 0.0, "abre": 0.0, "perna": "", "ombro": Vector3(0.36, 0.90, 0.05), "esc": 1.95, "alto": 3.2},
-	"cao": {"quadril": 0.33, "abre": 0.0, "perna": "cao", "ombro": Vector3.ZERO, "esc": 1.35, "alto": 1.15},
-	"corvo": {"quadril": 0.0, "abre": 0.0, "perna": "", "ombro": Vector3.ZERO, "esc": 1.35, "alto": 1.85},
-	"heroi": {"quadril": 0.43, "abre": 0.10, "perna": "heroi", "ombro": Vector3(0.27, 0.84, 0.03), "esc": 1.4, "alto": 1.85},
-}
+const B = preload("res://jogo/boneco3d.gd")
 const VOO := 1.25
 
 var m_boneco: StandardMaterial3D
+var m_gente: ShaderMaterial
 var copias := {}
 var conta := {}
 var torres_no: Array = []
@@ -43,10 +36,14 @@ func _ready() -> void:
 	m_boneco.vertex_color_is_srgb = true
 	m_boneco.roughness = 0.55
 	m_boneco.metallic_specular = 0.6
-	for n in ["esqueleto_corpo", "esqueleto_perna", "esqueleto_braco", "cavaleiro_corpo", "cavaleiro_perna", "cavaleiro_braco",
-			"coveiro_corpo", "coveiro_braco", "rei_corpo", "rei_braco", "cao_corpo", "cao_perna", "corvo_corpo", "corvo_asa",
-			"heroi_corpo", "heroi_perna", "heroi_braco"]:
-		_copias(n, M.pega(n), m_boneco, 8 if n.begins_with("rei") or n.begins_with("heroi") else 160, true)
+	m_gente = B.material()
+	m_gente.set_shader_parameter("claro", 0.55)
+	m_gente.set_shader_parameter("forca_contorno", 1.6)
+	for tipo in B.PECAS:
+		for p in B.PECAS[tipo]:
+			var n: String = tipo + "_" + p
+			var dobro := 2 if p in ["coxa", "canela", "pata", "patat"] else 1
+			_copias(n, B.malha(n), m_gente, (4 if tipo in ["rei", "heroi"] else 90) * dobro, true)
 	_copias("chama", malha_chama(), m_chama, 220, false)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -76,7 +73,7 @@ func _ready() -> void:
 	var frente := DirectionalLight3D.new()
 	frente.rotation_degrees = Vector3(-50, 25, 0)
 	frente.light_color = Color(0.86, 0.90, 1.0)
-	frente.light_energy = 0.75
+	frente.light_energy = 1.05
 	frente.light_specular = 0.3
 	frente.light_cull_mask = 8
 	frente.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -168,6 +165,10 @@ func alivia(n: int) -> void:
 	for f in fachos:
 		f.visible = n < 2
 	sol.shadow_enabled = n < 3
+	# Aparelho fraco: personagens com menos triângulos
+	for tipo in B.PECAS:
+		for p in B.PECAS[tipo]:
+			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 2 else "")
 	print("qualidade: nível ", n)
 
 
@@ -315,26 +316,19 @@ func _vira(id: int, de: Vector2, para: Vector2, dt: float) -> float:
 	return g
 
 
-func _corpo(tipo: String, x: Transform3D, fase: float, ataque: float, cor: Color, andando: bool) -> void:
-	var d: Dictionary = CORPOS[tipo]
-	var ginga := sin(fase) if andando else 0.0
-	var corpo := x * Transform3D(Basis(Vector3.BACK, ginga * 0.05), Vector3(0, absf(cos(fase)) * 0.04 if andando else 0.0, 0))
-	_poe(tipo + "_corpo", corpo, cor)
-	if tipo == "corvo":
-		return
-	if tipo == "cao":
-		_poe("cao_perna", x * Transform3D(Basis(Vector3.RIGHT, ginga * 0.7), Vector3(0, 0.33, 0.20)), cor)
-		_poe("cao_perna", x * Transform3D(Basis(Vector3.RIGHT, -ginga * 0.7), Vector3(0, 0.33, -0.20)), cor)
-		return
-	if d.perna != "":
-		for lado in [-1.0, 1.0]:
-			_poe(d.perna + "_perna", x * Transform3D(Basis(Vector3.RIGHT, ginga * lado * 0.6), Vector3(d.abre * lado, d.quadril, 0)), cor)
-	_poe(tipo + "_braco", corpo * Transform3D(Basis(Vector3.RIGHT, -ginga * 0.22 + ataque), d.ombro), cor)
+## golpe: -1 sem atacar, senão 0 a 1 ao longo do ataque. Devolve onde ficou o braço da arma.
+func _corpo(tipo: String, x: Transform3D, fase: float, golpe: float, cor: Color, anda: float) -> Transform3D:
+	var braco := x
+	for p in B.pose(tipo, x, fase, anda, golpe, t):
+		_poe(tipo + "_" + p[0], p[1], cor)
+		if p[0] == "braco":
+			braco = p[1]
+	return braco
 
 
 func _inimigo(e, passo: float, dt: float) -> void:
 	var px: Vector2 = e.antes.lerp(e.pos, passo)
-	var d: Dictionary = CORPOS[e.tipo]
+	var d: Dictionary = B.CORPOS[e.tipo]
 	var g := _vira(e.id, e.antes, e.pos, dt)
 	var esc: float = d.esc
 	var p := lugar3(px)
@@ -358,16 +352,12 @@ func _inimigo(e, passo: float, dt: float) -> void:
 	p += Vector3(sin(e.id * 2.4), 0, cos(e.id * 1.7)) * (0.15 if e.tipo != "rei" else 0.0)
 	if e.ar:
 		p.y = VOO + sin(t * 3.0 + e.id) * 0.1
-		var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), p)
-		_poe("corvo_corpo", x, cor)
-		var asa := sin(t * 13.0 + e.id) * 0.75
-		_poe("corvo_asa", x * Transform3D(Basis(Vector3.BACK, asa), Vector3(0.07, 0.04, 0)), cor)
-		_poe("corvo_asa", x * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.BACK, asa) * Basis().scaled(Vector3(1, 1, 1)), Vector3(-0.07, 0.04, 0)), cor)
+		_corpo("corvo", Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), p), e.id, -1.0, cor, 1.0)
 	else:
-		var golpe := (0.5 + 0.9 * sin(t * 8.0 + e.id)) if e.preso else 0.0
-		_corpo(e.tipo, Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), p), fase, golpe, cor, not e.preso)
+		var golpe := fmod(t * 1.25 + e.id * 0.37, 1.0) if e.preso else -1.0
+		_corpo(e.tipo, Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * esc), p), fase, golpe, cor, 0.0 if e.preso else 1.0)
 		if e.tipo == "rei":
-			_mancha(p + Vector3(0, 1.4, 0.2), 2.0, Color(0.4, 0.15, 0.9, 0.55))
+			_mancha(p + Vector3(0, 1.4, -0.4), 1.9, Color(0.4, 0.15, 0.9, 0.4))
 		elif e.tipo == "coveiro":
 			_mancha(p + Vector3(0, 1.3, 0), 0.5, Color(0.25, 0.9, 0.6, 0.45))
 	if e.queima_tempo > 0.0:
@@ -377,7 +367,7 @@ func _inimigo(e, passo: float, dt: float) -> void:
 
 
 func _morto(m: Dictionary) -> void:
-	var esc: float = CORPOS[m.tipo].esc
+	var esc: float = B.CORPOS[m.tipo].esc
 	var cai := minf(m.t / 0.45, 1.0)
 	var afunda := maxf(m.t - (D.CORPO_DURA - 1.2 if m.tipo != "corvo" and m.tipo != "rei" else 1.0), 0.0)
 	if afunda > 1.2:
@@ -386,10 +376,7 @@ func _morto(m: Dictionary) -> void:
 	var p := lugar3(m.p, (VOO * (1.0 - cai * cai) if m.tipo == "corvo" else 0.0) + 0.10 * cai - afunda * 0.45)
 	var x := Transform3D((Basis(Vector3.UP, m.g) * Basis(Vector3.RIGHT, -1.5 * cai * cai)).scaled(Vector3.ONE * esc), p)
 	var cor := Color(0.62, 0.62, 0.68)
-	if m.tipo == "corvo":
-		_poe("corvo_corpo", x, cor)
-	else:
-		_corpo(m.tipo, x, 0.0, 0.8 * cai, cor, false)
+	_corpo(m.tipo, x, 0.6, -1.0, cor, 0.5 * cai)
 	if m.t < 0.6:
 		var q: float = m.t / 0.6
 		for i in 7:
@@ -406,19 +393,23 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float) -> vo
 	var p := lugar3(h.antes.lerp(h.pos, passo))
 	var anda: bool = h.pos.distance_to(h.destino) > 1.0
 	var g := _vira(-1, h.antes, h.pos, dt)
-	var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * CORPOS.heroi.esc), p)
+	var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * B.CORPOS.heroi.esc), p)
 	# "espada" vai de 1 a 0 durante o corte
-	var corte := sin((1.0 - espada) * PI) * 1.9 - 0.4 * espada if espada > 0.0 else 0.0
-	_corpo("heroi", x, t * 11.0, corte, Color.WHITE, anda)
-	var braco: Transform3D = x * Transform3D(Basis(Vector3.RIGHT, corte), CORPOS.heroi.ombro)
-	for k in 4:
-		_chama3(braco * Vector3(0, 0.0 + k * 0.16, 0.28 + k * 0.035), 0.20 - k * 0.02)
+	var golpe := 1.0 - espada if espada > 0.0 else -1.0
+	var braco := _corpo("heroi", x, t * 11.0, golpe, Color.WHITE, 1.0 if anda else 0.0)
+	for k in 3:
+		_chama3(braco * Vector3(0, -0.02 + k * 0.2, 0.30 + k * 0.057), 0.17 - k * 0.02)
 	if espada > 0.0:
+		# Rastro: de onde a ponta da espada estava até onde ela está
+		var ponta: Vector3 = braco * Vector3(0, 0.5, 0.45)
 		for k in 5:
-			var a := corte - k * 0.16
-			var antes: Transform3D = x * Transform3D(Basis(Vector3.RIGHT, a), CORPOS.heroi.ombro)
-			var atras: Transform3D = x * Transform3D(Basis(Vector3.RIGHT, a - 0.2), CORPOS.heroi.ombro)
-			_rastro(atras * Vector3(0, 0.45, 0.4), antes * Vector3(0, 0.45, 0.4), 0.55, Color(1.0, 0.55, 0.18, espada * (1.0 - k * 0.18)))
+			var antes := golpe - k * 0.05
+			if antes <= 0.0:
+				break
+			var b0: Transform3D = B.pose("heroi", x, t * 11.0, 1.0 if anda else 0.0, antes, t)[2][1]
+			var atras: Vector3 = b0 * Vector3(0, 0.5, 0.45)
+			_rastro(atras, ponta, 0.6, Color(1.0, 0.55, 0.18, espada * (1.1 - k * 0.2)))
+			ponta = atras
 	luz_heroi.position = p + Vector3(0, 1.1, 0.4)
 	_anel(p, 0.42, Color(1.0, 0.62, 0.25, 0.9))
 	if anda and mostra_alvo:

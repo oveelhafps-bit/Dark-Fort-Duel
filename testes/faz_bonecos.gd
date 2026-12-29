@@ -1,0 +1,119 @@
+extends SceneTree
+## Transforma as esculturas (testes/barro/*.bin, de esculpe.js) em malhas do jogo, em duas versões:
+## "_p" para perto (ícones e poses) e a normal, enxuta, para a partida.
+## Rodar: godot --headless --path . -s res://testes/faz_bonecos.gd
+
+const PASTA := "res://arte/cena/bonecos/"
+## Triângulos por peça na partida; a versão "_l" (celular fraco) tem um terço disso
+const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_braco": 380, "esqueleto_bracoe": 420, "esqueleto_coxa": 110, "esqueleto_canela": 160,
+	"cavaleiro_corpo": 1900, "cavaleiro_cabeca": 750, "cavaleiro_braco": 450, "cavaleiro_bracoe": 450, "cavaleiro_coxa": 150, "cavaleiro_canela": 200,
+	"coveiro_corpo": 1500, "coveiro_cabeca": 900, "coveiro_braco": 500, "coveiro_bracoe": 600,
+	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500}
+
+
+func _init() -> void:
+	DirAccess.make_dir_recursive_absolute(PASTA)
+	var total := 0
+	for arq in DirAccess.get_files_at("res://testes/barro"):
+		if not arq.ends_with(".bin"):
+			continue
+		var nome := arq.get_basename()
+		var b := FileAccess.get_file_as_bytes("res://testes/barro/" + arq)
+		var nv := b.decode_u32(0)
+		var ni := b.decode_u32(4)
+		var f := b.slice(8, 8 + nv * 52).to_float32_array()
+		var e := b.slice(8 + nv * 52, 8 + nv * 68).to_float32_array()
+		var idx := b.slice(8 + nv * 68, 8 + nv * 68 + ni * 4).to_int32_array()
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var c := PackedColorArray()
+		var uv := PackedVector2Array()
+		var uv2 := PackedVector2Array()
+		var cus := PackedByteArray()
+		for i in nv:
+			var k := i * 13
+			v.append(Vector3(f[k], f[k + 1], f[k + 2]))
+			n.append(Vector3(f[k + 3], f[k + 4], f[k + 5]))
+			c.append(Color(f[k + 6], f[k + 7], f[k + 8], f[k + 12]))
+			uv.append(Vector2(f[k + 9], f[k + 10]))
+			uv2.append(Vector2(f[k + 11], 0))
+			for x in [e[i * 4] * 0.5 + 0.5, e[i * 4 + 1], e[i * 4 + 2], e[i * 4 + 3]]:
+				cus.append(clampi(int(x * 255.0), 0, 255))
+		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
+		_grava(cheia, nome + "_p")
+		var alvo: int = ALVO.get(nome, ni / 3 / 3)
+		var magra := _enxuga(v, n, c, uv, uv2, cus, idx, alvo)
+		total += magra.surface_get_array_index_len(0) / 3
+		print("%-20s %6d -> %5d" % [nome, ni / 3, magra.surface_get_array_index_len(0) / 3])
+		_grava(magra, nome)
+		_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), nome + "_l")
+		if nome == "corvo_asa":
+			# A outra asa é um espelho de verdade (escala negativa viraria a malha do avesso)
+			for i in nv:
+				v[i].x = -v[i].x
+				n[i].x = -n[i].x
+			for i in range(0, ni, 3):
+				var g := idx[i]
+				idx[i] = idx[i + 1]
+				idx[i + 1] = g
+			_grava(_monta(v, n, c, uv, uv2, cus, idx), "corvo_asae_p")
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo), "corvo_asae")
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), "corvo_asae_l")
+	print("BONECOS: %d triângulos na partida (um de cada)" % total)
+	quit()
+
+
+func _grava(m: ArrayMesh, nome: String) -> void:
+	if ResourceSaver.save(m, PASTA + nome + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
+		print("ERRO ao gravar ", nome)
+
+
+func _monta(v, n, c, uv, uv2, cus, idx) -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = n
+	a[Mesh.ARRAY_COLOR] = c
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_TEX_UV2] = uv2
+	a[Mesh.ARRAY_CUSTOM0] = cus
+	a[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return m
+
+
+## Junta triângulos onde a forma é lisa e joga fora os pontos que sobram.
+func _enxuga(v, n, c, uv, uv2, cus, idx, alvo: int) -> ArrayMesh:
+	var im := ImporterMesh.new()
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = n
+	a[Mesh.ARRAY_INDEX] = idx
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
+	im.generate_lods(60.0, 0.0, [])
+	var melhor: PackedInt32Array = idx
+	for l in im.get_surface_lod_count(0):
+		var q := im.get_surface_lod_indices(0, l)
+		if absi(q.size() / 3 - alvo) < absi(melhor.size() / 3 - alvo):
+			melhor = q
+	var novo := {}
+	var v2 := PackedVector3Array()
+	var n2 := PackedVector3Array()
+	var c2 := PackedColorArray()
+	var a2 := PackedVector2Array()
+	var b2 := PackedVector2Array()
+	var d2 := PackedByteArray()
+	var i2 := PackedInt32Array()
+	for i in melhor:
+		if not novo.has(i):
+			novo[i] = v2.size()
+			v2.append(v[i])
+			n2.append(n[i])
+			c2.append(c[i])
+			a2.append(uv[i])
+			b2.append(uv2[i])
+			d2.append_array(cus.slice(i * 4, i * 4 + 4))
+		i2.append(novo[i])
+	return _monta(v2, n2, c2, a2, b2, d2, i2)

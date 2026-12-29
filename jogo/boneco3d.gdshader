@@ -1,0 +1,88 @@
+shader_type spatial;
+render_mode cull_back;
+// Material dos personagens. "camada" liga as técnicas uma a uma, como no cenário:
+// 1 forma, 2 cor, 3 ruído, 4 relevo, 5 metal e rugosidade, 6 sombra nas dobras,
+// 7 desgaste nas quinas, 8 luz de contorno e luz que atravessa, 9 luz própria.
+//
+// O que cada ponto traz da escultura:
+// COLOR = cor + sombra nas dobras; UV = metal, luz própria; UV2 = quanto balança;
+// CUSTOM0 = quina, ruído largo, ruído fino, sujeira.
+uniform int camada = 9;
+uniform sampler2D grao : repeat_enable, filter_linear_mipmap;
+uniform vec3 contorno : source_color = vec3(1.0, 0.72, 0.48);
+uniform float forca_contorno = 0.9;
+// Na partida a estrada é escura e a câmera fica longe: os personagens ganham luz de presença
+uniform float claro = 0.0;
+
+varying vec3 local;
+varying vec4 extra;
+varying vec3 tinta;
+
+void vertex() {
+	extra = CUSTOM0;
+	extra.x = extra.x * 2.0 - 1.0;
+	// Pano solto: onda que desce, mais forte na ponta
+	float s = UV2.x;
+	float f = TIME * 4.2 + MODEL_MATRIX[3].x * 3.0 + MODEL_MATRIX[3].z * 2.0;
+	float baixo = clamp(0.95 - VERTEX.y, 0.0, 1.0);
+	VERTEX.z -= s * baixo * (0.05 + 0.05 * sin(f + VERTEX.y * 5.0 + VERTEX.x * 3.0));
+	VERTEX.x += s * baixo * 0.025 * sin(f * 0.8 + VERTEX.y * 6.0);
+	local = VERTEX;
+}
+
+void fragment() {
+	vec3 cor = pow(COLOR.rgb, vec3(2.2));
+	float ao = COLOR.a;
+	float metal = UV.x;
+	float luz = UV.y;
+	float quina = extra.x;
+	vec3 n = NORMAL;
+	float rug = 0.85;
+
+	if (camada < 2) {
+		cor = vec3(0.42);
+	}
+	vec3 g1 = texture(grao, local.xy * 2.6).rgb;
+	vec3 g2 = texture(grao, local.zy * 2.6 + 0.37).rgb;
+	float fino = mix(g1.b, g2.b, 0.5);
+	if (camada >= 3) {
+		// Manchas largas e grão fino: nada tem uma cor só
+		cor *= 0.72 + 0.56 * extra.y;
+		cor *= 0.84 + 0.32 * fino;
+		vec3 sujeira = vec3(0.045, 0.03, 0.022);
+		cor = mix(cor, sujeira, smoothstep(0.52, 0.78, extra.z) * 0.45 * extra.w);
+	}
+	if (camada >= 4) {
+		vec3 torto = vec3(g1.r - 0.5, g2.b - 0.5, g1.b - 0.5) * mix(0.55, 0.28, metal);
+		n = normalize(n + torto);
+	}
+	if (camada >= 5) {
+		rug = mix(0.82, 0.30, metal) + (extra.y - 0.5) * 0.35 + (fino - 0.5) * 0.25;
+		METALLIC = metal * 0.5;
+		SPECULAR = mix(0.35, 0.6, metal);
+	}
+	if (camada >= 6) {
+		// A dobra não fica preta: puxa para um tom frio e escuro
+		cor *= mix(vec3(0.16, 0.13, 0.20), vec3(1.0), ao);
+	}
+	if (camada >= 7) {
+		float gasta = smoothstep(0.16, 0.55, quina + (extra.z - 0.5) * 0.5);
+		vec3 clara = mix(cor * 1.7 + 0.03, vec3(0.62, 0.64, 0.68), metal * 0.75);
+		cor = mix(cor, clara, gasta * mix(0.45, 0.8, metal));
+		rug = mix(rug, 0.22, gasta * metal);
+		cor *= 1.0 - 0.55 * smoothstep(0.08, 0.5, -quina);
+	}
+	if (camada >= 8) {
+		float r = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+		vec3 cima = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+		EMISSION += contorno * r * forca_contorno * (0.35 + 0.65 * clamp(cima.y + 0.35, 0.0, 1.0)) * (0.10 + cor) * mix(0.15, 1.0, ao);
+		BACKLIGHT = cor * 0.35 * (1.0 - metal);
+	}
+	if (camada >= 9) {
+		EMISSION += pow(COLOR.rgb, vec3(2.2)) * luz * 2.4;
+	}
+	EMISSION += cor * claro * mix(0.35, 1.0, ao);
+	NORMAL = n;
+	ALBEDO = clamp(cor, 0.0, 1.0);
+	ROUGHNESS = clamp(rug, 0.12, 1.0);
+}

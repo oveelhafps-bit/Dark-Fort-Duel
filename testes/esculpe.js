@@ -1,0 +1,335 @@
+// Esculpe os personagens por código: junta volumes macios, tira a casca em triângulos
+// e pinta cada ponto (cor com ruído, sombra nas dobras, desgaste nas quinas).
+// Rodar: node testes/esculpe.js [personagem]   -> grava em testes/barro/*.bin (faz_malhas.gd transforma em .res)
+const fs = require('fs'), path = require('path');
+const SAIDA = path.join(__dirname, 'barro');
+fs.mkdirSync(SAIDA, { recursive: true });
+fs.writeFileSync(path.join(SAIDA, '.gdignore'), '');
+const { abs, min, max, sin, cos, sqrt, hypot, atan2, PI, exp, floor, pow } = Math;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
+
+// ---------- giro e volumes ----------
+function giro(ax = 0, ay = 0, az = 0) {
+  const [a, b, c, d, e, f] = [cos(ax), sin(ax), cos(ay), sin(ay), cos(az), sin(az)];
+  // Y * X * Z
+  return [c * e + d * b * f, -c * f + d * b * e, d * a, a * f, a * e, -b, -d * e + c * b * f, d * f + c * b * e, c * a];
+}
+const local = (c, m) => (x, y, z) => { x -= c[0]; y -= c[1]; z -= c[2]; return m ? [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z] : [x, y, z]; };
+const el = (c, r, g) => { const L = local(c, g && giro(...g)); return (x, y, z) => { const p = L(x, y, z), a = hypot(p[0] / r[0], p[1] / r[1], p[2] / r[2]), b = hypot(p[0] / r[0] ** 2, p[1] / r[1] ** 2, p[2] / r[2] ** 2); return b < 1e-6 ? -min(...r) : a * (a - 1) / b; }; };
+const cap = (a, b, r1, r2 = r1) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], q = d[0] ** 2 + d[1] ** 2 + d[2] ** 2; return (x, y, z) => { x -= a[0]; y -= a[1]; z -= a[2]; const t = clamp((x * d[0] + y * d[1] + z * d[2]) / q, 0, 1); return hypot(x - d[0] * t, y - d[1] * t, z - d[2] * t) - mix(r1, r2, t); }; };
+const cx = (c, h, r = .01, g) => { const L = local(c, g && giro(...g)); return (x, y, z) => { const p = L(x, y, z), a = abs(p[0]) - h[0] + r, b = abs(p[1]) - h[1] + r, d = abs(p[2]) - h[2] + r; return hypot(max(a, 0), max(b, 0), max(d, 0)) + min(max(a, b, d), 0) - r; }; };
+const cil = (c, r, h, arr = .01, g) => { const L = local(c, g && giro(...g)); return (x, y, z) => { const p = L(x, y, z), a = hypot(p[0], p[2]) - r + arr, b = abs(p[1]) - h + arr; return hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - arr; }; };
+const anel = (c, rx, rz, r, g, alt = 1) => { const L = local(c, g && giro(...g)); return (x, y, z) => { const p = L(x, y, z), k = hypot(p[0] / rx, p[2] / rz); return hypot((k - 1) * min(rx, rz), p[1] / alt) - r; }; };
+// Saia, manto, elmo: raio que muda com a altura, com dobras
+const torno = (c, perfil, { n = 0, amp = 0, zf = 1, oco = 0, rasgo = 0, g } = {}) => {
+  const L = local(c, g && giro(...g)), y0 = perfil[0][1], y1 = perfil[perfil.length - 1][1];
+  return (x, y, z) => {
+    const p = L(x, y, z), a = atan2(p[2], p[0]), yy = clamp(p[1], y0, y1); let i = 1;
+    while (i < perfil.length - 1 && yy > perfil[i][1]) i++;
+    const t = clamp((yy - perfil[i - 1][1]) / (perfil[i][1] - perfil[i - 1][1]), 0, 1), s = t * t * (3 - 2 * t), baixo = 1 - (yy - y0) / (y1 - y0);
+    const R = mix(perfil[i - 1][0], perfil[i][0], mix(t, s, .5)) * (1 + amp * baixo * (sin(a * n) + .5 * sin(a * n * 2.3 + 1)));
+    let d = (hypot(p[0], p[2] / zf) - R) * .8;
+    if (oco) d = abs(d + oco) - oco;
+    const chao = y0 + (rasgo ? rasgo * (.5 + .5 * sin(a * 9 + 2 * sin(a * 4))) : 0);
+    return max(d, chao - p[1], p[1] - y1);
+  };
+};
+// Pano: capa, tabardo, trapo. pts: [y, meia largura, z]
+const pano = (pts, esp0, { n = 3, amp = .02, curva = 0, rasgo = 0, x0 = 0 } = {}) => (x, y, z) => {
+  x -= x0; const esp = esp0 * 1.75, y0 = pts[0][0], y1 = pts[pts.length - 1][0], yy = clamp(y, y1, y0); let i = 1;
+  while (i < pts.length - 1 && yy < pts[i][0]) i++;
+  const t = clamp((yy - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]), 0, 1), w = mix(pts[i - 1][1], pts[i][1], t), b = (y0 - yy) / (y0 - y1);
+  const zc = mix(pts[i - 1][2], pts[i][2], t) + amp * b * sin(x / w * PI * n) + curva * (x / w) ** 2;
+  const f = y1 + (rasgo ? rasgo * (.5 + .5 * sin(x / w * 11 + 3 * sin(x / w * 5))) : 0);
+  return max((abs(z - zc) - esp) * .75, abs(x) - w, f - y, y - y0);
+};
+// Lâmina: losango que afina na ponta. Vai de a até b; "l" é a meia largura, no plano que contém "lado"
+const lamina = (a, b, l, esp, { ponta = .25, lado = [0, 0, 1], dentes = 0, curva = 0 } = {}) => {
+  let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const T = hypot(...d); d = d.map(v => v / T);
+  const k = lado[0] * d[0] + lado[1] * d[1] + lado[2] * d[2]; let u = lado.map((v, i) => v - d[i] * k); const U = hypot(...u); u = u.map(v => v / U);
+  const w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  return (x, y, z) => {
+    x -= a[0]; y -= a[1]; z -= a[2]; const t = x * d[0] + y * d[1] + z * d[2], q = clamp(t / T, 0, 1);
+    let s = x * u[0] + y * u[1] + z * u[2] - curva * q * q; const e = abs(x * w[0] + y * w[1] + z * w[2]);
+    const L = l * (q > 1 - ponta ? (1 - q) / ponta : 1) * (1 - .15 * q) - (dentes ? dentes * max(0, sin(q * 31 + 2 * sin(q * 13))) : 0);
+    return max((abs(s) * esp / l + e - esp * max(L, 0) / l) * .85, -t, t - T);
+  };
+};
+
+// ---------- ruído ----------
+const H = (x, y, z) => { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+function ru(x, y, z) {
+  const X = floor(x), Y = floor(y), Z = floor(z); let a = x - X, b = y - Y, c = z - Z; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); c = c * c * (3 - 2 * c);
+  const f = (i, j, k) => H(X + i, Y + j, Z + k);
+  return mix(mix(mix(f(0, 0, 0), f(1, 0, 0), a), mix(f(0, 1, 0), f(1, 1, 0), a), b), mix(mix(f(0, 0, 1), f(1, 0, 1), a), mix(f(0, 1, 1), f(1, 1, 1), a), b), c);
+}
+const fbm = (x, y, z) => ru(x, y, z) * .55 + ru(x * 2.1, y * 2.1, z * 2.1) * .3 + ru(x * 4.3, y * 4.3, z * 4.3) * .15;
+
+// ---------- materiais: cor, metal, luz própria, quanto balança ----------
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
+const M = (c, metal = 0, luz = 0, extra = {}) => ({ c: hex(c), metal, luz, solta: 0, sujo: .5, ...extra });
+const OSSO = M('#eadcb4', 0, 0, { sujo: .9 }), DENTE = M('#efe6c8'), VAZIO = M('#0c080c', 0, 0, { sujo: 0 }), NUCLEO = M('#2c1a26');
+const FERRUGEM = M('#b8794e', .5, 0, { sujo: 1 }), FERRO = M('#7c8596', .85, 0, { sujo: .7 }), ACO = M('#b0b9ca', .95), PRATA = M('#c3cad6', .95, 0, { sujo: .35 });
+const OURO = M('#d79a34', .9, 0, { sujo: .5 }), COURO = M('#5a3a28'), MADEIRA = M('#6d4a30', 0, 0, { sujo: .9 }), PRETO = M('#17131c', .5);
+const OLHO = M('#ff5a22', 0, 1), VERDE = M('#4dffb4', 0, 1), ROXO = M('#a85cff', 0, 1), FOGO = M('#ff9a3a', 0, 1);
+const P = (c, solta = 0) => M(c, 0, 0, { solta, sujo: .7 });
+
+// ---------- escultura ----------
+class Peca {
+  constructor(vox) { this.s = []; this.vox = vox; }
+  u(mat, k, ...f) { for (const g of f) this.s.push({ f: g, mat, k, op: 0 }); return this; }
+  tira(mat, k, ...f) { for (const g of f) this.s.push({ f: g, mat, k, op: 1 }); return this; }
+  espelho(mat, k, ...f) { for (const g of f) this.s.push({ f: g, mat, k, op: 0 }, { f: (x, y, z) => g(-x, y, z), mat, k, op: 0 }); return this; }
+  d(x, y, z) {
+    let d = 9;
+    for (const s of this.s) {
+      const e = s.op ? -s.f(x, y, z) : s.f(x, y, z), k = s.k;
+      if (s.op) { if (k) { const h = max(k - abs(d - e), 0) / k; d = max(d, e) + h * h * k / 4; } else d = max(d, e); }
+      else if (k) { const h = max(k - abs(d - e), 0) / k; d = min(d, e) - h * h * k / 4; } else d = min(d, e);
+    }
+    return d;
+  }
+  // Mistura dos materiais que encostam neste ponto
+  mat(x, y, z) {
+    let ds = this.s.map(s => s.f(x, y, z)), tot = 0; for (let i = 0; i < ds.length; i++) if (!this.s[i].op) for (let j = i + 1; j < ds.length; j++) if (this.s[j].op) ds[i] = max(ds[i], -ds[j]); const r = { c: [0, 0, 0], metal: 0, luz: 0, solta: 0, sujo: 0 };
+    const base = min(...ds.map((v, i) => this.s[i].op ? 9 : v));
+    this.s.forEach((s, i) => { const v = s.op ? abs(ds[i]) - .004 : ds[i] - base; const w = exp(-max(v, 0) / .004); if (w < 1e-4) return; const q = w * (s.op ? 3 : s.mat.luz ? 14 : 1); tot += q; for (let j = 0; j < 3; j++) r.c[j] += s.mat.c[j] * q; for (const n of ['metal', 'luz', 'solta', 'sujo']) r[n] += s.mat[n] * q; });
+    r.c = r.c.map(v => v / tot); for (const n of ['metal', 'luz', 'solta', 'sujo']) r[n] /= tot; return r;
+  }
+  grad(x, y, z, h = .004) {
+    const a = this.d(x + h, y - h, z - h), b = this.d(x - h, y - h, z + h), c = this.d(x - h, y + h, z - h), e = this.d(x + h, y + h, z + h);
+    const g = [a - b - c + e, -a - b + c + e, -a + b - c + e], l = hypot(...g) || 1; return g.map(v => v / l);
+  }
+}
+
+function casca(p, caixa) {
+  const v = p.vox, [a, b] = caixa, n = [0, 1, 2].map(i => Math.ceil((b[i] - a[i]) / v) + 1), id = (i, j, k) => i + n[0] * (j + n[1] * k);
+  const g = new Float32Array(n[0] * n[1] * n[2]);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) {
+    const borda = i == 0 || j == 0 || k == 0 || i == n[0] - 1 || j == n[1] - 1 || k == n[2] - 1;
+    const d = p.d(a[0] + i * v, a[1] + j * v, a[2] + k * v);
+    if (borda && d < 0) console.log('  AVISO: encosta na caixa em', [a[0] + i * v, a[1] + j * v, a[2] + k * v].map(q => q.toFixed(2)).join(' '));
+    g[id(i, j, k)] = borda ? max(d, .001) : d;
+  }
+  const vi = new Int32Array(g.length).fill(-1), V = [], N = [], T = [];
+  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
+    let s = [0, 0, 0], q = 0; const c = [];
+    for (let e = 0; e < 8; e++) c.push(g[id(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))]);
+    for (let e = 0; e < 8; e++) for (let x = 0; x < 3; x++) { const f = e | 1 << x; if (f === e || (c[e] < 0) === (c[f] < 0)) continue; const t = c[e] / (c[e] - c[f]); for (let y = 0; y < 3; y++) s[y] += (e >> y & 1) + (y === x ? t : 0); q++; }
+    if (!q) continue;
+    let P0 = [a[0] + (i + s[0] / q) * v, a[1] + (j + s[1] / q) * v, a[2] + (k + s[2] / q) * v]; const o = P0.slice();
+    for (let r = 0; r < 4; r++) { const G = p.grad(...P0), d = clamp(p.d(...P0), -v * .4, v * .4); P0 = P0.map((x, y) => clamp(x - G[y] * d, o[y] - v * .6, o[y] + v * .6)); }
+    vi[id(i, j, k)] = V.length; V.push(P0); N.push(p.grad(...P0, .007));
+  }
+  const D = [1, n[0], n[0] * n[1]];
+  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) {
+    const o = id(i, j, k);
+    for (let x = 0; x < 3; x++) {
+      if ((g[o] < 0) === (g[o + D[x]] < 0)) continue;
+      const y = D[(x + 1) % 3], z = D[(x + 2) % 3], q = [vi[o], vi[o - y], vi[o - y - z], vi[o - z]]; if (q.includes(-1)) continue;
+      for (const t of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+        const [A, B, C] = t.map(m => V[m]), U = B.map((m, w) => m - A[w]), W = C.map((m, w) => m - A[w]);
+        const c = [U[1] * W[2] - U[2] * W[1], U[2] * W[0] - U[0] * W[2], U[0] * W[1] - U[1] * W[0]], m = t.map(w => N[w]);
+        const s = [0, 1, 2].reduce((r, w) => r + c[w] * (m[0][w] + m[1][w] + m[2][w]), 0);
+        T.push(...(s > 0 ? [t[0], t[2], t[1]] : t)); // no Godot a frente é no sentido do relógio
+      }
+    }
+  }
+  return { V, N, T };
+}
+
+const semente = { v: 0 };
+function grava(nome, p, caixa) {
+  const { V, N, T } = casca(p, caixa), n = V.length, F = 13, f = new Float32Array(n * F), q = (semente.v += 7.3);
+  V.forEach((P0, i) => {
+    const [x, y, z] = P0, N0 = N[i], m = p.mat(x, y, z);
+    // Sombra nas dobras: quanto o próprio corpo tapa a luz
+    let oc = 0, w = 1; for (let s = 1; s <= 5; s++) { const h = .022 * s * 1.25; oc += max(0, h - p.d(x + N0[0] * h, y + N0[1] * h, z + N0[2] * h)) * w; w *= .72; }
+    const ao = clamp(1 - oc * 7.5, .12, 1);
+    // Quina (positivo) ou fresta (negativo)
+    const h = .014; let L = 0; for (const [a, b, c] of [[h, 0, 0], [-h, 0, 0], [0, h, 0], [0, -h, 0], [0, 0, h], [0, 0, -h]]) L += p.d(x + a, y + b, z + c); L /= 6 * h;
+    const quina = clamp(L * 3.2, -1, 1), r1 = fbm(x * 9 + q, y * 9, z * 9), r2 = fbm(x * 34, y * 34 + q, z * 34);
+    f.set([x, y, z, ...N0, ...m.c, m.metal, m.luz, m.solta, ao], i * F);
+    extras.push(quina, r1, r2, m.sujo);
+  });
+  const ex = new Float32Array(extras.splice(0)), cab = Buffer.alloc(8); cab.writeUInt32LE(n, 0); cab.writeUInt32LE(T.length, 4);
+  fs.writeFileSync(path.join(SAIDA, nome + '.bin'), Buffer.concat([cab, Buffer.from(f.buffer), Buffer.from(ex.buffer), Buffer.from(Uint32Array.from(T).buffer)]));
+  console.log(nome.padEnd(20), String(T.length / 3).padStart(6), 'triângulos');
+}
+const extras = [];
+
+// ---------- pedaços que se repetem ----------
+const mao = (p, mat, c, k = .012) => { p.u(mat, k, el(c, [.045, .042, .05])); for (let i = 0; i < 4; i++) p.u(mat, .008, cap([c[0] - .035, c[1] + .026 - i * .018, c[2] + .035], [c[0] + .035, c[1] + .026 - i * .018, c[2] + .043], .0125)); return p; };
+const espada = (p, c, { alto = .7, l = .045, lam = ACO, cabo = COURO, guarda = OURO, dentes = 0, inc = .28, g = .13 } = {}) => {
+  const d = [0, cos(inc), sin(inc)], q = t => [c[0], c[1] + d[1] * t, c[2] + d[2] * t];
+  p.u(lam, 0, lamina(q(.05), q(.05 + alto), l, .02, { dentes }));
+  p.u(guarda, .01, cap([c[0], ...q(.05).slice(1)].map((v, i) => i === 2 ? v - g * cos(inc) : i === 1 ? v + g * sin(inc) * .9 : v), [c[0], ...q(.05).slice(1)].map((v, i) => i === 2 ? v + g * cos(inc) : i === 1 ? v - g * sin(inc) * .5 : v), .02, .02));
+  p.u(cabo, 0, cap(q(-.1), q(.05), .017)); p.u(guarda, 0, el(q(-.115), [.028, .028, .028])); return p;
+};
+
+const TUDO = {
+  esqueleto() {
+    let p = new Peca(.0135);
+    p.u(NUCLEO, 0, el([0, .70, -.005], [.105, .15, .072]));
+    p.u(OSSO, .02, cap([0, .46, -.03], [0, .88, -.03], .03)); for (let i = 0; i < 6; i++) p.u(OSSO, .012, el([0, .50 + i * .065, -.05], [.028, .017, .035]));
+    for (let i = 0; i < 5; i++) p.u(OSSO, .006, anel([0, .60 + i * .052, .004 + .003 * i], .118 + .014 * sin(i * .75), .088 + .008 * i, .0155, [.16, 0, 0]));
+    p.u(OSSO, .014, cap([0, .62, .098], [0, .82, .112], .021, .026)); p.espelho(OSSO, .016, cap([.02, .84, .09], [.19, .855, 0], .02)); p.espelho(OSSO, .012, el([.195, .84, .01], [.045, .045, .045]));
+    p.espelho(OSSO, .02, el([.075, .465, -.005], [.075, .065, .06], [0, 0, -.5])); p.tira(NUCLEO, .015, el([0, .47, .07], [.04, .045, .05]));
+    p.u(COURO, 0, anel([0, .43, 0], .125, .088, .022, null, 1.3)); p.u(FERRUGEM, 0, cx([0, .43, .095], [.035, .03, .012], .008));
+    p.u(P('#83352f', .5), 0, pano([[.43, .085, .085], [.2, .07, .12]], .012, { n: 2, amp: .015, rasgo: .08 }), pano([[.43, .10, -.085], [.17, .11, -.13]], .012, { n: 3, amp: .02, rasgo: .1 }));
+    p.u(P('#a83a34', .25), .015, anel([0, .885, 0], .085, .08, .036, [.1, 0, .06], 1.1)); p.u(P('#a83a34', .8), .01, pano([[.88, .05, -.09], [.55, .075, -.17]], .012, { n: 2, amp: .015, rasgo: .09, x0: -.04 }));
+    p.u(FERRUGEM, 0, torno([-.205, .81, .005], [[.105, 0], [.10, .05], [.05, .10], [0, .115]], { g: [0, 0, .4] })); p.u(FERRUGEM, 0, cap([-.25, .90, .005], [-.30, 1.0, .005], .022, .003));
+    grava('esqueleto_corpo', p, [[-.36, .1, -.26], [.29, 1.03, .2]]);
+
+    p = new Peca(.012);
+    p.u(OSSO, .02, el([0, .155, -.005], [.118, .112, .128])); p.u(OSSO, .03, cx([0, .075, .055], [.062, .05, .055], .03)); p.espelho(OSSO, .02, el([.075, .10, .07], [.03, .024, .04]));
+    p.u(OSSO, .008, cx([0, .012, .062], [.052, .022, .042], .018, [.12, 0, 0])); p.espelho(OSSO, .01, cap([.055, .02, .04], [.07, .09, 0], .015)); p.u(OSSO, .02, cap([0, -.06, -.02], [0, .06, -.02], .03));
+    p.tira(VAZIO, .012, el([.047, .143, .115], [.034, .032, .045]), el([-.047, .143, .115], [.034, .032, .045]), el([0, .095, .125], [.014, .022, .03]));
+    p.espelho(OLHO, 0, el([.046, .142, .096], [.024, .023, .021])); for (let i = -2; i <= 2; i++) p.u(DENTE, 0, cx([i * .019, .052, .107 - abs(i) * .004], [.0075, .015, .009], .004), cx([i * .019, .028, .1 - abs(i) * .004], [.007, .011, .008], .004));
+    p.u(FERRO, 0, anel([0, .195, -.005], .118, .128, .016, [-.12, 0, .05], 1.5)); p.u(FERRO, .004, cx([0, .21, .122], [.022, .032, .012], .006, [-.2, 0, 0]));
+    p.tira(VAZIO, .003, cap([.03, .275, .06], [.055, .25, -.02], .007), cap([.055, .25, -.02], [.03, .262, -.07], .006), cap([.055, .25, -.02], [.09, .22, -.03], .005));
+    p.u(OSSO, 0, cap([.095, .215, 0], [.19, .26, .01], .032, .022), cap([.19, .26, .01], [.22, .37, .02], .022, .003)); p.u(OSSO, 0, cap([-.095, .215, 0], [-.175, .25, .01], .032, .024));
+    grava('esqueleto_cabeca', p, [[-.25, -.12, -.2], [.28, .42, .2]]);
+
+    p = new Peca(.0125);
+    p.u(OSSO, .012, cap([0, 0, 0], [.015, -.2, 0], .022), el([0, 0, 0], [.036, .036, .036]), el([.015, -.2, 0], [.034, .03, .034]), cap([.005, -.2, .01], [-.008, -.21, .19], .015), cap([.03, -.2, .01], [.018, -.215, .19], .014));
+    mao(p, OSSO, [0, -.21, .215]); espada(p, [0, -.21, .24], { alto: .66, l: .05, lam: FERRUGEM, guarda: FERRO, dentes: .016, g: .1 });
+    grava('esqueleto_braco', p, [[-.09, -.4, -.07], [.09, .55, .56]]);
+
+    p = new Peca(.0135);
+    p.u(OSSO, .012, cap([0, 0, 0], [-.03, -.19, .02], .022), el([0, 0, 0], [.036, .036, .036]), el([-.03, -.19, .02], [.032, .03, .032]), cap([-.03, -.19, .02], [-.05, -.17, .17], .019)); mao(p, OSSO, [-.05, -.17, .18]);
+    const e1 = [1.45, -.35, 0]; p.u(M('#5f86a3', 0, 0, { sujo: 1 }), 0, cil([-.07, -.15, .235], .185, .02, .012, e1)); p.u(FERRO, 0, anel([-.07, -.15, .235], .18, .18, .021, e1), el([-.078, -.145, .262], [.055, .055, .035]));
+    p.u(FERRO, .004, cap([-.24, -.15, .20], [.09, -.15, .29], .013)); p.tira(M('#8a6444'), .01, el([-.2, .02, .22], [.05, .06, .08]));
+    grava('esqueleto_bracoe', p, [[-.31, -.4, -.07], [.16, .1, .34]]);
+
+    p = new Peca(.013); p.u(OSSO, .014, cap([0, 0, 0], [0, -.2, .005], .026, .023), el([0, -.005, 0], [.042, .04, .042]), el([0, -.2, .005], [.038, .034, .04])); grava('esqueleto_coxa', p, [[-.08, -.27, -.08], [.08, .07, .08]]);
+    p = new Peca(.013); p.u(OSSO, .012, el([0, 0, .012], [.032, .03, .032]), cap([.012, -.01, 0], [.01, -.19, -.005], .018), cap([-.016, -.02, -.005], [-.014, -.18, -.008], .012)); p.u(COURO, .012, el([0, -.185, .035], [.046, .035, .09]), cap([0, -.13, -.005], [0, -.18, 0], .037, .042)); p.u(FERRUGEM, 0, anel([0, -.13, -.004], .04, .042, .013)); grava('esqueleto_canela', p, [[-.08, -.25, -.09], [.08, .07, .16]]);
+  },
+
+  cavaleiro() {
+    let p = new Peca(.0155); const MAL = M('#5a606f', .7, 0, { sujo: .8 });
+    p.u(MAL, .03, el([0, .60, 0], [.155, .19, .115])); p.u(FERRO, .02, el([0, .73, .015], [.195, .175, .15])); p.u(ACO, .012, cx([0, .72, .16], [.014, .13, .022], .012, [.06, 0, 0])); p.espelho(ACO, .008, cap([.03, .80, .155], [.17, .84, .07], .013));
+    for (let i = 0; i < 3; i++) p.u(i % 2 ? FERRO : ACO, 0, torno([0, .375 + i * .052, 0], [[.225 - i * .018, 0], [.185 - i * .014, .085]], { zf: .8 }));
+    p.u(COURO, 0, anel([0, .545, 0], .172, .13, .021, null, 1.4)); p.u(OURO, 0, cil([0, .545, .137], .035, .014, .008, [1.57, 0, 0]));
+    p.u(P('#a32b24', .6), 0, pano([[.53, .085, .15], [.12, .105, .185]], .011, { n: 2, amp: .018, rasgo: .07 })); p.u(OURO, 0, cx([0, .36, .176], [.008, .05, .008], .004), cx([0, .375, .176], [.03, .008, .008], .004));
+    p.u(P('#8c211e', 1), 0, pano([[.90, .15, -.125], [.6, .21, -.19], [.06, .28, -.30]], .013, { n: 4, amp: .035, curva: .05, rasgo: .13 }));
+    for (const s of [1, -1]) { for (let i = 0; i < 3; i++) p.u(i === 0 ? ACO : FERRO, 0, torno([s * (.225 + i * .025), .855 - i * .055, 0], [[.128 - i * .008, -.03], [.115 - i * .008, .03], [.06, .075], [0, .09]], { g: [0, 0, -s * (.35 + i * .2)] })); p.u(ACO, 0, cap([s * .27, .93, 0], [s * .36, 1.09, -.02], .028, .003), cap([s * .20, .94, -.05], [s * .235, 1.06, -.09], .021, .003)); }
+    p.u(FERRO, .01, torno([0, .84, 0], [[.13, 0], [.10, .05], [.108, .10]], { oco: .016 }));
+    grava('cavaleiro_corpo', p, [[-.42, .02, -.42], [.42, 1.13, .25]]);
+
+    p = new Peca(.0125);
+    p.u(FERRO, .012, torno([0, -.01, 0], [[.105, 0], [.128, .07], [.13, .17], [.105, .235], [0, .275]], { zf: 1.1 })); p.u(ACO, .008, cap([0, .03, .148], [0, .27, .05], .014), cap([0, .27, .05], [0, .255, -.1], .014)); p.u(ACO, 0, anel([0, .135, .003], .132, .147, .0135));
+    p.tira(VAZIO, .004, cx([.052, .152, .14], [.042, .021, .05], .008, [0, .25, -.1]), cx([-.052, .152, .14], [.042, .021, .05], .008, [0, -.25, .1])); p.espelho(OLHO, 0, cx([.05, .152, .116], [.032, .0125, .018], .006, [0, .25, -.1]));
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) p.tira(VAZIO, 0, el([s * (.03 + i * .02), .075, .14 - i * .007], [.006, .016, .03]));
+    p.espelho(OSSO, .008, cap([.11, .19, 0], [.205, .215, .02], .036, .029)); p.espelho(OSSO, .012, cap([.205, .215, .02], [.265, .30, .045], .029, .018), cap([.265, .30, .045], [.25, .41, .07], .018, .003)); p.espelho(OURO, 0, anel([.135, .197, .005], .036, .036, .012, [0, 0, -1.3]));
+    grava('cavaleiro_cabeca', p, [[-.32, -.06, -.19], [.32, .46, .22]]);
+
+    p = new Peca(.013); p.u(MAL, .02, cap([0, 0, 0], [.02, -.21, 0], .055, .05)); p.u(FERRO, .01, el([.02, -.21, -.01], [.062, .055, .062]), cap([.018, -.215, .05], [.005, -.225, .17], .055, .045)); p.u(ACO, 0, anel([.006, -.223, .155], .05, .05, .015, [1.5, 0, 0])); mao(p, FERRO, [0, -.225, .22]);
+    espada(p, [0, -.225, .245], { alto: .82, l: .055, lam: ACO, guarda: FERRO, g: .15 }); p.u(OLHO, 0, el([0, -.18, .262], [.026, .02, .016]));
+    grava('cavaleiro_braco', p, [[-.1, -.46, -.1], [.12, .68, .62]]);
+
+    p = new Peca(.0145); p.u(MAL, .02, cap([0, 0, 0], [-.03, -.2, .02], .055, .05), cap([-.03, -.2, .02], [-.05, -.18, .15], .05, .045));
+    const esc = (dx) => (x, y, z) => { x += .07; y += .17; z -= .235 - x * -.35; const w = y > -.02 ? .165 : .165 * sqrt(max(0, 1 - pow((-.02 - y) / .30, 1.7))); return max((abs(z + 1.1 * x * x) - .02 - dx * .5) * .8, (abs(x) - w - dx) * .75, y - .19 - dx, -.32 - dx - y); };
+    p.u(ACO, 0, esc(.018)); p.u(P('#8e2723'), 0, (x, y, z) => max(esc(0)(x, y, z + 0 - .012), 0 - 9)); p.u(OURO, .004, cx([-.07, -.17, .265], [.012, .13, .012], .005, [0, -.33, 0]), cx([-.07, -.12, .265], [.08, .012, .012], .005, [0, -.33, 0]), el([-.07, -.12, .27], [.034, .034, .02]));
+    grava('cavaleiro_bracoe', p, [[-.33, -.56, -.1], [.2, .1, .42]]);
+
+    p = new Peca(.0145); p.u(MAL, .02, cap([0, .02, 0], [0, -.2, .01], .07, .055)); p.u(FERRO, 0, torno([0, -.17, .01], [[.066, 0], [.082, .13]], {})); p.u(ACO, .008, el([0, -.2, .04], [.055, .05, .045])); grava('cavaleiro_coxa', p, [[-.12, -.29, -.12], [.12, .12, .13]]);
+    p = new Peca(.0145); p.u(FERRO, .015, cap([0, 0, 0], [0, -.17, 0], .056, .05), el([0, -.195, .045], [.06, .045, .115])); p.u(ACO, .006, cx([0, -.08, .054], [.012, .085, .012], .006)); p.u(ACO, 0, anel([0, -.155, .005], .056, .062, .013), anel([0, -.19, .09], .055, .04, .011, [1.2, 0, 0])); grava('cavaleiro_canela', p, [[-.1, -.27, -.1], [.1, .09, .2]]);
+  },
+
+  coveiro() {
+    let p = new Peca(.016); const T1 = P('#48655a', .55), T2 = P('#5c7d6c', .15), CORDA = M('#8a7444');
+    p.u(T1, 0, torno([0, 0, 0], [[.34, .0], [.27, .25], [.185, .52], [.22, .74], [.13, .88]], { n: 9, amp: .085, zf: .9, rasgo: .1 })); p.u(T2, .06, el([0, .78, -.07], [.215, .17, .17]));
+    p.u(P('#3a5246', .1), .012, torno([0, .66, -.01], [[.265, 0], [.235, .08], [.14, .21]], { n: 11, amp: .05, zf: .92, rasgo: .045, oco: .016 }));
+    p.u(CORDA, .004, anel([0, .52, 0], .20, .178, .018), anel([0, .49, .003], .206, .183, .016), cap([.05, .5, .185], [.07, .28, .225], .014), el([.07, .27, .225], [.026, .032, .026]));
+    p.u(OSSO, .01, el([-.11, .46, .178], [.042, .045, .036]), cx([-.11, .42, .185], [.022, .02, .018], .01)); p.tira(VAZIO, .004, el([-.125, .465, .208], [.011, .012, .015]), el([-.096, .465, .21], [.011, .012, .015]));
+    grava('coveiro_corpo', p, [[-.42, -.03, -.4], [.42, 1.0, .4]]);
+
+    p = new Peca(.0125);
+    p.u(T2, .02, torno([0, -.03, -.01], [[.17, 0], [.165, .10], [.135, .22], [.05, .32], [0, .37]], { n: 7, amp: .05, zf: 1.05, g: [-.12, 0, 0] })); p.u(T2, .03, cap([0, .29, -.05], [0, .33, -.16], .045, .008)); p.u(P('#6d8f7c', .1), .015, anel([0, .115, .105], .108, .125, .023, [1.42, 0, 0]));
+    p.tira(VAZIO, .012, el([0, .11, .15], [.092, .108, .12])); p.u(OSSO, .012, el([0, .125, .055], [.066, .066, .05]), cx([0, .06, .07], [.034, .03, .03], .016), cap([0, .1, .1], [0, .07, .175], .025, .004));
+    p.tira(VAZIO, .006, el([.031, .132, .112], [.025, .024, .025]), el([-.031, .132, .112], [.025, .024, .025])); p.espelho(VERDE, 0, el([.031, .132, .102], [.021, .02, .018]));
+    grava('coveiro_cabeca', p, [[-.22, -.08, -.24], [.22, .39, .28]]);
+
+    p = new Peca(.0135); p.u(T2, .02, cap([0, 0, 0], [.02, -.17, .1], .07, .075), cap([.02, -.17, .1], [0, -.14, .2], .072, .066)); mao(p, OSSO, [0, -.13, .255]);
+    p.u(MADEIRA, .006, cap([0, -.62, .275], [0, .50, .275], .02), cap([-.05, -.62, .275], [.05, -.62, .275], .02)); p.u(FERRO, .008, cap([0, .44, .275], [0, .54, .275], .031, .026)); p.u(ACO, .006, (x, y, z) => { y -= .69; z -= .275 - 1.2 * x * x; const w = y > .02 ? .115 * sqrt(max(0, 1 - pow((y - .02) / .17, 2))) : .115; return max((abs(z) - .016) * .8, (abs(x) - w) * .8, -.15 - y, y - .19); });
+    grava('coveiro_braco', p, [[-.15, -.66, -.09], [.15, .91, .33]]);
+
+    p = new Peca(.013); p.u(T2, .02, cap([0, 0, 0], [-.03, -.13, .12], .07, .07), cap([-.03, -.13, .12], [-.04, -.06, .22], .068, .064)); mao(p, OSSO, [-.04, -.045, .27]);
+    p.u(FERRO, .004, cap([-.04, -.05, .295], [-.04, -.13, .295], .009), anel([-.04, -.15, .295], .045, .045, .013), anel([-.04, -.29, .295], .05, .05, .016), el([-.04, -.13, .295], [.035, .022, .035])); for (let i = 0; i < 4; i++) p.u(FERRO, 0, cap([-.04 + .046 * cos(i * PI / 2 + .8), -.15, .295 + .046 * sin(i * PI / 2 + .8)], [-.04 + .05 * cos(i * PI / 2 + .8), -.29, .295 + .05 * sin(i * PI / 2 + .8)], .009));
+    p.u(VERDE, 0, el([-.04, -.222, .295], [.033, .05, .033]));
+    grava('coveiro_bracoe', p, [[-.14, -.34, -.09], [.08, .09, .37]]);
+  },
+
+  rei() {
+    let p = new Peca(.0185); const R1 = P('#5d3a86', .5), PELE = P('#8d8296', .1), AR = M('#746a90', .85, 0, { sujo: .5 });
+    p.u(R1, 0, torno([0, 0, 0], [[.40, 0], [.31, .25], [.20, .56], [.24, .80], [.14, .98]], { n: 11, amp: .07, zf: .9, rasgo: .09 })); p.u(AR, .02, el([0, .77, .03], [.215, .20, .165])); p.u(OURO, .008, cx([0, .77, .19], [.013, .16, .018], .008, [.05, 0, 0])); p.espelho(OURO, .008, cap([.02, .72, .195], [.17, .88, .09], .014), cap([.02, .65, .188], [.16, .74, .12], .012));
+    p.u(ROXO, 0, el([0, .80, .205], [.034, .046, .022])); p.u(OURO, 0, anel([0, .56, 0], .215, .19, .025, null, 1.4), cil([0, .56, .2], .046, .014, .008, [1.57, 0, 0]));
+    p.u(P('#7a1f55', .5), 0, pano([[.55, .085, .205], [.10, .11, .30]], .013, { n: 2, amp: .02, rasgo: .06 })); p.u(OURO, 0, pano([[.17, .1, .285], [.145, .102, .29]], .017, { n: 2, amp: .01 }));
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI; p.u(PELE, .03, el([.225 * cos(a), .925 + .02 * sin(i * 2.4), .185 * sin(a) - .01], [.075, .062, .07], [0, -a, .3])); }
+    p.u(P('#7a1f55', 1), 0, pano([[.93, .22, -.18], [.5, .32, -.29], [.02, .42, -.44]], .016, { n: 5, amp: .045, curva: .06, rasgo: .12 }));
+    for (const s of [1, -1]) { p.u(AR, 0, torno([s * .31, .90, 0], [[.165, -.05], [.145, .03], [.07, .09], [0, .105]], { g: [0, 0, -s * .4] }), torno([s * .35, .82, 0], [[.145, -.05], [.12, .03]], { g: [0, 0, -s * .6] })); p.u(OURO, 0, anel([s * .325, .875, 0], .165, .165, .015, [0, 0, -s * .4])); for (const [dx, dz, h] of [[.03, 0, .26], [-.05, -.07, .2], [-.05, .07, .2]]) p.u(PRATA, 0, cap([s * (.34 + dx), .96, dz], [s * (.41 + dx * 2.4), .96 + h, dz * 1.8], .032, .003)); }
+    grava('rei_corpo', p, [[-.58, -.03, -.58], [.58, 1.26, .42]]);
+
+    p = new Peca(.0135);
+    p.u(P('#4a2f6c', .1), .02, torno([0, -.03, -.005], [[.14, 0], [.145, .12], [.13, .22], [.06, .30], [0, .33]], { zf: 1.08 })); p.tira(VAZIO, .01, el([0, .125, .15], [.088, .115, .10])); p.u(ROXO, 0, anel([0, .125, .128], .084, .108, .0135, [1.57, 0, 0]), el([.034, .15, .10], [.022, .014, .02], [0, 0, .35]), el([-.034, .15, .10], [.022, .014, .02], [0, 0, -.35]));
+    p.u(OURO, .006, torno([0, .20, 0], [[.158, 0], [.155, .03], [.17, .075]], { oco: .016, zf: 1.04 }), anel([0, .205, 0], .16, .166, .017)); for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI + PI / 2, h = i === 0 ? .25 : i % 2 ? .13 : .18; p.u(OURO, .008, cap([.163 * cos(a), .26, .17 * sin(a)], [.195 * cos(a), .26 + h, .2 * sin(a)], .025, .004)); if (i % 3 === 0) p.u(ROXO, 0, el([.17 * cos(a), .245, .178 * sin(a)], [.02, .024, .02])); }
+    grava('rei_cabeca', p, [[-.24, -.08, -.24], [.24, .56, .25]]);
+
+    p = new Peca(.0155); p.u(R1, .02, cap([0, 0, 0], [.03, -.24, .02], .07, .08)); p.u(AR, .012, cap([.03, -.25, .03], [.005, -.27, .19], .068, .056)); p.u(OURO, 0, anel([.008, -.267, .175], .06, .06, .017, [1.5, 0, 0])); mao(p, AR, [0, -.27, .245]);
+    const M2 = M('#8a80b4', .9); p.u(M2, 0, lamina([0, -.19, .28], [0, .90, .50], .10, .028, { ponta: .18 })); p.u(ROXO, 0, lamina([0, -.14, .29], [0, .62, .443], .02, .034, { ponta: .3 })); p.u(OURO, .012, cap([0, -.17, .11], [0, -.24, .45], .03), cap([0, -.17, .11], [0, -.10, .07], .03, .005), cap([0, -.24, .45], [0, -.20, .51], .03, .005)); p.u(COURO, 0, cap([0, -.44, .225], [0, -.2, .275], .022)); p.u(ROXO, 0, el([0, -.46, .22], [.034, .034, .034]));
+    grava('rei_braco', p, [[-.13, -.52, -.11], [.14, .93, .65]]);
+
+    p = new Peca(.0145); p.u(R1, .02, cap([0, 0, 0], [-.04, -.22, .03], .07, .08)); p.u(AR, .012, cap([-.04, -.23, .04], [-.06, -.16, .2], .066, .054)); p.u(OURO, 0, anel([-.058, -.17, .18], .058, .058, .017, [1.2, 0, 0])); p.u(AR, .015, el([-.062, -.145, .25], [.05, .035, .055])); for (let i = 0; i < 4; i++) p.u(AR, .006, cap([-.1 + i * .026, -.14, .285], [-.118 + i * .037, -.10, .335], .014, .012), cap([-.118 + i * .037, -.10, .335], [-.112 + i * .034, -.03, .335], .012, .003)); p.u(ROXO, 0, el([-.063, -.06, .275], [.04, .045, .04]));
+    grava('rei_bracoe', p, [[-.17, -.34, -.11], [.09, .1, .4]]);
+  },
+
+  cao() {
+    let p = new Peca(.0135); const PE = M('#6b4d45', 0, 0, { sujo: .9 }), PC = M('#8f6857', 0, 0, { sujo: .7 }), CARNE = M('#7d2620');
+    p.u(PE, .05, el([0, .43, .17], [.125, .15, .17]), el([0, .43, -.04], [.09, .105, .17]), el([0, .42, -.23], [.108, .125, .13])); for (let i = 0; i < 4; i++) p.u(OSSO, .008, anel([0, .43 + .004 * i, .02 - i * .05], .096, .112, .0125, [1.57, 0, 0])); p.tira(CARNE, .02, el([.1, .40, -.03], [.04, .05, .07]));
+    p.u(PE, .04, cap([0, .47, .25], [0, .60, .38], .10, .085)); for (let i = 0; i < 8; i++) p.u(OSSO, .006, cap([0, .55 + .02 * sin(i * .5) + (i > 5 ? .05 * (i - 5) : 0), -.28 + i * .083], [0, .64 + .03 * sin(i) + (i > 5 ? .05 * (i - 5) : 0), -.33 + i * .083], .02, .003));
+    p.u(PC, .03, el([0, .645, .42], [.092, .085, .105]), cx([0, .625, .54], [.047, .036, .09], .025)); p.u(M('#1c1416'), .008, el([0, .645, .63], [.028, .022, .02])); p.u(PC, .012, cx([0, .555, .515], [.038, .017, .08], .012, [.32, 0, 0])); p.u(CARNE, 0, cx([0, .582, .52], [.03, .01, .07], .006, [.18, 0, 0]));
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) p.u(DENTE, 0, cap([s * .036, .598, .60 - i * .034], [s * .034, .562 + (i ? .012 : 0), .605 - i * .034], .0095, .002)); p.espelho(PE, .012, cap([.06, .70, .39], [.10, .83, .33], .036, .005)); p.tira(VAZIO, .006, el([.055, .672, .495], [.022, .018, .025]), el([-.055, .672, .495], [.022, .018, .025])); p.espelho(OLHO, 0, el([.055, .674, .490], [.024, .021, .022]));
+    p.u(FERRO, 0, anel([0, .54, .32], .112, .108, .02, [-.85, 0, 0])); for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * PI; p.u(ACO, 0, cap([.115 * cos(a), .54 + .075 * sin(a), .32 + .08 * sin(a)], [.165 * cos(a), .54 + .11 * sin(a), .32 + .115 * sin(a)], .016, .002)); }
+    p.u(M('#3a2b2a', 0, 0, { solta: .6 }), .02, cap([0, .47, -.32], [0, .52, -.46], .035, .025), cap([0, .52, -.46], [0, .62, -.56], .025, .005));
+    grava('cao_corpo', p, [[-.21, .24, -.6], [.21, .89, .69]]);
+    p = new Peca(.013); p.u(PE, .02, el([0, -.02, 0], [.05, .085, .065]), cap([0, -.06, 0], [0, -.19, -.025], .036, .025), cap([0, -.19, -.025], [0, -.33, .012], .024, .022)); p.u(PC, .012, el([0, -.345, .035], [.035, .024, .05])); for (const x of [-.018, 0, .018]) p.u(OSSO, 0, cap([x, -.35, .07], [x, -.36, .105], .009, .002)); grava('cao_pata', p, [[-.08, -.4, -.1], [.08, .1, .13]]);
+    p = new Peca(.013); p.u(PE, .02, el([0, -.02, .01], [.055, .11, .09]), cap([0, -.08, .03], [0, -.17, .045], .04, .028), cap([0, -.17, .045], [0, -.24, -.05], .027, .02), cap([0, -.24, -.05], [0, -.335, -.03], .02, .019)); p.u(PC, .012, el([0, -.345, 0], [.035, .024, .05])); for (const x of [-.018, 0, .018]) p.u(OSSO, 0, cap([x, -.35, .035], [x, -.36, .07], .009, .002)); grava('cao_patat', p, [[-.09, -.4, -.12], [.09, .13, .13]]);
+  },
+
+  corvo() {
+    let p = new Peca(.0125); const PN = M('#46406a', .15), PN2 = M('#655c96', .2), BICO = M('#c79a45', .2);
+    p.u(PN, .05, el([0, 0, 0], [.10, .095, .19]), el([0, .015, .11], [.092, .09, .10])); p.u(PN2, .03, el([0, .08, .22], [.076, .074, .085])); for (let i = 0; i < 9; i++) p.u(PN2, .012, cap([.075 * sin(i * 2.4), .02 + .03 * cos(i * 2.4), .15 - i * .008], [.11 * sin(i * 2.4), -.02 + .05 * cos(i * 2.4), .06 - i * .012], .022, .004));
+    p.u(BICO, .01, cap([0, .085, .28], [0, .065, .40], .032, .006), cap([0, .055, .28], [0, .045, .36], .02, .004)); p.tira(VAZIO, .004, el([.056, .10, .255], [.022, .02, .024]), el([-.056, .10, .255], [.022, .02, .024])); p.espelho(OLHO, 0, el([.060, .10, .252], [.024, .022, .022]));
+    for (let i = -2; i <= 2; i++) p.u(i % 2 ? PN2 : PN, .008, el([i * .038, -.005, -.27 + abs(i) * .02], [.028, .011, .14], [0, i * .22, 0])); for (const s of [1, -1]) { p.u(M('#8a7a55'), .006, cap([s * .04, -.07, -.02], [s * .045, -.15, -.05], .012)); for (const a of [-.5, 0, .5]) p.u(M('#8a7a55'), .004, cap([s * .045, -.15, -.05], [s * .045 + .04 * sin(a), -.18, -.05 + .05 * cos(a)], .01, .002)); }
+    for (let i = 0; i < 4; i++) p.u(PN2, .008, cap([0, .14, .2 - i * .025], [0, .19 - i * .01, .15 - i * .035], .018, .003)); grava('corvo_corpo', p, [[-.16, -.22, -.45], [.16, .23, .44]]);
+    p = new Peca(.0135); p.u(PN, .02, cap([0, 0, .02], [.24, .03, .07], .042, .034), cap([.24, .03, .07], [.50, .0, .02], .034, .016)); for (let i = 0; i < 9; i++) { const t = i / 8, x = .05 + t * .46, L = .13 + .075 * sin(t * 2.6); p.u(i % 2 ? PN2 : PN, .006, el([x + t * t * .07, .012 - .004 * (i % 2), -.02 - L * .72 + (1 - t) * .02], [.038, .0125, L], [0, -t * .75, 0])); } for (let i = 0; i < 6; i++) p.u(PN2, .008, el([.06 + i * .07, .026, -.03], [.035, .013, .075], [0, -i * .09, 0]));
+    grava('corvo_asa', p, [[-.08, -.07, -.42], [.78, .1, .15]]);
+  },
+
+  heroi() {
+    let p = new Peca(.0145); const MAL = M('#565d6b', .8, 0, { sujo: .7 }), V = '#c02c1c';
+    p.u(MAL, .03, el([0, .60, 0], [.145, .18, .105])); p.u(PRATA, .02, el([0, .73, .015], [.18, .17, .14])); p.u(OURO, .008, cx([0, .715, .148], [.011, .12, .018], .008, [.06, 0, 0])); p.espelho(OURO, .006, cap([.02, .665, .15], [.155, .80, .07], .0125)); p.u(FOGO, 0, el([0, .77, .158], [.028, .04, .02]));
+    for (let i = 0; i < 3; i++) p.u(PRATA, 0, torno([0, .385 + i * .05, 0], [[.205 - i * .016, 0], [.17 - i * .012, .08]], { zf: .8 })); p.u(OURO, 0, anel([0, .387, 0], .2, .16, .011)); p.u(COURO, 0, anel([0, .54, 0], .16, .12, .02, null, 1.4)); p.u(OURO, 0, cil([0, .54, .128], .034, .013, .008, [1.57, 0, 0]));
+    p.u(P(V, .5), 0, pano([[.52, .075, .142], [.14, .095, .175]], .011, { n: 2, amp: .015 })); p.u(OURO, 0, pano([[.185, .09, .168], [.16, .092, .17]], .015, { n: 2, amp: .013 }));
+    p.u(P(V, 1), 0, pano([[.90, .145, -.115], [.6, .21, -.19], [.05, .30, -.33]], .0135, { n: 4, amp: .036, curva: .05 })); p.u(OURO, .004, pano([[.095, .29, -.32], [.06, .297, -.328]], .0175, { n: 4, amp: .034, curva: .05 }));
+    for (const s of [1, -1]) { p.u(PRATA, 0, torno([s * .22, .855, 0], [[.128, -.035], [.115, .03], [.06, .075], [0, .09]], { g: [0, 0, -s * .35] }), torno([s * .245, .80, 0], [[.115, -.035], [.10, .02]], { g: [0, 0, -s * .55] })); p.u(OURO, 0, anel([s * .228, .83, 0], .127, .127, .012, [0, 0, -s * .35])); }
+    p.u(PRATA, .01, torno([0, .84, 0], [[.12, 0], [.092, .05], [.10, .09]], { oco: .016 })); grava('heroi_corpo', p, [[-.41, .01, -.45], [.41, 1.0, .25]]);
+
+    p = new Peca(.0122); p.u(PRATA, .015, torno([0, -.01, 0], [[.095, 0], [.118, .07], [.124, .16], [.10, .23], [0, .27]], { zf: 1.1 })); p.u(PRATA, .012, torno([0, .02, .035], [[.085, 0], [.112, .07], [.10, .14]], { zf: 1.15 })); p.u(OURO, .006, cap([0, .03, .17], [0, .15, .165], .011), anel([0, .165, .008], .124, .142, .013, [.05, 0, 0]));
+    p.tira(VAZIO, .004, cx([.05, .137, .15], [.04, .019, .05], .007, [0, .3, .08]), cx([-.05, .137, .15], [.04, .019, .05], .007, [0, -.3, -.08])); p.espelho(M('#ffd08a', 0, .55), 0, cx([.047, .137, .124], [.028, .010, .016], .005, [0, .3, .08])); for (const s of [1, -1]) for (let i = 0; i < 3; i++) p.tira(VAZIO, 0, el([s * (.03 + i * .018), .08, .15 - i * .008], [.005, .015, .03]));
+    for (let i = 0; i < 7; i++) p.u(P('#ff6a22', .3 + i * .1), .03, el([0, .295 + .035 * sin(i * .55) - (i > 4 ? (i - 4) * .035 : 0), .07 - i * .052], [.03, .062, .045], [-.4 - i * .12, 0, 0])); p.u(OURO, .006, cap([0, .25, .06], [0, .265, -.07], .017)); p.espelho(OURO, .004, cil([.118, .155, 0], .032, .013, .006, [0, 0, 1.57]));
+    grava('heroi_cabeca', p, [[-.17, -.05, -.36], [.17, .42, .22]]);
+
+    p = new Peca(.0125); p.u(MAL, .02, cap([0, 0, 0], [.02, -.21, 0], .052, .046)); p.u(PRATA, .01, el([.02, -.21, -.01], [.058, .05, .058]), cap([.018, -.215, .05], [.005, -.225, .17], .052, .042)); p.u(OURO, 0, anel([.006, -.223, .155], .047, .047, .013, [1.5, 0, 0])); mao(p, PRATA, [0, -.225, .22]);
+    espada(p, [0, -.225, .245], { alto: .84, l: .058, lam: M('#ffc06a', .6, .45), g: .15 }); p.u(FOGO, 0, lamina([0, -.13, .27], [0, .42, .43], .017, .025, { ponta: .3 }), el([0, -.177, .262], [.026, .022, .017])); grava('heroi_braco', p, [[-.1, -.46, -.1], [.12, .7, .63]]);
+
+    p = new Peca(.014); p.u(MAL, .02, cap([0, 0, 0], [-.03, -.2, .02], .052, .046), cap([-.03, -.2, .02], [-.05, -.18, .15], .046, .042));
+    const e2 = [1.45, -.35, 0]; p.u(P(V), 0, cil([-.07, -.17, .23], .185, .022, .014, e2)); p.u(PRATA, 0, anel([-.07, -.17, .23], .18, .18, .025, e2)); p.u(OURO, .006, el([-.08, -.19, .262], [.05, .062, .024], [0, -.35, 0]), cap([-.08, -.16, .266], [-.085, -.06, .255], .036, .004), cap([-.1, -.18, .258], [-.13, -.10, .243], .024, .003), cap([-.06, -.18, .27], [-.035, -.10, .275], .024, .003)); grava('heroi_bracoe', p, [[-.31, -.42, -.1], [.17, .1, .36]]);
+
+    p = new Peca(.014); p.u(MAL, .02, cap([0, .02, 0], [0, -.2, .01], .064, .05)); p.u(PRATA, 0, torno([0, -.17, .01], [[.06, 0], [.076, .13]], {})); p.u(OURO, .006, el([0, -.2, .04], [.048, .045, .04])); grava('heroi_coxa', p, [[-.11, -.28, -.11], [.11, .12, .12]]);
+    p = new Peca(.014); p.u(PRATA, .015, cap([0, 0, 0], [0, -.17, 0], .052, .046), el([0, -.195, .045], [.055, .043, .11])); p.u(OURO, .005, cx([0, -.08, .05], [.01, .08, .011], .005)); p.u(OURO, 0, anel([0, -.155, .005], .052, .058, .011)); grava('heroi_canela', p, [[-.1, -.27, -.09], [.1, .08, .2]]);
+  },
+};
+const quais = process.argv[2] ? [process.argv[2]] : Object.keys(TUDO);
+for (const q of quais) TUDO[q]();

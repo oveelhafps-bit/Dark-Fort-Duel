@@ -31,3 +31,12 @@ Cada envio para a `main` publica as duas versões (`.github/workflows/construir.
 - APK para Android:
 https://github.com/oveelhafps-bit/Dark-Fort-Duel/releases/latest
 A chave em `android/` serve só para esses APKs de teste. Para a Play Store, criar outra e guardar fora do repositório.
+
+## Personagens
+
+Esculpidos por código em `testes/esculpe.js` (volumes macios viram casca de triângulos, com cor, metal,
+luz própria, sombra nas dobras e quinas gastas em cada ponto). `bash testes/refaz_bonecos.sh C:/pasta`
+esculpe, grava em `arte/cena/bonecos/` e fotografa de perto, inclusive as nove técnicas uma a uma.
+Versões de cada peça: normal (partida), `_l` (celular fraco) e `_p` (perto, só para ícones; não vai no jogo).
+Juntas e movimento ficam em `jogo/boneco3d.gd`; o material, em `jogo/boneco3d.gdshader`.
+Depois de mudar um personagem, rode também `testes/faz_icones3d.gd` e `--import`.

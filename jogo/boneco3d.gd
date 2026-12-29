@@ -1,0 +1,112 @@
+extends RefCounted
+## De que peças cada personagem é feito, onde ficam as juntas e como ele se mexe.
+## Devolve uma lista [peça, posição]; quem chama decide se desenha em cópias ou em nós soltos.
+
+const PASTA := "res://arte/cena/bonecos/"
+
+## esc = tamanho na partida; alto = altura da barra de vida
+const CORPOS := {
+	"esqueleto": {"esc": 1.45, "alto": 1.95, "pescoco": Vector3(0, 0.90, 0), "ombro": Vector3(0.205, 0.84, 0.01), "quadril": Vector3(0.075, 0.44, 0), "joelho": 0.20, "passo": 0.62},
+	"cavaleiro": {"esc": 1.55, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.245, 0.83, 0.02), "quadril": Vector3(0.095, 0.44, 0), "joelho": 0.20, "passo": 0.5},
+	"coveiro": {"esc": 1.5, "alto": 2.05, "pescoco": Vector3(0, 0.85, 0.03), "ombro": Vector3(0.19, 0.76, 0.06), "passo": 0.0},
+	"rei": {"esc": 2.1, "alto": 3.7, "pescoco": Vector3(0, 0.98, 0.03), "ombro": Vector3(0.30, 0.88, 0.03), "passo": 0.0},
+	"cao": {"esc": 1.5, "alto": 1.45, "passo": 0.75},
+	"corvo": {"esc": 1.5, "alto": 2.0, "passo": 0.0},
+	"heroi": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.235, 0.83, 0.02), "quadril": Vector3(0.09, 0.44, 0), "joelho": 0.20, "passo": 0.6},
+}
+const PECAS := {
+	"esqueleto": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"cavaleiro": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"coveiro": ["corpo", "cabeca", "braco", "bracoe"],
+	"rei": ["corpo", "cabeca", "braco", "bracoe"],
+	"cao": ["corpo", "pata", "patat"],
+	"corvo": ["corpo", "asa", "asae"],
+	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+}
+
+static var _malhas := {}
+
+
+## jeito: "" na partida, "_p" de perto, "_l" leve para celular fraco
+static func malha(nome: String, jeito := "") -> Mesh:
+	var n := nome + jeito
+	if not _malhas.has(n):
+		_malhas[n] = load(PASTA + n + ".res")
+	return _malhas[n]
+
+
+static func material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://jogo/boneco3d.gdshader")
+	m.set_shader_parameter("grao", load("res://arte/cena/ruido.png"))
+	return m
+
+
+static func _g(x := 0.0, y := 0.0, z := 0.0) -> Basis:
+	return Basis.from_euler(Vector3(x, y, z))
+
+
+## fase = ciclo do passo; anda = 0 parado, 1 andando; golpe = 0 a 1 ao longo do ataque (-1 sem ataque);
+## t = relógio, para respirar.
+static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: float, t: float) -> Array:
+	var d: Dictionary = CORPOS[tipo]
+	var r := []
+	var s := sin(fase)
+	var c := cos(fase)
+	var respira := sin(t * 2.2 + x.origin.x * 3.0)
+	if tipo == "corvo":
+		var bate := sin(t * 13.0 + fase)
+		var corpo := x * Transform3D(_g(0.12 + 0.05 * bate), Vector3(0, -0.05 * bate, 0))
+		r.append(["corpo", corpo])
+		r.append(["asa", corpo * Transform3D(_g(0, 0.1, 0.15 + bate * 0.7), Vector3(0.06, 0.03, 0.02))])
+		r.append(["asae", corpo * Transform3D(_g(0, -0.1, -0.15 - bate * 0.7), Vector3(-0.06, 0.03, 0.02))])
+		return r
+	if tipo == "cao":
+		# Galope: as patas de trás empurram quando as da frente esticam
+		var pula := absf(sin(fase * 0.5)) * 0.10 * anda
+		var bote := sin(maxf(golpe, 0.0) * PI)
+		var corpo := x * Transform3D(_g(0.10 * s * anda - 0.35 * bote), Vector3(0, pula + 0.10 * bote, 0.12 * bote))
+		r.append(["corpo", corpo])
+		for l in [-1.0, 1.0]:
+			var f: float = fase + l * 0.35
+			r.append(["pata", corpo * Transform3D(_g(-sin(f) * d.passo * anda - 0.7 * bote), Vector3(0.085 * l, 0.36, 0.20))])
+			r.append(["patat", corpo * Transform3D(_g(sin(f) * d.passo * anda), Vector3(0.08 * l, 0.36, -0.24))])
+		return r
+	var flutua: bool = not d.has("quadril")
+	# Ataque: arma sobe para trás, desce com força e volta
+	var arma := 0.0
+	var torce := 0.0
+	if golpe >= 0.0:
+		var sobe := smoothstep(0.0, 0.35, golpe)
+		var desce := smoothstep(0.35, 0.55, golpe)
+		var volta := smoothstep(0.65, 1.0, golpe)
+		arma = (-1.5 * sobe + 2.5 * desce) * (1.0 - volta)
+		torce = (-0.35 * sobe + 0.75 * desce) * (1.0 - volta)
+	var quica := absf(c) * 0.045 * anda if not flutua else sin(t * 2.0 + fase) * 0.03
+	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira, 0.10 * s * anda - torce, 0.045 * s * anda), Vector3(0, quica, 0))
+	r.append(["corpo", tronco])
+	r.append(["cabeca", tronco * Transform3D(_g(-0.22 - 0.05 * anda + 0.03 * respira, -0.08 * s * anda + torce * 0.6, 0.05 * c * anda) * Basis.from_scale(Vector3.ONE * 1.22), d.pescoco)])
+	var o: Vector3 = d.ombro
+	r.append(["braco", tronco * Transform3D(_g(-0.28 * s * anda + 0.03 * respira + arma, 0, 0.10), o)])
+	r.append(["bracoe", tronco * Transform3D(_g(0.22 * s * anda - 0.03 * respira - 0.25 * maxf(torce, 0.0), 0, -0.10), Vector3(-o.x, o.y, o.z))])
+	if flutua:
+		return r
+	for l in [-1.0, 1.0]:
+		var f: float = fase if l > 0.0 else fase + PI
+		var coxa := x * Transform3D(_g(-sin(f) * d.passo * anda - 0.06, 0, 0.05 * l), Vector3(d.quadril.x * l, d.quadril.y + quica * 0.6, 0))
+		r.append(["coxa", coxa])
+		# O joelho dobra quando a perna passa por baixo do corpo, indo para a frente
+		r.append(["canela", coxa * Transform3D(_g(0.10 + maxf(cos(f), 0.0) * 1.05 * anda), Vector3(0, -d.joelho, 0.005))])
+	return r
+
+
+## Monta um personagem com nós comuns (ícones e poses).
+static func monta(tipo: String, mat: Material, fase := 0.8, anda := 0.6, golpe := -1.0) -> Node3D:
+	var g := Node3D.new()
+	for p in pose(tipo, Transform3D(), fase, anda, golpe, 0.4):
+		var i := MeshInstance3D.new()
+		i.mesh = malha(tipo + "_" + p[0], "_p")
+		i.transform = p[1]
+		i.material_override = mat
+		g.add_child(i)
+	return g

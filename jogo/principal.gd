@@ -307,11 +307,11 @@ func _desenha_mundo() -> void:
 	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0)
 	for e in c.inimigos:
 		if e.vida < e.vida_max:
-			var p := _p_px(e.antes.lerp(e.pos, meio), Partida3D.CORPOS[e.tipo].alto)
+			var p := _p_px(e.antes.lerp(e.pos, meio), Partida3D.B.CORPOS[e.tipo].alto)
 			A.barra(mundo, p, 64.0 if e.tipo == "rei" else 30.0, e.vida / e.vida_max, Color("b06cff") if e.enviado else Color("e2523c"))
 	var h := c.heroi
 	if h.volta <= 0.0:
-		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 1.75), 42, h.vida / c.heroi_max(), Color("66d17a"))
+		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 2.15), 42, h.vida / c.heroi_max(), Color("66d17a"))
 	for x in numeros:
 		var p := _p_px(x.p, 1.4 + x.t * 1.1)
 		var a := clampf((0.9 - x.t) * 3.0, 0.0, 1.0)
