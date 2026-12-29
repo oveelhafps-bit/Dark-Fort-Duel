@@ -15,6 +15,7 @@ var t := 0.0
 func _ready() -> void:
 	own_world_3d = true
 	transparent_bg = true
+	msaa_3d = Viewport.MSAA_4X
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var amb := Environment.new()
 	amb.background_mode = Environment.BG_CLEAR_COLOR
@@ -31,11 +32,11 @@ func _ready() -> void:
 	var sol := DirectionalLight3D.new()
 	sol.rotation_degrees = Vector3(-30, 12, 0)
 	sol.light_color = Color(1.0, 0.9, 0.8)
-	sol.light_energy = 1.7
+	sol.light_energy = 1.45
 	add_child(sol)
 	mat = B.material()
 	mat.set_shader_parameter("forca_contorno", 1.5)
-	mat.set_shader_parameter("claro", 0.6)
+	mat.set_shader_parameter("claro", 0.22)
 	for i in 2:
 		# Luz de trás com a cor do lado: fogo no Guardião, roxo no rival
 		var l := OmniLight3D.new()

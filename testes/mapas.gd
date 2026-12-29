@@ -20,11 +20,17 @@ func _roda() -> void:
 	root.add_child(cena)
 	await process_frame
 	cena.progresso.liberado = 9
-	cena.numero = n
-	cena._prepara_demo()
-	for i in 30:
+	cena._escolhe(n)
+	for i in 90:
 		await process_frame
 	await _foto(a[0], "%d_menu" % n)
+	if n == 1:
+		cena.progresso.cinzas = 90
+		cena.estado = "forja"
+		for i in 5:
+			await process_frame
+		await _foto(a[0], "forja")
+		cena.estado = "menu"
 	var ini := Time.get_ticks_usec()
 	cena.comeca(n + 1)
 	print("trocar de mapa: %.0f ms" % ((Time.get_ticks_usec() - ini) / 1000.0))

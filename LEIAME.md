@@ -50,6 +50,11 @@ também são esculpidos; `arvores()` e `soltos()` dizem onde ficam.
 Os pinheiros e as outras plantas são montados galho por galho em `testes/faz_plantas.gd`.
 As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 
+## Menu
+
+`arte/menu/`: pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
+`testes/faz_logo.gd` e o fogo do nome é `jogo/logo.gdshader`.
+
 ## Mapas
 
 Cada duelo é num campo (duelo 1 no primeiro mapa, 2 no segundo, e recomeça depois do último).
