@@ -11,7 +11,11 @@ void fragment() {
 		a = pow(max(1.0 - d, 0.0), 2.0);
 	} else if (forma == 1) {
 		float d = length(UV - 0.5) * 2.0;
-		a = smoothstep(0.80, 0.94, d) * (1.0 - smoothstep(0.95, 1.0, d)) + 0.10 * step(d, 0.95);
+		// Fio claro de espessura igual em qualquer tamanho, com um halo para dentro
+		float fio = max(fwidth(d) * 1.6, 0.012);
+		float linha = 1.0 - smoothstep(0.0, fio, abs(d - 0.95));
+		float traco = 0.72 + 0.28 * sin(atan(UV.y - 0.5, UV.x - 0.5) * 12.0 + TIME * 1.5);
+		a = linha * traco + 0.34 * pow(min(d / 0.95, 1.0), 7.0) * step(d, 0.95);
 	} else {
 		a = pow(UV.y, 1.6) * pow(max(1.0 - abs(UV.x - 0.5) * 2.0, 0.0), 1.2);
 	}

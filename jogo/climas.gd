@@ -1,6 +1,8 @@
 extends RefCounted
 ## O clima de cada campo de batalha, na mesma ordem de regras/mapas.gd. Só aparência.
 ## lagos: [meio, raio] em pixels das regras. liquido: 0 gelo, 1 água, 2 lava.
+## pinta: pinturas de arte/cena (chão, estrada, líquido); tom_*: cor que multiplica cada uma.
+## manto: neve fofa, limo ou cinza lisa por cima do chão, e quanto cobre.
 ## arvores: peças sorteadas em roda. mato: [peça, quantas, tamanho].
 
 const CLIMAS := [
@@ -8,9 +10,10 @@ const CLIMAS := [
 		"lagos": [[Vector2(180, 620), Vector2(165, 77.5)]], "liquido": 0,
 		"margem": true,
 		"arvores": ["pinheiro_0", "pinheiro_1", "pinheiro_2"], "mato": [],
-		"chao_a": Color(0.66, 0.73, 0.84), "chao_b": Color(0.95, 0.96, 0.98), "moita": Color(0.25, 0.26, 0.24), "moita_forca": 0.45,
-		"terra_a": Color(0.085, 0.066, 0.058), "terra_b": Color(0.21, 0.165, 0.135), "resto": 0.7, "molhado": 1.0,
-		"agua_a": Color(0.05, 0.10, 0.13), "agua_b": Color(0.20, 0.30, 0.35), "racha": Color(0.6, 0.72, 0.78),
+		"pinta": ["neve", "terra0", "gelo"], "tom_chao": Color(1.05, 1.05, 1.05), "tom_terra": Color(0.62, 0.74, 0.95), "tom_agua": Color(1.0, 1.0, 1.0),
+		"manto": Color(0.80, 0.86, 0.95, 0.88),
+		"molhado": 1.0,
+		"agua_a": Color(0.05, 0.10, 0.13), "agua_b": Color(0.20, 0.30, 0.35),
 		"faisca": Color(1.0, 0.86, 0.7), "atravessa": Color(0.12, 0.07, 0.055),
 		"ceu_alto": Color(0.16, 0.22, 0.38), "ceu_meio": Color(0.52, 0.40, 0.46), "ceu_baixo": Color(1.0, 0.60, 0.34),
 		"nuvem": Color(0.85, 0.58, 0.50), "ceu_sol": Color(1.0, 0.55, 0.25),
@@ -24,9 +27,10 @@ const CLIMAS := [
 		"lagos": [[Vector2(70, 320), Vector2(110, 75)], [Vector2(330, 650), Vector2(165, 62)], [Vector2(745, 195), Vector2(115, 62)]], "liquido": 1,
 		"margem": false,
 		"arvores": ["seca", "pinheiro_0", "seca", "pinheiro_2", "pinheiro_1"], "mato": [["junco", 46, 1.0], ["cogumelo", 26, 1.0], ["capim", 110, 1.0]],
-		"chao_a": Color(0.060, 0.080, 0.045), "chao_b": Color(0.165, 0.190, 0.095), "moita": Color(0.03, 0.05, 0.035), "moita_forca": 0.6,
-		"terra_a": Color(0.17, 0.125, 0.085), "terra_b": Color(0.42, 0.32, 0.215), "resto": 0.2, "molhado": 0.35,
-		"agua_a": Color(0.012, 0.03, 0.028), "agua_b": Color(0.03, 0.07, 0.055), "racha": Color(0.045, 0.085, 0.03),
+		"pinta": ["brejo", "terra1", "brejo"], "tom_chao": Color(1.15, 1.25, 1.0), "tom_terra": Color(1.25, 1.2, 1.0), "tom_agua": Color(1, 1, 1),
+		"manto": Color(0.032, 0.058, 0.026, 0.72),
+		"molhado": 0.35,
+		"agua_a": Color(0.012, 0.03, 0.028), "agua_b": Color(0.03, 0.07, 0.055),
 		"faisca": Color(0.0, 0.0, 0.0), "atravessa": Color(0.03, 0.05, 0.02),
 		"ceu_alto": Color(0.05, 0.10, 0.15), "ceu_meio": Color(0.17, 0.24, 0.27), "ceu_baixo": Color(0.34, 0.44, 0.42),
 		"nuvem": Color(0.22, 0.36, 0.34), "ceu_sol": Color(0.35, 0.50, 0.50),
@@ -40,9 +44,10 @@ const CLIMAS := [
 		"lagos": [[Vector2(770, 430), Vector2(68, 72)], [Vector2(420, 90), Vector2(170, 46)], [Vector2(110, 640), Vector2(135, 62)]], "liquido": 2,
 		"margem": false,
 		"arvores": ["seca", "espigao_0", "seca", "espigao_1", "seca"], "mato": [["espigao_0", 16, 0.34], ["espigao_1", 16, 0.30]],
-		"chao_a": Color(0.055, 0.050, 0.052), "chao_b": Color(0.17, 0.155, 0.155), "moita": Color(0.30, 0.28, 0.27), "moita_forca": 0.55,
-		"terra_a": Color(0.20, 0.135, 0.10), "terra_b": Color(0.46, 0.34, 0.26), "resto": 0.15, "molhado": 0.0,
-		"agua_a": Color(0.85, 0.09, 0.01), "agua_b": Color(1.0, 0.45, 0.06), "racha": Color(0.05, 0.03, 0.03),
+		"pinta": ["cinza", "terra2", "lava"], "tom_chao": Color(1.35, 1.15, 1.10), "tom_terra": Color(1.15, 1.10, 1.12), "tom_agua": Color(1.15, 1, 1),
+		"manto": Color(0.085, 0.078, 0.080, 0.5),
+		"molhado": 0.0,
+		"agua_a": Color(0.85, 0.09, 0.01), "agua_b": Color(1.0, 0.45, 0.06),
 		"faisca": Color(0.9, 0.25, 0.05), "atravessa": Color(0.0, 0.0, 0.0),
 		"ceu_alto": Color(0.16, 0.13, 0.17), "ceu_meio": Color(0.34, 0.23, 0.24), "ceu_baixo": Color(0.90, 0.42, 0.22),
 		"nuvem": Color(0.30, 0.18, 0.17), "ceu_sol": Color(1.0, 0.40, 0.12),
@@ -56,9 +61,10 @@ const CLIMAS := [
 		"lagos": [[Vector2(735, 180), Vector2(120, 62)], [Vector2(90, 640), Vector2(120, 58)]], "liquido": 1,
 		"margem": false,
 		"arvores": ["bordo_0", "bordo_1", "bordo_2", "bordo_1", "bordo_0", "pinheiro_1", "bordo_2"], "mato": [["capim", 150, 1.0], ["junco", 22, 0.9]],
-		"chao_a": Color(0.155, 0.185, 0.055), "chao_b": Color(0.38, 0.37, 0.12), "moita": Color(0.62, 0.24, 0.05), "moita_forca": 0.75,
-		"terra_a": Color(0.13, 0.08, 0.05), "terra_b": Color(0.33, 0.215, 0.135), "resto": 0.25, "molhado": 0.35,
-		"agua_a": Color(0.03, 0.09, 0.12), "agua_b": Color(0.08, 0.19, 0.22), "racha": Color(0.55, 0.28, 0.08),
+		"pinta": ["bosque", "terra3", "bosque"], "tom_chao": Color(1.9, 1.35, 1.2), "tom_terra": Color(1.35, 1.2, 1.15), "tom_agua": Color(1, 1, 1),
+		"manto": Color(0.105, 0.085, 0.018, 0.5),
+		"molhado": 0.35,
+		"agua_a": Color(0.01, 0.075, 0.10), "agua_b": Color(0.05, 0.20, 0.20),
 		"faisca": Color(0.0, 0.0, 0.0), "atravessa": Color(0.06, 0.05, 0.01),
 		"ceu_alto": Color(0.22, 0.38, 0.62), "ceu_meio": Color(0.62, 0.62, 0.62), "ceu_baixo": Color(1.0, 0.78, 0.48),
 		"nuvem": Color(1.0, 0.88, 0.72), "ceu_sol": Color(1.0, 0.72, 0.38),

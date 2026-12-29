@@ -78,6 +78,7 @@ func _roda() -> void:
 	confere("liga o som", cena.progresso.som and not AudioServer.is_bus_mute(0) and cena.som._musica.playing)
 	cena.progresso.cinzas = 100
 	await toca(cena.R_FORJA.get_center())
+	cena.t += 3.0
 	await foto("1b_forja")
 	await toca(cena._r_forja(4).get_center())
 	await toca(cena._r_forja(5).get_center())
@@ -185,6 +186,7 @@ func _roda() -> void:
 		await process_frame
 	confere("chega ao fim", cena.estado == "fim")
 	confere("ganha cinzas", cena.progresso.cinzas > 20 and Progresso.new().cinzas == cena.progresso.cinzas)
+	cena.t += 3.0
 	await foto("7_fim")
 	await toca(cena._r_final(2).get_center())
 	confere("volta ao menu", cena.estado == "menu")
@@ -196,6 +198,7 @@ func _roda() -> void:
 	for i in 40:
 		await process_frame
 	confere("vitória libera o próximo", cena.estado == "fim" and cena.progresso.liberado == lib + (1 if lib == 1 else 0))
+	cena.t += 3.0
 	await foto("7b_vitoria")
 	await toca(cena._r_final(0).get_center())
 	confere("vai para o próximo duelo", cena.estado == "jogo" and cena.numero == 2)

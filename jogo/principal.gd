@@ -70,6 +70,10 @@ var pintura_antes := ""
 var pintura_t := 1.0
 var mundo: Node2D
 var hud: Node2D
+var fundo: Node2D
+## Quando a tela de agora entrou, para as peças chegarem em sequência
+var entrou := 0.0
+var estado_antes := ""
 var f_titulo: Font
 var f_texto: Font
 var f_forte: Font
@@ -87,8 +91,12 @@ func _ready() -> void:
 	cena = Partida3D.new()
 	cena.mapa = D.mapa_do_duelo(numero)
 	mundo = Node2D.new()
+	fundo = Node2D.new()
+	fundo.material = ShaderMaterial.new()
+	fundo.material.shader = load("res://jogo/fundo.gdshader")
+	fundo.material.set_shader_parameter("ruido", load("res://arte/cena/ruido.png"))
 	hud = Node2D.new()
-	for n in [cena, mundo, hud]:
+	for n in [cena, mundo, fundo, hud]:
 		add_child(n)
 	logo = TextureRect.new()
 	logo.texture = load("res://arte/menu/logo.png")
@@ -104,6 +112,7 @@ func _ready() -> void:
 	pintura_antes = pintura
 	mundo.draw.connect(_desenha_mundo)
 	hud.draw.connect(_desenha_hud)
+	fundo.draw.connect(_desenha_fundo)
 	get_viewport().size_changed.connect(_ajusta)
 	_ajusta()
 	_prepara_demo()
@@ -138,7 +147,7 @@ func _ajusta() -> void:
 	logo.position = Vector2(coluna() - 34, -58)
 	R_PAUSA = Rect2(1222 + lado, 8 + topo, 48, 48)
 	R_VELOCIDADE = Rect2(1168 + lado, 8 + topo, 48, 48)
-	R_RIVAL = Rect2(952 + lado, 8 + topo, 208, 48)
+	R_RIVAL = Rect2(912 + lado, 8 + topo, 248, 48)
 	R_GOLPE = Vector2(1118 + lado, baixo - 68)
 	R_MURALHA = Vector2(1222 + lado, baixo - 68)
 
@@ -230,6 +239,9 @@ func _notification(o_que: int) -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	if estado != estado_antes:
+		estado_antes = estado
+		entrou = t
 	espada_t = maxf(espada_t - dt * 4.0, 0.0)
 	aviso_t = maxf(aviso_t - dt, 0.0)
 	tremor = maxf(tremor - dt * 14.0, 0.0)
@@ -275,6 +287,9 @@ func _process(dt: float) -> void:
 		_mostra(dt)
 	mundo.queue_redraw()
 	hud.queue_redraw()
+	fundo.visible = not em_pe and (_no_menu() or estado == "fim")
+	if fundo.visible:
+		fundo.queue_redraw()
 
 
 func _no_menu() -> bool:
@@ -470,6 +485,10 @@ func _desenha_hud() -> void:
 		_desenha_forja()
 		_desenha_toque()
 		return
+	if estado == "fim":
+		_desenha_fim()
+		_desenha_toque()
+		return
 	var c := duelo.campos[0]
 	_desenha_sombras()
 	# Recursos
@@ -482,14 +501,24 @@ func _desenha_hud() -> void:
 		x += larg + 8.0
 	# Onda: a barrinha embaixo mostra quanto falta para a próxima
 	var falta := duelo.falta_onda()
-	var r_onda := Rect2(565, 8 + topo, 150, 36)
-	_vidro(r_onda, 18)
-	_meio(Vector2(640, 33 + topo), "Onda %d/%d" % [duelo.onda, D.ONDAS.size()] if duelo.onda > 0 else "Prepare-se", 23, PAPEL, f_forte)
+	var vem := ""
 	if duelo.onda < D.ONDAS.size():
 		var nomes := []
 		for g in D.ONDAS[duelo.onda]:
 			nomes.append("%s x%d" % [D.INIMIGOS[g[0]].nome, g[1]] if g[1] > 1 else D.INIMIGOS[g[0]].nome)
-		_meio_contornado(Vector2(640, 63 + topo), "%d s: %s" % [ceili(falta), ", ".join(nomes)], 18, A.FOGO_CLARO if falta < 5.0 else PAPEL)
+		vem = "%d s: %s" % [ceili(falta), ", ".join(nomes)]
+	var larg_o := maxf(168.0, f_forte.get_string_size(vem, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 40.0)
+	var r_onda := Rect2(640 - larg_o / 2.0, 8 + topo, larg_o, 62 if vem != "" else 36)
+	_vidro(r_onda, 18)
+	_meio(Vector2(640, 32 + topo), "Onda %d/%d" % [duelo.onda, D.ONDAS.size()] if duelo.onda > 0 else "Prepare-se", 23, PAPEL, f_forte)
+	if vem != "":
+		var cor_o := A.FOGO_CLARO if falta < 5.0 else PAPEL.darkened(0.12)
+		_meio(Vector2(640, 53 + topo), vem, 18, cor_o, f_forte)
+		var cheia := 1.0 - clampf(falta / (D.PRIMEIRA_ONDA if duelo.onda == 0 else D.ENTRE_ONDAS), 0.0, 1.0)
+		var bx := r_onda.position.x + 18.0
+		var bl := r_onda.size.x - 36.0
+		hud.draw_line(Vector2(bx, 62 + topo), Vector2(bx + bl, 62 + topo), Color(1, 1, 1, 0.13), 3.0)
+		hud.draw_line(Vector2(bx, 62 + topo), Vector2(bx + bl * cheia, 62 + topo), A.FOGO, 3.0)
 	_vidro(R_VELOCIDADE, 24)
 	_meio(R_VELOCIDADE.get_center() + Vector2(0, 8), "%dx" % velocidade, 22, PAPEL if velocidade == 1 else A.FOGO_CLARO, f_forte)
 	_vidro(R_PAUSA, 24)
@@ -513,8 +542,6 @@ func _desenha_hud() -> void:
 		_desenha_menu_torre(c)
 	if estado == "pausa":
 		_desenha_pausa()
-	elif estado == "fim":
-		_desenha_fim()
 	_desenha_toque()
 
 
@@ -530,8 +557,23 @@ func _desenha_visita() -> void:
 
 
 ## Só um escurecido nas bordas: o campo aparece por trás de tudo.
+var _canto: GradientTexture2D
+
 func _desenha_sombras() -> void:
 	var tela := get_viewport_rect().size - position
+	# Cantos escuros, como nas pinturas do menu: o olho vai para o meio do campo
+	if _canto == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
+		g.colors = PackedColorArray([Color(0.02, 0.012, 0.035, 0), Color(0.02, 0.012, 0.035, 0), Color(0.02, 0.012, 0.035, 0.72)])
+		_canto = GradientTexture2D.new()
+		_canto.gradient = g
+		_canto.fill = GradientTexture2D.FILL_RADIAL
+		_canto.fill_from = Vector2(0.5, 0.5)
+		_canto.fill_to = Vector2(1.14, 0.5)
+		_canto.width = 256
+		_canto.height = 256
+	hud.draw_texture_rect(_canto, Rect2(-position, get_viewport_rect().size), false)
 	var f := Color(0.02, 0.015, 0.03, 0.5)
 	var e := Color(f, 0)
 	hud.draw_polygon(PackedVector2Array([Vector2(-position.x, topo), Vector2(tela.x, topo), Vector2(tela.x, topo + 80), Vector2(-position.x, topo + 80)]), PackedColorArray([f, f, e, e]))
@@ -542,8 +584,10 @@ func _desenha_sombras() -> void:
 const LINHA := Color(1, 1, 1, 0.14)
 var _vidros := {}
 
-func _vidro(r: Rect2, canto: int, borda := LINHA, forca := 1.0, cor := Color(0.055, 0.05, 0.085, 0.74)) -> void:
-	var k := [canto, borda, cor]
+func _vidro(r: Rect2, canto: int, borda := LINHA, forca := 1.0, cor := Color(0.055, 0.05, 0.085, 0.74), sombra := Color(0, 0, 0, 0.30), larga := 6) -> void:
+	if cor.a <= 0.0:
+		larga = 0
+	var k := [canto, borda, cor, sombra, larga]
 	if not _vidros.has(k):
 		var e := StyleBoxFlat.new()
 		e.bg_color = cor
@@ -551,6 +595,10 @@ func _vidro(r: Rect2, canto: int, borda := LINHA, forca := 1.0, cor := Color(0.0
 		e.set_border_width_all(2)
 		e.set_corner_radius_all(canto)
 		e.corner_detail = 12
+		e.shadow_color = sombra
+		e.shadow_size = larga
+		e.shadow_offset = Vector2(0, larga * 0.35)
+		e.draw_center = cor.a > 0.0
 		_vidros[k] = e
 	if forca < 1.0:
 		var e: StyleBoxFlat = _vidros[k].duplicate()
@@ -574,10 +622,11 @@ func _desenha_rival() -> void:
 	var tam := 20
 	while tam > 14 and f_forte.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > 116.0:
 		tam -= 1
-	_texto(r.position + Vector2(18, 22), nome, tam, PAPEL, f_forte)
-	_texto(r.position + Vector2(18, 40), "Ver o rival" if vendo == 0 else "Voltar", 17, A.ALMA, f_forte)
-	_arte("chama", Rect2(r.position + Vector2(132, 5), Vector2(38, 38)))
-	_texto(r.position + Vector2(168, 33 + 3.0 * pulo), str(duelo.campos[1].chama), 25 + int(10.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
+	_rosto(Rect2(r.position + Vector2(4, 4), Vector2(40, 40)), 19.9, numero)
+	_texto(r.position + Vector2(54, 22), nome, tam, PAPEL, f_forte)
+	_texto(r.position + Vector2(54, 40), "Ver o rival" if vendo == 0 else "Voltar", 17, A.ALMA, f_forte)
+	_arte("chama", Rect2(r.position + Vector2(170, 5), Vector2(38, 38)))
+	_texto(r.position + Vector2(206, 33 + 3.0 * pulo), str(duelo.campos[1].chama), 25 + int(10.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
 
 
 var subida := [1.0, 1.0, 1.0, 1.0]
@@ -594,17 +643,13 @@ func _desenha_envios(c: Campo) -> void:
 		# A carta que ainda não dá para usar fica mais baixa; sobe quando as almas chegam
 		subida[i] = lerpf(subida[i], 0.0 if pode else 1.0, 0.18)
 		r.position.y += 26.0 * subida[i]
-		if pode:
-			A.brilho(hud, r.get_center(), 92, Color(0.25, 0.95, 0.8, 0.30 + 0.08 * sin(t * 4.0 + i)))
-		_vidro(r, 14, A.ALMA if pode else LINHA, 1.0, Color(0.05, 0.16, 0.17, 0.88) if pode else Color(0.055, 0.05, 0.085, 0.80))
-		# O retrato passa um pouco da borda de cima
-		_icone(d.tipo, Vector2(r.get_center().x, r.position.y + 25), 90, pode)
+		_carta(_aperta(r), 13, "carta_%s.jpg" % ["matilha", "revoada", "caidos", "coveiros"][i], pode, A.ALMA)
 		_contornado(r.position + Vector2(8, 20), "x%d" % d.quantos, 17, PAPEL if pode else APAGADO)
 		if subida[i] < 0.4:
 			_meio_contornado(Vector2(r.get_center().x, r.position.y + 88), d.nome, 18, PAPEL if pode else APAGADO)
 		var s := str(d.custo)
 		var x := r.get_center().x - (24 + f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x) / 2.0
-		_arte("almas", Rect2(x, r.position.y + 49, 22, 22))
+		_arte("almas", Rect2(x, r.position.y + 48, 22, 22))
 		_contornado(Vector2(x + 24, r.position.y + 68), s, 20, A.ALMA if pode else PAPEL.darkened(0.25))
 		var cheio: float = minf(c.almas / float(d.custo), 1.0) if c.envio_espera <= 0.0 else 1.0 - c.envio_espera / D.ENVIO_ESPERA
 		if not pode and duelo.onda > 0 and cheio > 0.0:
@@ -614,14 +659,6 @@ func _desenha_envios(c: Campo) -> void:
 func _contornado(p: Vector2, s: String, tam: int, cor: Color) -> void:
 	hud.draw_string_outline(f_forte, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 7, Color(0.03, 0.015, 0.02, 0.9))
 	_texto(p, s, tam, cor, f_forte)
-
-
-var _icones := {}
-
-func _icone(nome: String, meio: Vector2, lado: float, pode: bool) -> void:
-	if not _icones.has(nome):
-		_icones[nome] = load("res://arte/cena/icones/%s.png" % nome)
-	hud.draw_texture_rect(_icones[nome], Rect2(meio - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), false, Color.WHITE if pode else Color(0.72, 0.72, 0.78))
 
 
 func _desenha_poderes(c: Campo) -> void:
@@ -649,17 +686,23 @@ func _desenha_poderes(c: Campo) -> void:
 func _r_menu(quantos: int) -> Rect2:
 	var p := _p_lugar(menu_lugar)
 	var w := quantos * 158.0 + 8.0
-	var y := p.y - 300.0 if p.y > 370.0 else p.y + 44.0
-	return Rect2(clampf(p.x - w / 2.0, esquerda + 10, 1270 + lado - w), maxf(y, 66.0 + topo), w, 172)
+	var y := p.y - 326.0 if p.y > 370.0 else p.y + 44.0
+	return Rect2(clampf(p.x - w / 2.0, esquerda + 10, 1270 + lado - w), maxf(y, 66.0 + topo), w, 198)
 
 
 func _r_opcao(i: int, quantos: int) -> Rect2:
 	var r := _r_menu(quantos)
-	return Rect2(r.position + Vector2(8 + i * 158, 8), Vector2(150, 156))
+	return Rect2(r.position + Vector2(8 + i * 158, 8), Vector2(150, 182))
 
 
 func _desenha_menu_torre(c: Campo) -> void:
 	var tr = c.torres[menu_lugar]
+	var rm := _r_menu(4 if tr == null else 2)
+	var pl := _p_lugar(menu_lugar)
+	var px := clampf(pl.x, rm.position.x + 34, rm.end.x - 34)
+	var acima := rm.position.y > pl.y
+	var by := rm.position.y + 1 if acima else rm.end.y - 1
+	hud.draw_colored_polygon(PackedVector2Array([Vector2(px - 15, by), Vector2(px + 15, by), Vector2(px, by + (-15 if acima else 15))]), Color(0.055, 0.05, 0.085, 0.86))
 	if tr == null:
 		_vidro(_r_menu(4), 18, LINHA, 1.0, Color(0.055, 0.05, 0.085, 0.86))
 		for i in 4:
@@ -667,13 +710,12 @@ func _desenha_menu_torre(c: Campo) -> void:
 			var d: Dictionary = D.TORRES[tipo]
 			var r := _r_opcao(i, 4)
 			var pode: bool = c.ouro >= d.custo[0]
-			_vidro(r, 12, Color(A.FOGO_CLARO, 0.55) if pode else LINHA, 1.0, Color(0.20, 0.15, 0.10, 0.9) if pode else Color(0.03, 0.03, 0.05, 0.6))
-			_icone(tipo, r.position + Vector2(75, 44), 84, pode)
-			var x := r.position.x - 425
-			_meio(Vector2(x + 500, r.position.y + 104), d.nome, 24, PAPEL if pode else APAGADO, f_forte)
-			_meio(Vector2(x + 500, r.position.y + 124), d.dica, 20, APAGADO)
-			_arte("ouro", Rect2(r.position + Vector2(39, 127), Vector2(26, 26)))
-			_texto(r.position + Vector2(66, 148), str(d.custo[0]), 24, PAPEL if pode else VERMELHO, f_forte)
+			_carta(_aperta(r), 12, "carta_%s.jpg" % tipo, pode, A.FOGO_CLARO)
+			var mx := r.get_center().x
+			_meio_contornado(Vector2(mx, r.position.y + 124), d.nome, 23, PAPEL if pode else APAGADO)
+			_meio(Vector2(mx, r.position.y + 143), d.dica, 18, PAPEL.darkened(0.2) if pode else APAGADO)
+			_arte("ouro", Rect2(r.position + Vector2(39, 149), Vector2(26, 26)))
+			_texto(r.position + Vector2(67, 170), str(d.custo[0]), 24, PAPEL if pode else VERMELHO, f_forte)
 		return
 	var d: Dictionary = D.TORRES[tr.tipo]
 	_vidro(_r_menu(2), 18, LINHA, 1.0, Color(0.055, 0.05, 0.085, 0.86))
@@ -682,21 +724,20 @@ func _desenha_menu_torre(c: Campo) -> void:
 	if tr.nivel < 2:
 		var custo: int = d.custo[tr.nivel + 1]
 		var pode: bool = c.ouro >= custo
-		_vidro(r1, 12, Color(A.FOGO_CLARO, 0.55) if pode else LINHA, 1.0, Color(0.20, 0.15, 0.10, 0.9) if pode else Color(0.03, 0.03, 0.05, 0.6))
-		_meio(Vector2(m1, r1.position.y + 34), "Melhorar", 28, PAPEL if pode else APAGADO, f_forte)
-		_meio(Vector2(m1, r1.position.y + 63), "nível %d" % (tr.nivel + 2), 22, APAGADO)
-		_meio(Vector2(m1, r1.position.y + 92), "dano %d > %d" % [d.dano[tr.nivel], d.dano[tr.nivel + 1]], 22, A.FOGO_CLARO)
-		_arte("ouro", Rect2(r1.position + Vector2(33, 111), Vector2(34, 34)))
-		_texto(r1.position + Vector2(68, 138), str(custo), 30, PAPEL if pode else VERMELHO, f_forte)
+		_carta(_aperta(r1), 12, "carta_%s.jpg" % tr.tipo, pode, A.FOGO_CLARO)
+		_meio_contornado(Vector2(m1, r1.position.y + 98), "Melhorar", 25, PAPEL if pode else APAGADO)
+		_meio_contornado(Vector2(m1, r1.position.y + 121), "nível %d" % (tr.nivel + 2), 19, PAPEL.darkened(0.2))
+		_meio_contornado(Vector2(m1, r1.position.y + 143), "dano %d > %d" % [d.dano[tr.nivel], d.dano[tr.nivel + 1]], 19, A.FOGO_CLARO)
+		_arte("ouro", Rect2(r1.position + Vector2(39, 149), Vector2(26, 26)))
+		_texto(r1.position + Vector2(67, 170), str(custo), 24, PAPEL if pode else VERMELHO, f_forte)
 	else:
-		_vidro(r1, 12)
-		_meio(Vector2(m1, r1.position.y + 72), "Nível", 28, APAGADO, f_forte)
-		_meio(Vector2(m1, r1.position.y + 102), "máximo", 28, APAGADO, f_forte)
+		_carta(r1, 12, "carta_%s.jpg" % tr.tipo, false)
+		_meio_contornado(Vector2(m1, r1.position.y + 132), "Nível máximo", 22, A.FOGO_CLARO)
 	var r2 := _r_opcao(1, 2)
-	_vidro(r2, 12)
-	_meio(Vector2(r2.get_center().x, r2.position.y + 34), "Vender", 28, PAPEL, f_forte)
-	_arte("ouro", Rect2(r2.position + Vector2(27, 111), Vector2(34, 34)))
-	_texto(r2.position + Vector2(62, 138), "+%d" % int(tr.gasto * D.VENDA), 30, PAPEL, f_forte)
+	_carta(_aperta(r2), 12, "carta_cofre.jpg", true, PAPEL.darkened(0.45))
+	_meio_contornado(Vector2(r2.get_center().x, r2.position.y + 124), "Vender", 25, PAPEL)
+	_arte("ouro", Rect2(r2.position + Vector2(33, 149), Vector2(26, 26)))
+	_texto(r2.position + Vector2(61, 170), "+%d" % int(tr.gasto * D.VENDA), 24, PAPEL, f_forte)
 
 
 # ---------- menu, pausa e fim ----------
@@ -706,28 +747,37 @@ func coluna() -> float:
 	return esquerda + 64.0 if position.x > 0.0 else 72.0
 
 
+## Cinco rostos de cada vez, com o rival de agora no meio quando dá.
+func _primeiro() -> int:
+	return maxi(numero - 2, 1)
+
+
+func _r_rosto(i: int) -> Rect2:
+	return Rect2(coluna() + i * 96, 422, 88, 108)
+
+
 var R_ANTES: Rect2:
-	get: return Rect2(coluna() - 8, 480, 60, 60)
+	get: return _r_rosto(numero - 1 - _primeiro())
 var R_DEPOIS: Rect2:
-	get: return Rect2(coluna() + 312, 480, 60, 60)
+	get: return _r_rosto(numero + 1 - _primeiro())
 var R_LUTAR: Rect2:
-	get: return Rect2(coluna(), 574, 364, 100)
+	get: return Rect2(coluna(), 576, 332, 98)
 var R_FORJA: Rect2:
-	get: return Rect2(coluna() + 388, 574, 100, 100)
+	get: return Rect2(coluna() + 350, 578, 94, 94)
 var R_SOM: Rect2:
-	get: return Rect2(coluna() + 504, 574, 100, 100)
+	get: return Rect2(coluna() + 456, 578, 94, 94)
 
 
 func _r_forja(i: int) -> Rect2:
 	if i == 7:
 		return Rect2(esquerda + 16, topo + 16, 150, 54)
 	# Quatro em cima, três embaixo no meio
-	return Rect2(110 + i * 270 if i < 4 else 245 + (i - 4) * 270, 126 if i < 4 else 424, 250, 262)
+	return Rect2(55 + i * 296 if i < 4 else 203 + (i - 4) * 296, 104 if i < 4 else 372, 282, 254)
 
 
 func _r_final(i: int) -> Rect2:
 	if estado == "pausa":
-		return Rect2(263 + i * 256, 428, 242, 76)
+		return [Rect2(532, 360, 506, 78), Rect2(532, 454, 246, 64), Rect2(792, 454, 246, 64)][i]
 	return Rect2(_lado_fim() + [0, 296, 442][i], 572, [280, 130, 130][i], 84)
 
 
@@ -764,16 +814,28 @@ func _pinta(nome: String) -> void:
 
 
 ## A pintura cobre a tela inteira, seja qual for o formato do aparelho, e se aproxima devagar.
-## "leitura" escurece o lado onde ficam os textos: -1 esquerda, 1 direita, 0 nenhum.
-func _desenha_pintura(escuro: float, leitura := 0) -> void:
+## "leitura" é o lado onde ficam os textos: -1 esquerda, 1 direita, 0 nenhum.
+func _desenha_fundo() -> void:
+	var leitura := 0
+	if estado == "menu" or (estado == "fim" and duelo.vencedor != 0):
+		leitura = -1
+	elif estado == "fim":
+		leitura = 1
 	var tela := get_viewport_rect().size
-	for par in [[pintura_antes, 1.0], [pintura, pintura_t]]:
+	for par in [[pintura_antes, 1.0], [pintura, smoothstep(0.0, 1.0, pintura_t)]]:
 		if par[1] <= 0.0 or (par[0] == pintura_antes and pintura_t >= 1.0 and pintura != pintura_antes):
 			continue
 		var tx: Texture2D = _peca("tela_%s.jpg" % par[0])
-		var e := maxf(tela.x / tx.get_width(), tela.y / tx.get_height()) * (1.05 + 0.03 * sin(t * 0.12))
+		# A que entra vem um pouco de perto e assenta
+		var chega := 0.05 * (1.0 - pintura_t) * (1.0 - pintura_t) if par[0] == pintura else 0.0
+		var e := maxf(tela.x / tx.get_width(), tela.y / tx.get_height()) * (1.05 + 0.03 * sin(t * 0.12) + chega)
 		var tam := tx.get_size() * e
-		hud.draw_texture_rect(tx, Rect2(-position + (tela - tam) * Vector2(0.5 - leitura * 0.4, 0.35), tam), false, Color(1, 1, 1, par[1]))
+		fundo.draw_texture_rect(tx, Rect2(-position + (tela - tam) * Vector2(0.5 - leitura * 0.4, 0.35), tam), false, Color(1, 1, 1, par[1]))
+
+
+## Escurece por cima da pintura, para os textos lerem.
+func _desenha_pintura(escuro: float, leitura := 0) -> void:
+	var tela := get_viewport_rect().size
 	hud.draw_rect(Rect2(-position, tela), Color(0.02, 0.015, 0.02, escuro))
 	var ini := -position
 	var fim := tela - position
@@ -782,11 +844,88 @@ func _desenha_pintura(escuro: float, leitura := 0) -> void:
 		var x0 := ini.x if leitura < 0 else fim.x
 		var x1 := x0 - leitura * tela.x * 0.30
 		var x2 := x0 - leitura * tela.x * 0.68
-		for par in [[x0, x1, 0.80, 0.66], [x1, x2, 0.66, 0.0]]:
+		for par in [[x0, x1, 0.86, 0.70], [x1, x2, 0.70, 0.0]]:
 			hud.draw_polygon(PackedVector2Array([Vector2(par[0], ini.y), Vector2(par[1], ini.y), Vector2(par[1], fim.y), Vector2(par[0], fim.y)]),
 				PackedColorArray([Color(cor, par[2]), Color(cor, par[3]), Color(cor, par[3]), Color(cor, par[2])]))
 	hud.draw_polygon(PackedVector2Array([Vector2(ini.x, fim.y - 200), Vector2(fim.x, fim.y - 200), fim, Vector2(ini.x, fim.y)]),
 		PackedColorArray([Color(cor, 0), Color(cor, 0), Color(cor, 0.7), Color(cor, 0.7)]))
+
+
+## 0 a 1: a peça de número "i" chega um pouco depois da anterior e passa do ponto antes de assentar.
+func _surge(i: int) -> float:
+	var k := clampf((t - entrou - i * 0.045) / 0.38, 0.0, 1.0) - 1.0
+	return 1.0 + 2.4 * k * k * k + 1.4 * k * k
+
+
+## Peça que o dedo acabou de tocar afunda e volta.
+func _aperta(r: Rect2) -> Rect2:
+	if toque_t > 0.0 and r.has_point(toque_p):
+		return r.grow(-minf(r.size.x, r.size.y) * 0.05 * toque_t)
+	return r
+
+
+# ---------- cartas ilustradas ----------
+
+var _luva: GradientTexture2D
+
+## Imagem recortada em cantos redondos. "parte" é o pedaço da imagem, em pixels dela.
+func _quadro(r: Rect2, canto: float, tx: Texture2D, parte: Rect2, cor := Color.WHITE) -> void:
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var tam := tx.get_size()
+	for q in 4:
+		var c: Vector2 = [r.position + Vector2(canto, canto), Vector2(r.end.x - canto, r.position.y + canto), r.end - Vector2(canto, canto), Vector2(r.position.x + canto, r.end.y - canto)][q]
+		for k in 6:
+			var a := PI + (q + k / 5.0) * PI / 2.0
+			var p := c + Vector2(cos(a), sin(a)) * canto
+			pts.append(p)
+			uvs.append((parte.position + (p - r.position) / r.size * parte.size) / tam)
+	hud.draw_colored_polygon(pts, cor, uvs, tx)
+
+
+## O maior pedaço da imagem com o formato do quadro, em volta do ponto "foco" (0 a 1).
+static func _corta(tx: Texture2D, formato: Vector2, foco := Vector2(0.5, 0.42), perto := 1.0) -> Rect2:
+	var tam := tx.get_size()
+	var e := minf(tam.x / formato.x, tam.y / formato.y) / perto
+	var p := formato * e
+	return Rect2((tam * foco - p / 2.0).clamp(Vector2.ZERO, tam - p), p)
+
+
+## Carta: ilustração inteira, sombra embaixo para os textos, moldura fina e luz quando está acesa.
+func _carta(r: Rect2, canto: int, arte: String, acesa: bool, brilho := A.FOGO, foco := Vector2(0.5, 0.42), perto := 1.0) -> void:
+	var tx := _peca(arte)
+	_vidro(r.grow(1), canto + 1, Color(0, 0, 0, 0), 1.0, Color(0.02, 0.015, 0.03, 1.0), Color(brilho, 0.26) if acesa else Color(0, 0, 0, 0.55), 12 if acesa else 9)
+	_quadro(r, canto, tx, _corta(tx, r.size, foco, perto), Color.WHITE if acesa else Color(0.46, 0.45, 0.52))
+	if _luva == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.38, 0.72, 1.0])
+		g.colors = PackedColorArray([Color(0.03, 0.02, 0.04, 0.10), Color(0.03, 0.02, 0.04, 0.0), Color(0.03, 0.02, 0.04, 0.80), Color(0.03, 0.02, 0.04, 0.96)])
+		_luva = GradientTexture2D.new()
+		_luva.gradient = g
+		_luva.fill_to = Vector2(0, 1)
+		_luva.width = 8
+		_luva.height = 128
+	_quadro(r, canto, _luva, Rect2(Vector2.ZERO, _luva.get_size()))
+	# Moldura dupla: fio escuro por dentro, fio claro por fora
+	_vidro(r.grow(-3), maxi(canto - 3, 2), Color(0, 0, 0, 0.45), 1.0, Color(0, 0, 0, 0))
+	_vidro(r, canto, Color(brilho.lightened(0.25), 0.95) if acesa else Color(1, 1, 1, 0.20), 1.0, Color(0, 0, 0, 0))
+
+
+## Rosto do rival "n", da folha rostos.jpg.
+func _rosto(r: Rect2, canto: float, n: int, cor := Color.WHITE) -> void:
+	var tx := _peca("rostos.jpg")
+	var w := tx.get_width() / 10.0
+	var h := float(tx.get_height())
+	var formato := r.size
+	var e := minf(w / formato.x, h / formato.y)
+	var p := formato * e
+	_quadro(r, canto, tx, Rect2(Vector2(((n - 1) % 10) * w + (w - p.x) / 2.0, (h - p.y) * 0.35), p), cor)
+
+
+func _cadeado(p: Vector2, e: float, cor: Color) -> void:
+	hud.draw_arc(p - Vector2(0, 5 * e), 6.5 * e, PI, TAU, 16, cor, 3.2 * e, true)
+	hud.draw_rect(Rect2(p + Vector2(-10, -5) * e, Vector2(20, 16) * e), cor)
+	hud.draw_circle(p + Vector2(0, 2) * e, 2.4 * e, Color(0.05, 0.04, 0.07))
 
 
 ## Brasas subindo na frente de tudo.
@@ -829,39 +968,46 @@ func _titulo(p: Vector2, s: String, tam: int, cor: Color, fonte: Font) -> void:
 	_meio(p, s, tam, cor, fonte)
 
 
-## Trilha dos duelos: um ponto para cada um, com o de agora aceso, e setas dos lados.
-func _desenha_trilha() -> void:
-	for par in [[R_ANTES, -1.0, numero > 1], [R_DEPOIS, 1.0, numero < progresso.liberado]]:
-		var m: Vector2 = par[0].get_center()
-		var cor := PAPEL if par[2] else Color(PAPEL, 0.22)
-		hud.draw_polyline(PackedVector2Array([m + Vector2(-6 * par[1], -13), m + Vector2(7 * par[1], 0), m + Vector2(-6 * par[1], 13)]), cor, 5, true)
-	var meio := Vector2(coluna() + 182, 510)
-	# Sete de cada vez, com o de agora no meio quando dá
-	var primeiro := maxi(numero - 3, 1)
-	for i in 7:
-		var n := primeiro + i
-		var p := meio + Vector2((i - 3) * 38.0, 0)
-		if n == numero:
-			A.brilho(hud, p, 34, Color(1, 0.45, 0.12, 0.8))
-			hud.draw_circle(p, 9, A.FOGO_CLARO, true, -1, true)
-		elif n < progresso.liberado:
-			A.chama(hud, p + Vector2(0, 9), 13, t + n)
+## Galeria dos rivais: os vencidos levam uma chama; os que ainda não chegaram, um cadeado.
+func _desenha_galeria() -> void:
+	for i in 5:
+		var n := _primeiro() + i
+		var r := _r_rosto(i)
+		r.position.y += 26.0 * (1.0 - _surge(i + 3))
+		var este := n == numero
+		var preso := n > progresso.liberado
+		if este:
+			r = r.grow(5)
+		r = _aperta(r)
+		_vidro(r.grow(1), 13, Color(0, 0, 0, 0), 1.0, Color(0.02, 0.015, 0.03), Color(1, 0.42, 0.10, 0.40) if este else Color(0, 0, 0, 0.55), 15 if este else 8)
+		_rosto(r, 12, n, Color.WHITE if este else (Color(0.34, 0.34, 0.42) if preso else Color(0.62, 0.60, 0.64)))
+		_vidro(r, 12, A.FOGO_CLARO if este else Color(1, 1, 1, 0.12 if preso else 0.28), 1.0, Color(0, 0, 0, 0))
+		if preso:
+			_cadeado(r.get_center(), 1.0, Color(PAPEL, 0.75))
 		else:
-			hud.draw_circle(p, 6, Color(PAPEL, 0.75 if n == progresso.liberado else 0.25), true, -1, true)
+			_contornado(r.position + Vector2(9, 24), _romano(n), 19, PAPEL if este else PAPEL.darkened(0.2))
+			if n < progresso.liberado:
+				A.chama(hud, Vector2(r.end.x - 15, r.end.y - 6), 13, t + n)
 
 
 func _desenha_menu() -> void:
 	_desenha_pintura(0.0, -1)
 	_desenha_brasas()
-	var x := coluna()
 	var r := D.rival_do_duelo(numero)
-	_esquerda(Vector2(x, 322), "Duelo %s" % _romano(numero), 27, A.FOGO, f_forte)
-	var tam := 84
-	while tam > 48 and f_titulo.get_string_size(r.nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > 560.0:
+	# Texto do rival entra de lado quando ele muda
+	var x := coluna() - 30.0 * (1.0 - pintura_t) * (1.0 - pintura_t)
+	var some := clampf(pintura_t * 1.6, 0.0, 1.0)
+	var tam := 78
+	while tam > 48 and f_titulo.get_string_size(r.nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > 540.0:
 		tam -= 2
-	_esquerda(Vector2(x - 2, 400), r.nome, tam, PAPEL, f_titulo)
-	_esquerda(Vector2(x, 446), D.MAPAS[r.mapa].nome, 28, PAPEL.darkened(0.16), f_forte)
-	_desenha_trilha()
+	_esquerda(Vector2(x, 302), "Duelo %s" % _romano(numero), 26, Color(A.FOGO, some), f_forte)
+	hud.draw_circle(Vector2(x + 14 + f_forte.get_string_size("Duelo " + _romano(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 294), 3, Color(PAPEL, 0.6 * some))
+	_esquerda(Vector2(x + 28 + f_forte.get_string_size("Duelo " + _romano(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 302), D.MAPAS[r.mapa].nome, 26, Color(PAPEL.darkened(0.12), some), f_forte)
+	_esquerda(Vector2(x - 2, 374), r.nome, tam, Color(PAPEL, some), f_titulo)
+	# Fio que separa o rival da galeria
+	hud.draw_polygon(PackedVector2Array([Vector2(coluna(), 402), Vector2(coluna() + 472, 402), Vector2(coluna() + 472, 404), Vector2(coluna(), 404)]),
+		PackedColorArray([Color(A.FOGO, 0.9), Color(A.FOGO, 0), Color(A.FOGO, 0), Color(A.FOGO, 0.9)]))
+	_desenha_galeria()
 	_aceso(R_LUTAR, "Lutar", 58, f_titulo)
 	_quadrado(R_FORJA, "bigorna", "Forja", true)
 	if D.FORJA.any(func(f): return progresso.pode_forjar(f.id)):
@@ -874,21 +1020,26 @@ func _desenha_menu() -> void:
 
 ## Texto que começa em "p", com sombra macia em vez de contorno.
 func _esquerda(p: Vector2, s: String, tam: int, cor: Color, fonte: Font) -> void:
-	hud.draw_string(fonte, p + Vector2(0, 3), s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.7))
+	hud.draw_string(fonte, p + Vector2(0, 3), s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color(0, 0, 0, 0.7 * cor.a))
 	hud.draw_string(fonte, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
 
 
-## O botão do próximo passo, em brasa: as pontas guardam a proporção, só o meio estica.
-func _aceso(r: Rect2, s: String, tam: int, fonte: Font) -> void:
-	var pulsa := 0.5 + 0.5 * sin(t * 3.0)
-	A.brilho(hud, r.get_center() + Vector2(0, 8), r.size.x * 0.66, Color(1, 0.38, 0.08, 0.30 + 0.16 * pulsa))
+## A chapa em brasa (lutar.png): as pontas guardam a proporção, só o meio estica.
+func _chapa(r: Rect2, cor := Color.WHITE) -> void:
 	var img := _peca("lutar.png")
 	var q := r.grow(r.size.y * 0.05)
-	var cor := Color.WHITE.lerp(Color(1.12, 1.08, 1.02), pulsa)
 	var corte := img.get_height() * 0.4
 	var ponta := q.size.y * 0.4
 	for par in [[0.0, ponta, 0.0, corte], [ponta, q.size.x - ponta * 2.0, corte, img.get_width() - corte * 2.0], [q.size.x - ponta, ponta, img.get_width() - corte, corte]]:
 		hud.draw_texture_rect_region(img, Rect2(q.position + Vector2(par[0], 0), Vector2(par[1], q.size.y)), Rect2(par[2], 0, par[3], img.get_height()), cor)
+
+
+## O botão do próximo passo, em brasa: as pontas guardam a proporção, só o meio estica.
+func _aceso(r: Rect2, s: String, tam: int, fonte: Font) -> void:
+	r = _aperta(r)
+	var pulsa := 0.5 + 0.5 * sin(t * 3.0)
+	A.brilho(hud, r.get_center() + Vector2(0, 8), r.size.x * 0.66, Color(1, 0.38, 0.08, 0.30 + 0.16 * pulsa))
+	_chapa(r, Color.WHITE.lerp(Color(1.12, 1.08, 1.02), pulsa))
 	var p := r.get_center() + Vector2(0, tam * 0.31)
 	_meio(p + Vector2(0, 3), s, tam, Color(0.30, 0.05, 0.0, 0.9), fonte)
 	_meio(p, s, tam, Color("fff3d8"), fonte)
@@ -896,7 +1047,8 @@ func _aceso(r: Rect2, s: String, tam: int, fonte: Font) -> void:
 
 ## Botão quadrado com desenho e nome dentro.
 func _quadrado(r: Rect2, desenho: String, nome: String, ligado: bool) -> void:
-	_vidro(r, 20, Color(1, 1, 1, 0.20), 1.0, Color(0.055, 0.05, 0.085, 0.72))
+	r = _aperta(r)
+	_vidro(r, 18, Color(1, 1, 1, 0.20), 1.0, Color(0.055, 0.05, 0.085, 0.72))
 	var p := r.get_center() - Vector2(0, 12)
 	_arte(desenho, Rect2(p - Vector2(32, 32), Vector2(64, 64)), Color.WHITE if ligado else Color(0.42, 0.42, 0.46))
 	if not ligado:
@@ -928,38 +1080,40 @@ func _desenha_forja() -> void:
 	_desenha_brasas()
 	_titulo(Vector2(640, 74), "Forja", 72, A.FOGO_CLARO, f_titulo)
 	var volta := _r_forja(7)
+	volta = _aperta(volta)
 	_vidro(volta, 27)
 	var seta := volta.position + Vector2(26, 27)
 	hud.draw_polyline(PackedVector2Array([seta + Vector2(9, -10), seta, seta + Vector2(9, 10)]), PAPEL, 4, true)
 	_texto(volta.position + Vector2(50, 35), "Voltar", 25, PAPEL, f_forte)
 	_bolso()
+	_meio(Vector2(640, 668), "Cada nível vale para todos os duelos", 23, PAPEL.darkened(0.15), f_forte)
 	for i in D.FORJA.size():
 		var f: Dictionary = D.FORJA[i]
 		var r := _r_forja(i)
 		var n := progresso.nivel(f.id)
 		var pode := progresso.pode_forjar(f.id)
 		var cheia := n >= D.FORJA_MAX
-		var m := r.get_center().x
-		if pode:
-			A.brilho(hud, r.get_center(), 200, Color(1, 0.42, 0.1, 0.34))
-		_vidro(r, 18, A.FOGO if pode else (Color(A.FOGO_CLARO, 0.6) if cheia else LINHA), 1.0, Color(0.17, 0.085, 0.055, 0.90) if pode else Color(0.055, 0.05, 0.085, 0.82))
-		# O desenho passa um pouco da borda de cima, como nas cartas da partida
-		var p := Vector2(m, r.position.y + 58)
-		A.brilho(hud, p + Vector2(0, 8), 84, Color(1, 0.55, 0.2, 0.26 if pode else 0.12))
-		if f.id == "cofre":
-			_arte("ouro", Rect2(p - Vector2(56, 60), Vector2(112, 112)))
-		else:
-			_icone(f.id, p, 148, true)
-		_meio_contornado(Vector2(m, r.position.y + 150), f.nome, 28, PAPEL)
-		_meio(Vector2(m, r.position.y + 176), f.dica, 22, PAPEL.darkened(0.18))
+		r.position.y += 46.0 * (1.0 - _surge(i))
+		r = _aperta(r)
+		_carta(r, 16, "carta_%s.jpg" % {"heroi": "guardiao"}.get(f.id, f.id), pode or cheia, A.FOGO if pode else A.FOGO_CLARO, Vector2(0.5, 0.45))
+		# Nível no canto de cima
+		var selo := Rect2(r.position + Vector2(10, 10), Vector2(44, 34))
+		_vidro(selo, 10, LINHA, 1.0, Color(0.04, 0.03, 0.06, 0.82))
+		_meio(selo.get_center() + Vector2(0, 8), str(n), 23, A.FOGO_CLARO if n > 0 else PAPEL, f_forte)
+		var x := r.position.x + 16
+		_contornado(Vector2(x, r.end.y - 58), f.nome, 27, PAPEL)
+		_texto(Vector2(x, r.end.y - 34), f.dica, 20, PAPEL.darkened(0.12), f_texto)
 		for k in D.FORJA_MAX:
-			hud.draw_rect(Rect2(r.position + Vector2(25 + k * 20.2, 189), Vector2(17, 7)), A.FOGO if k < n else Color(1, 1, 1, 0.14))
+			hud.draw_rect(Rect2(x + k * 25.2, r.end.y - 20, 22, 6), A.FOGO if k < n else Color(1, 1, 1, 0.20))
 		if cheia:
-			_meio(Vector2(m, r.position.y + 238), "No máximo", 25, A.FOGO_CLARO, f_forte)
+			_meio(Vector2(r.end.x - 60, r.end.y - 40), "No máximo", 20, A.FOGO_CLARO, f_forte)
 		else:
-			var preco := Rect2(m - 66, r.position.y + 206, 132, 46)
-			_vidro(preco, 23, Color(A.FOGO_CLARO, 0.7) if pode else LINHA, 1.0, Color(0.55, 0.20, 0.06, 0.95) if pode else Color(0.03, 0.03, 0.05, 0.6))
-			_cinzas(preco.get_center() + Vector2(0, 9), D.forja_custo(n), 27)
+			var preco := Rect2(r.end.x - 112, r.end.y - 80, 98, 48)
+			if pode:
+				_chapa(preco)
+			else:
+				_vidro(preco, 12, LINHA, 1.0, Color(0.03, 0.03, 0.05, 0.75))
+			_cinzas(preco.get_center() + Vector2(0, 9), D.forja_custo(n), 26)
 
 
 ## Anel que se abre onde o dedo tocou.
@@ -972,14 +1126,26 @@ func _botao(r: Rect2, s: String, principal := false) -> void:
 	if principal:
 		_aceso(r, s, 29, f_forte)
 		return
+	r = _aperta(r)
 	_vidro(r, 14, Color(1, 1, 1, 0.22), 1.0, Color(0.055, 0.05, 0.085, 0.82))
 	_meio(r.get_center() + Vector2(0, 10), s, 27, PAPEL, f_forte)
 
 
 func _desenha_pausa() -> void:
-	_veu(0.5)
-	_vidro(Rect2(230, 214, 820, 326), 24, Color(1, 1, 1, 0.2), 1.0, Color(0.055, 0.05, 0.085, 0.90))
-	_meio(Vector2(640, 350), "Pausa", 104, A.FOGO_CLARO, f_titulo)
+	_veu(0.62)
+	var k := 18.0 * (1.0 - _surge(0))
+	var caixa := Rect2(214, 176 + k, 852, 368)
+	_vidro(caixa, 26, Color(1, 1, 1, 0.18), 1.0, Color(0.045, 0.04, 0.07, 0.94), Color(0, 0, 0, 0.6), 30)
+	# O rival ocupa a ponta esquerda do painel e some no escuro
+	var foto := Rect2(caixa.position + Vector2(3, 3), Vector2(290, caixa.size.y - 6))
+	_rosto(foto, 23, numero)
+	var c := Color(0.045, 0.04, 0.07)
+	hud.draw_polygon(PackedVector2Array([Vector2(foto.position.x + 90, foto.position.y), Vector2(foto.end.x + 1, foto.position.y), Vector2(foto.end.x + 1, foto.end.y), Vector2(foto.position.x + 90, foto.end.y)]),
+		PackedColorArray([Color(c, 0), c, c, Color(c, 0)]))
+	var x := caixa.position.x + 318
+	_esquerda(Vector2(x, 228 + k), "Duelo %s contra" % _romano(numero), 25, A.FOGO, f_forte)
+	_esquerda(Vector2(x, 282 + k), rival.get("nome", ""), 56, PAPEL, f_titulo)
+	_esquerda(Vector2(x, 324 + k), "Sua chama %d     Do rival %d     Onda %d" % [duelo.campos[0].chama, duelo.campos[1].chama, duelo.onda], 25, PAPEL.darkened(0.15), f_forte)
 	_botao(_r_final(0), "Continuar", true)
 	_botao(_r_final(1), "Som: sim" if progresso.som else "Som: não")
 	_botao(_r_final(2), "Desistir")
@@ -991,19 +1157,30 @@ func _desenha_fim() -> void:
 	_desenha_brasas()
 	var x := _lado_fim()
 	_esquerda(Vector2(x, 150), "Duelo %s: %s" % [_romano(numero), rival.get("nome", "")], 27, A.FOGO, f_forte)
-	_esquerda(Vector2(x - 4, 268), ["Vitória", "Derrota", "Empate"][v], 144, A.FOGO_CLARO if v == 0 else PAPEL, f_titulo)
+	var conta := smoothstep(0.35, 1.4, t - entrou)
+	_esquerda(Vector2(x - 4 + (60.0 if v == 0 else -60.0) * (1.0 - _surge(0)), 268), ["Vitória", "Derrota", "Empate"][v], 144, A.FOGO_CLARO if v == 0 else PAPEL, f_titulo)
 	var a := duelo.campos[0]
 	var b := duelo.campos[1]
 	_vidro(Rect2(x, 306, 572, 98), 18, LINHA, 1.0, Color(0.055, 0.05, 0.085, 0.62))
 	var i := 0
-	for par in [["Sua chama", str(a.chama)], ["Do rival", str(b.chama)], ["Mortos", str(a.mortes)], ["Onda", str(duelo.onda)],
+	for par in [["Sua chama", str(int(a.chama * conta))], ["Do rival", str(int(b.chama * conta))], ["Mortos", str(int(a.mortes * conta))], ["Onda", str(int(duelo.onda * conta))],
 			["Tempo", "%d:%02d" % [int(duelo.tempo / 60.0), int(duelo.tempo) % 60]]]:
 		var m := x + 60.0 + i * 113.0
 		_meio(Vector2(m, 354), par[1], 37, PAPEL, f_forte)
 		_meio(Vector2(m, 385), par[0], 20, PAPEL.darkened(0.2))
 		i += 1
 	_arte("cinzas", Rect2(x, 424, 66, 66))
-	_esquerda(Vector2(x + 78, 470), "+%d" % ganho.get("cinzas", 0), 42, PAPEL, f_forte)
+	_esquerda(Vector2(x + 78, 470), "+%d" % int(ganho.get("cinzas", 0) * conta), 42, PAPEL, f_forte)
+	# Uma a três chamas, conforme quanto da sua sobrou
+	if v == 0:
+		for k in 3:
+			var vale: bool = a.chama >= [1, 10, 17][k]
+			var pc := Vector2(x + 330 + k * 88, 484)
+			var cresce := clampf((t - entrou - 0.7 - k * 0.22) / 0.25, 0.0, 1.0) if vale else 0.0
+			hud.draw_arc(pc - Vector2(0, 24), 34, 0, TAU, 40, Color(1, 1, 1, 0.16), 2, true)
+			if cresce > 0.0:
+				A.brilho(hud, pc - Vector2(0, 26), 60 * cresce, Color(1, 0.45, 0.12, 0.6))
+				_arte("chama", Rect2(pc - Vector2(32, 56) * cresce - Vector2(0, 24 * (1.0 - cresce)), Vector2(64, 64) * cresce))
 	if ganho.get("novo", false):
 		_esquerda(Vector2(x, 534), "Novo rival: " + D.rival_do_duelo(numero + 1).nome, 29, A.FOGO_CLARO, f_forte)
 	_botao(_r_final(0), "Próximo duelo" if v == 0 else "Tentar de novo", true)
@@ -1059,18 +1236,18 @@ func toca(p: Vector2) -> void:
 			if R_LUTAR.has_point(p):
 				som.toca("onda", 0.0)
 				comeca(numero)
-			elif R_ANTES.has_point(p) and numero > 1:
-				_escolhe(numero - 1)
-				som.toca("toque")
-			elif R_DEPOIS.has_point(p) and numero < progresso.liberado:
-				_escolhe(numero + 1)
-				som.toca("toque")
 			elif R_FORJA.has_point(p):
 				estado = "forja"
 				_pinta("forja")
 				som.toca("toque")
 			elif R_SOM.has_point(p):
 				_troca_som()
+			for i in 5:
+				var n := _primeiro() + i
+				if _r_rosto(i).has_point(p) and n != numero:
+					som.toca("toque" if n <= progresso.liberado else "nao")
+					_escolhe(n if n <= progresso.liberado else numero)
+					break
 		"forja":
 			if _r_forja(7).has_point(p):
 				_escolhe(numero)

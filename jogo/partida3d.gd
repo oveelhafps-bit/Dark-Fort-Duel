@@ -60,6 +60,10 @@ func _ready() -> void:
 		m.shader = load("res://jogo/brilho3d.gdshader")
 		m.set_shader_parameter("forma", par[1])
 		_copias(par[0], q, m, par[2], false)
+	var ms := ShaderMaterial.new()
+	ms.shader = load("res://jogo/sombra3d.gdshader")
+	ms.render_priority = -1
+	_copias("sombra", q, ms, 170, false)
 	for i in M.lugares.size():
 		var no := MeshInstance3D.new()
 		no.position = lugar3(M.lugares[i])
@@ -136,6 +140,15 @@ func _mancha(p: Vector3, r: float, cor: Color) -> void:
 	_poe("mancha", Transform3D(camera.basis.scaled(Vector3.ONE * r * 2.0), p + camera.basis.z * r * 0.85), cor)
 
 
+## Clarão deitado no chão em volta do fogo.
+func _poca(p: Vector3, r: float, cor: Color) -> void:
+	_poe("mancha", Transform3D(_deitado.scaled(Vector3.ONE * r * 2.0), Vector3(p.x, 0.04, p.z)), cor)
+
+
+func _sombra(p: Vector3, r: float, forca: float) -> void:
+	_poe("sombra", Transform3D(_deitado.scaled(Vector3.ONE * r * 2.0), Vector3(p.x, 0.025, p.z)), Color(0, 0, 0, forca))
+
+
 func _anel(p: Vector3, r: float, cor: Color) -> void:
 	_poe("anel", Transform3D(_deitado.scaled(Vector3.ONE * r * 2.0), p + Vector3(0, 0.05, 0)), cor)
 
@@ -169,6 +182,7 @@ func _process(dt: float) -> void:
 
 func alivia(n: int) -> void:
 	leveza = n
+	get_viewport().msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
 	get_viewport().scaling_3d_scale = [1.0, 0.8, 0.65, 0.5][n]
 	ambiente.glow_enabled = n < 1
 	particulas[0].visible = n < 2
@@ -254,6 +268,9 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	chamas[0].set_meta("s", 0.35 + 0.95 * vida if vida > 0.0 else 0.001)
 	fogo.light_color = Color(1.0, 0.45, 0.14).lerp(Color(1.0, 0.08, 0.05), ferida)
 	fogo.light_energy = (0.5 + 1.7 * vida) * (1.0 + 0.15 * sin(t * 11.0) + 0.1 * sin(t * 17.3)) + ferida * 3.0
+	# O forte pesa no chão, e a chama dele clareia em volta
+	for q in [Vector3(0, 0, -0.7), Vector3(-1.12, 0, 0.6), Vector3(1.12, 0, 0.6), Vector3(0, 0, 0.7)]:
+		_sombra(lugar3(M.forte) + q, 1.35, 0.55)
 	_torres(c, recuos, marcado, dt)
 	if marcado >= 0 and alcance > 0.0:
 		_anel(lugar3(M.lugares[marcado]), alcance / 50.0, Color(1.0, 0.72, 0.35, 0.8))
@@ -271,7 +288,8 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 			var a := TAU * k / 9.0
 			_chama3(p + Vector3(cos(a) * 0.68, 0, sin(a) * 0.68), 0.62 * f)
 		_chama3(p, 0.5 * f)
-		_mancha(p + Vector3(0, 0.4, 0), 1.7, Color(1.0, 0.38, 0.1, 0.55 * f))
+		_mancha(p + Vector3(0, 0.4, 0), 1.5, Color(1.0, 0.38, 0.1, 0.28 * f))
+		_poca(p, 2.3, Color(1.0, 0.36, 0.08, 0.6 * f))
 	for ef in efeitos:
 		_efeito3(ef, c)
 	for k in copias:
@@ -300,6 +318,7 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			continue
 		# A torre sobe do chão, passa um pouco do ponto e assenta
 		nasce[i] = minf(nasce[i] + dt * 2.6, 1.0)
+		_sombra(p, 1.15, 0.75 * nasce[i])
 		var n: float = nasce[i] - 1.0
 		var sobe := 1.0 + 2.7 * n * n * n + 1.7 * n * n
 		torres_no[i].scale = Vector3(lerpf(0.8, 1.0, sobe), maxf(sobe, 0.05), lerpf(0.8, 1.0, sobe)) * TORRE
@@ -312,7 +331,9 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 				if not apagada:
 					var y: float = (1.17 + tr.nivel * 0.15) * TORRE
 					_chama3(p + Vector3(0, y, 0), 0.74 + tr.nivel * 0.16 + recuo * 0.3)
-					_mancha(p + Vector3(0, y + 0.3, 0), 1.0, Color(1.0, 0.42, 0.12, 0.5))
+					var viva := 1.0 + 0.10 * sin(t * 11.0 + i * 2.0) + 0.07 * sin(t * 17.3 + i)
+					_mancha(p + Vector3(0, y + 0.3, 0), 1.0, Color(1.0, 0.42, 0.12, 0.34 * viva))
+					_poca(p + Vector3(0, 0, 0.35), 1.9 + tr.nivel * 0.25, Color(1.0, 0.36, 0.08, 0.40 * viva))
 					if tr.nivel == 2:
 						for lado in [-1.0, 1.0]:
 							_chama3(p + Vector3(lado * 0.52, 0.72 * sobe, 0.32) * TORRE, 0.3)
@@ -381,6 +402,7 @@ func _inimigo(e, passo: float, dt: float) -> void:
 	var gira := Basis(Vector3.UP, g)
 	p -= gira.z * tranco * 0.22
 	var pe := (gira * Basis(Vector3.RIGHT, -tranco)).scaled(Vector3.ONE * esc * (1.0 + 0.10 * sin(e.id * 5.3)) if e.tipo != "rei" else Vector3.ONE * esc)
+	_sombra(p, (0.42 if e.ar else 0.50) * esc, 0.30 if e.ar else 0.48)
 	if e.ar:
 		p.y = VOO + sin(t * 3.0 + e.id) * 0.1
 		_corpo("corvo", Transform3D(pe, p), e.id, -1.0, cor, 1.0)
@@ -474,7 +496,9 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float) -> vo
 			_rastro(atras, ponta, 0.6, Color(1.0, 0.55, 0.18, espada * (1.1 - k * 0.2)))
 			ponta = atras
 	luz_heroi.position = p + Vector3(0, 1.1, 0.4)
-	_anel(p, 0.42, Color(1.0, 0.62, 0.25, 0.9))
+	_sombra(p, 0.62, 0.65)
+	_poca(p, 1.3, Color(1.0, 0.45, 0.12, 0.22))
+	_anel(p, 0.46, Color(1.0, 0.62, 0.25, 0.9))
 	if anda and mostra_alvo:
 		_anel(lugar3(h.destino), 0.26 + 0.05 * sin(t * 8.0), Color(1.0, 0.7, 0.3, 1.2))
 

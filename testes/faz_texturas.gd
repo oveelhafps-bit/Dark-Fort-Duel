@@ -33,7 +33,7 @@ func _init() -> void:
 		for x in 512:
 			junto.set_pixel(x, y, Color(neve.get_pixel(x, y).r, pedra.get_pixel(x, y).r, grao.get_pixel(x, y).r))
 	junto.save_png(PASTA + "ruido.png")
-	for par in [["neve_n", neve, 7.0], ["pedra_n", pedra, 5.0], ["grao_n", grao, 4.0]]:
+	for par in [["neve_n", neve, 7.0]]:
 		var im: Image = par[1].duplicate()
 		im.convert(Image.FORMAT_RGBA8)
 		im.bump_map_to_normal_map(par[2])
@@ -72,6 +72,7 @@ func _chao(qual: int) -> void:
 		var q: Vector3 = C.lugar3(p)
 		pts.append(Vector2(q.x, q.z))
 	pts[0].x = -30.0
+	pts = C.curvas(pts, 0.75)
 	var mas := Image.create(W, H, false, Image.FORMAT_RGB8)
 	for y in H:
 		for x in W:
@@ -84,6 +85,6 @@ func _chao(qual: int) -> void:
 				var e: Vector2 = (p * 50.0 + Vector2(500, 360) - l[0]) / l[1]
 				var ang := e.angle()
 				var borda := 1.0 + 0.10 * sin(ang * 3.0 + 1.0) + 0.06 * sin(ang * 7.0)
-				gelo = maxf(gelo, clampf((borda - e.length()) * 5.0 + 0.5, 0.0, 1.0))
+				gelo = maxf(gelo, clampf((borda - e.length()) * 1.6 + 0.5, 0.0, 1.0))
 			mas.set_pixel(x, y, Color(clampf(menor / 2.0, 0, 1), ao[y * W + x], gelo))
 	mas.save_png(PASTA + "chao_%d.png" % qual)

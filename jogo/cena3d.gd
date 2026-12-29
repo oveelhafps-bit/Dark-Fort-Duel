@@ -28,7 +28,7 @@ var m_chao: ShaderMaterial
 var m_forte: ShaderMaterial
 var m_mata: ShaderMaterial
 var m_solto: ShaderMaterial
-var m_chama: StandardMaterial3D
+var m_chama: ShaderMaterial
 var ceu: Sky
 var espelho: SubViewport
 var camera_espelho: Camera3D
@@ -40,6 +40,47 @@ var t := 0.0
 
 static func lugar3(p: Vector2, y := 0.0) -> Vector3:
 	return Vector3((p.x - 500.0) / 50.0, y, (p.y - 360.0) / 50.0)
+
+
+## A estrada desenhada com as quinas arredondadas (os monstros seguem o caminho das regras).
+static func curvas(pts: Array, raio: float) -> Array:
+	var sai: Array = [pts[0]]
+	for i in range(1, pts.size() - 1):
+		var p: Vector2 = pts[i]
+		var a: Vector2 = p + (pts[i - 1] - p).limit_length(minf(raio, p.distance_to(pts[i - 1]) * 0.45))
+		var b: Vector2 = p + (pts[i + 1] - p).limit_length(minf(raio, p.distance_to(pts[i + 1]) * 0.45))
+		for k in 7:
+			var q := k / 6.0
+			sai.append(a.lerp(p, q).lerp(p.lerp(b, q), q))
+	sai.append(pts[-1])
+	return sai
+
+
+## Pedras fincadas nas duas beiras da estrada, com falhas, longe dos lugares de torre.
+static func beira(qual: int) -> Array:
+	var m: Dictionary = D.MAPAS[qual]
+	var pts := curvas(m.caminho, 37.5)
+	var r := RandomNumberGenerator.new()
+	r.seed = 700 + qual
+	var feitos: Array = []
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
+		var passo := 0.0
+		while passo < a.distance_to(b):
+			var ao_lado := (b - a).normalized().orthogonal()
+			for l in [-1.0, 1.0]:
+				var px: Vector2 = a.move_toward(b, passo + r.randf_range(-6, 6)) + ao_lado * l * r.randf_range(31, 37)
+				var tam := r.randf_range(0.30, 0.62)
+				var ruim: bool = r.randf() < 0.42 or px.distance_to(m.forte) < 80 or Climas.no_lago(qual, px) < 1.1
+				for j in range(1, pts.size()):
+					ruim = ruim or Geometry2D.get_closest_point_to_segment(px, pts[j - 1], pts[j]).distance_to(px) < 29
+				for lugar in m.lugares:
+					ruim = ruim or lugar.distance_to(px) < 46
+				if not ruim:
+					feitos.append(["pedra_%d_l" % (r.randi() % 3), Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(tam, tam * 0.8, tam)), lugar3(px, -0.03))])
+			passo += r.randf_range(17, 30)
+	return feitos
 
 
 static func arvores(qual: int) -> Array:
@@ -83,20 +124,20 @@ static func arvores(qual: int) -> Array:
 
 # ---------- peças ----------
 
-static func malha_chama() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for c in 3:
-		var a := PI * c / 3.0
-		var u := Vector3(cos(a), 0, sin(a))
-		for f in [[1.0, Color(1.0, 0.22, 0.04)], [0.62, Color(1.0, 0.55, 0.12)], [0.34, Color(1.0, 0.9, 0.6)]]:
-			var e: float = f[0]
-			var pts := [Vector3.ZERO, u * -0.3 * e + Vector3(0, 0.25 * e, 0), Vector3(0, 1.15 * e, 0), u * 0.3 * e + Vector3(0, 0.25 * e, 0)]
-			for i in [0, 1, 2, 0, 2, 3]:
-				st.set_color(f[1])
-				st.set_normal(Vector3.UP)
-				st.add_vertex(pts[i])
-	return st.commit()
+## Quadro da labareda, com a base na origem (jogo/chama3d.gdshader faz o resto).
+static func malha_chama() -> QuadMesh:
+	var q := QuadMesh.new()
+	q.size = Vector2(1.15, 1.75)
+	q.center_offset = Vector3(0, 0.70, 0)
+	return q
+
+
+static func material_chama() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://jogo/chama3d.gdshader")
+	m.set_shader_parameter("ruido", load("res://arte/cena/ruido.png"))
+	m.render_priority = 1
+	return m
 
 
 func poe_chama(p: Vector3, s: float) -> MeshInstance3D:
@@ -107,6 +148,7 @@ func poe_chama(p: Vector3, s: float) -> MeshInstance3D:
 	c.scale = Vector3.ONE * s
 	c.set_meta("s", s)
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c.custom_aabb = AABB(Vector3(-1, -0.5, -1), Vector3(2, 3, 2))
 	add_child(c)
 	chamas.append(c)
 	return c
@@ -127,16 +169,17 @@ func _ready() -> void:
 func _materiais() -> void:
 	m_chao = ShaderMaterial.new()
 	m_chao.shader = load("res://jogo/chao3d.gdshader")
-	for n in ["ruido", "neve_n", "pedra_n", "grao_n"]:
+	for n in ["ruido", "neve_n"]:
 		m_chao.set_shader_parameter(n, load("res://arte/cena/%s.png" % n))
 	m_chao.set_shader_parameter("mascara", load("res://arte/cena/chao_%d.png" % mapa))
-	m_chao.set_shader_parameter("liquido", clima.liquido)
-	for n in ["chao_a", "chao_b", "terra_a", "terra_b", "agua_a", "agua_b", "faisca", "atravessa"]:
+	for par in [["pintura_chao", clima.pinta[0]], ["pintura_terra", clima.pinta[1]], ["pintura_agua", clima.pinta[2]]]:
+		m_chao.set_shader_parameter(par[0], load("res://arte/cena/pinta_%s.jpg" % par[1]))
+	for n in ["tom_chao", "tom_terra", "tom_agua", "manto"]:
 		m_chao.set_shader_parameter(n, Climas.v3(clima[n]))
-	m_chao.set_shader_parameter("moita_cor", Climas.v3(clima.moita))
-	m_chao.set_shader_parameter("moita_forca", clima.moita_forca)
-	m_chao.set_shader_parameter("racha_cor", Climas.v3(clima.racha))
-	m_chao.set_shader_parameter("resto_forca", clima.resto)
+	m_chao.set_shader_parameter("manto_forca", clima.manto.a)
+	m_chao.set_shader_parameter("liquido", clima.liquido)
+	for n in ["agua_a", "agua_b", "faisca", "atravessa"]:
+		m_chao.set_shader_parameter(n, Climas.v3(clima[n]))
 	m_chao.set_shader_parameter("molhado_forca", clima.molhado)
 	m_forte = B3.torre_material()
 	m_forte.set_shader_parameter("claro", 0.55)
@@ -153,13 +196,7 @@ func _materiais() -> void:
 	m_solto.set_shader_parameter("tinta_geral", Climas.v3(clima.tinta))
 	for m in [m_mata, m_solto, m_forte]:
 		m.set_shader_parameter("troca_neve", 0.0 if clima.cai == "neve" else 1.0)
-	m_chama = StandardMaterial3D.new()
-	m_chama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m_chama.vertex_color_use_as_albedo = true
-	m_chama.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m_chama.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m_chama.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m_chama.albedo_color = Color(1.0, 1.0, 1.0, 0.75)
+	m_chama = material_chama()
 
 
 ## Neve, limo, cinza ou folhas assentadas por cima, e a cor da luz de contorno do clima.
@@ -234,6 +271,10 @@ func _cenario() -> void:
 	for q in soltos(mapa):
 		_junta(grupos, q[0], q[1])
 	_planta(grupos, m_solto, 9)
+	grupos = {}
+	for q in beira(mapa):
+		_junta(grupos, q[0], q[1])
+	_planta(grupos, m_solto, 1, false)
 	grupos = {}
 	for q in mato(mapa):
 		_junta(grupos, q[0], q[1])

@@ -299,8 +299,14 @@ static func inimigo(c: CanvasItem, p: Vector2, e, t: float, lado: float) -> void
 
 
 static func barra(c: CanvasItem, p: Vector2, w: float, parte: float, cor: Color) -> void:
-	c.draw_rect(Rect2(p - Vector2(w / 2 + 1, 1), Vector2(w + 2, 6)), Color(0, 0, 0, 0.75))
-	c.draw_rect(Rect2(p - Vector2(w / 2, 0), Vector2(w * clampf(parte, 0, 1), 4)), cor)
+	# Pontas redondas, fundo escuro e um fio de luz em cima
+	var a := p - Vector2(w / 2.0, 0)
+	var cheio := maxf(w * clampf(parte, 0, 1), 1.0)
+	c.draw_line(a - Vector2(1, 0), a + Vector2(w + 1, 0), Color(0.02, 0.01, 0.03, 0.85), 8.0)
+	for x in [a.x - 1.0, a.x + w + 1.0]:
+		c.draw_circle(Vector2(x, a.y), 4.0, Color(0.02, 0.01, 0.03, 0.85))
+	c.draw_line(a, a + Vector2(cheio, 0), cor.darkened(0.25), 5.0)
+	c.draw_line(a - Vector2(0, 1), a + Vector2(cheio, -1), cor.lightened(0.18), 2.0)
 
 
 static func heroi(c: CanvasItem, p: Vector2, andando: bool, golpe: float, lado: float, t: float, parte: float) -> void:

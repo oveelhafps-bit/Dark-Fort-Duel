@@ -1,7 +1,7 @@
 extends SceneTree
 ## Transforma as esculturas (testes/barro/*.bin, de esculpe.js) em malhas do jogo, em duas versões:
 ## "_p" para perto (ícones e poses) e a normal, enxuta, para a partida.
-## Rodar: godot --headless --path . -s res://testes/faz_bonecos.gd
+## Rodar: godot --headless --path . -s res://testes/faz_bonecos.gd  (-- pedra faz só os que começam assim)
 
 const PASTA := "res://arte/cena/bonecos/"
 ## Triângulos por peça na partida; a versão "_l" (celular fraco) tem um terço disso
@@ -9,15 +9,14 @@ const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_brac
 	"cavaleiro_corpo": 1900, "cavaleiro_cabeca": 750, "cavaleiro_braco": 450, "cavaleiro_bracoe": 450, "cavaleiro_coxa": 150, "cavaleiro_canela": 200,
 	"coveiro_corpo": 1500, "coveiro_cabeca": 900, "coveiro_braco": 500, "coveiro_bracoe": 600,
 	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500, "esqueleto_cabeca2": 700, "esqueleto_cabeca3": 750, "esqueleto_braco2": 420, "esqueleto_bracoe2": 380, "cavaleiro_cabeca2": 750}
-## Estes aparecem grandes no menu: levam também a versão "_m"
-const NO_MENU := ["heroi", "esqueleto", "cavaleiro", "coveiro", "rei"]
 
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(PASTA)
 	var total := 0
 	for arq in DirAccess.get_files_at("res://testes/barro"):
-		if not arq.ends_with(".bin"):
+		var so := OS.get_cmdline_user_args()
+		if not arq.ends_with(".bin") or (so.size() > 0 and not arq.begins_with(so[0])):
 			continue
 		var nome := arq.get_basename()
 		var b := FileAccess.get_file_as_bytes("res://testes/barro/" + arq)
@@ -52,8 +51,9 @@ func _init() -> void:
 		# Castelo e círculos ficam iguais no celular fraco: mais enxutos, desmancham
 		if not nome.get_slice("_", 0) in ["forte", "circulo", "lapide", "cruz", "pedra"]:
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, (alvo / 3 if nome == "seca" else alvo * 2 / 3) if torre else alvo / 3), nome + "_l")
-		if nome.get_slice("_", 0) in NO_MENU and not nome.right(1).is_valid_int():
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, clampi(ni / 3 / 4, 900, 14000)), nome + "_m")
+		if nome.begins_with("pedra"):
+			# Pedrinhas da beira da estrada
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, 160), nome + "_l")
 		if nome == "corvo_asa":
 			# A outra asa é um espelho de verdade (escala negativa viraria a malha do avesso)
 			for i in nv:

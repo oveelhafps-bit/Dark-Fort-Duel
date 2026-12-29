@@ -13,7 +13,7 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 ## Pastas
 - `regras/`: a partida, sem nada de tela. Todos os números estão em `dados.gd`.
 - `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
-- `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd`, `faz_icones3d.gd` e `faz_sons.js`. Mudou um desses, rode de novo.
+- `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd` e `faz_sons.js`. Mudou um desses, rode de novo. As pinturas do chão (`arte/cena/pinta_*.jpg`) vêm do gerador local, como as do menu, emendadas para repetir sem marca; quem usa cada uma está em `jogo/climas.gd`.
 - `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` (ritmo da escada de duelos e da forja) e `fotos.gd` (joga pela tela e tira fotos).
 - `fontes/`: Grenze Gotisch e Alegreya Sans, grátis pela licença SIL OFL (textos na pasta).
 
@@ -39,9 +39,9 @@ luz própria, sombra nas dobras e quinas gastas em cada ponto). `bash testes/ref
 esculpe, grava em `arte/cena/bonecos/` e fotografa de perto, inclusive as nove técnicas uma a uma.
 Versões de cada peça: normal (partida), `_l` (celular fraco) e `_p` (perto, só para ícones; não vai no jogo).
 Juntas e movimento ficam em `jogo/boneco3d.gd`; o material, em `jogo/boneco3d.gdshader`.
-Depois de mudar um personagem, rode também `testes/faz_icones3d.gd` e `--import`.
+Depois de mudar um personagem, rode também `--import`.
 Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA`). O traço escuro em volta é
-`contorno3d.gdshader`. Versão `_m`: mais detalhada, hoje sem uso na tela (menu e fim usam pinturas).
+`contorno3d.gdshader`.
 As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<nível>` é o corpo e
 `<torre>_peca_<nível>` é o que se mexe (arqueiro, sino, balista); `testes/torres.gd` fotografa todas.
 O castelo (`forte_0` torre da chama, `forte_1` torre da frente, `forte_2` muralha) e o `circulo` também; são postos em
@@ -62,3 +62,5 @@ Cada duelo é num campo (duelo 1 no primeiro mapa, 2 no segundo, e recomeça dep
 - `jogo/climas.gd`: cores, céu, luz, lagos, árvores e o que cai do céu, na mesma ordem.
 - Mudou caminho, lugar ou lago: rode `testes/faz_texturas.gd` (pinta `arte/cena/chao_N.png`), depois `testes/regras.gd`
   (confere distâncias), `testes/simula.gd -- 40 N` (equilíbrio) e `testes/roda_mapas.sh C:/pasta` (fotos).
+
+As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `rostos.jpg` junta os rostos dos dez rivais, recortados das pinturas `tela_r*.jpg`. `jogo/fundo.gdshader` dá vida às pinturas de tela cheia.
