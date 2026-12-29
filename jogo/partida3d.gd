@@ -24,7 +24,7 @@ var clarao := {}
 var nasce: Array = []
 var leveza := 0
 var _quadros := 0
-var _soma := 0.0
+var _lentos := 0
 var _deitado: Basis
 
 
@@ -150,12 +150,14 @@ func _process(dt: float) -> void:
 	if dt > 0.25 or not visible:
 		return
 	_quadros += 1
-	_soma += dt
+	# Conta quadros lentos em vez da média: um engasgo só não derruba a qualidade
+	if dt > 0.036:
+		_lentos += 1
 	if _quadros >= 75:
-		if _soma / _quadros > 0.036 and leveza < 3:
+		if _lentos > 50 and leveza < 3:
 			alivia(leveza + 1)
 		_quadros = 0
-		_soma = 0.0
+		_lentos = 0
 
 
 func alivia(n: int) -> void:
