@@ -7,8 +7,11 @@ const Campo = preload("res://regras/campo.gd")
 const A = preload("res://jogo/desenho.gd")
 const Partida3D = preload("res://jogo/partida3d.gd")
 
+const Som = preload("res://jogo/som.gd")
+const Progresso = preload("res://jogo/progresso.gd")
+
 const PAPEL := Color("e9dfc8")
-const APAGADO := Color("8f8a80")
+const APAGADO := Color("a39d92")
 const PAINEL := Color(0.075, 0.08, 0.105, 0.94)
 const BORDA := Color("4d4439")
 const VERMELHO := Color("e0563f")
@@ -22,8 +25,18 @@ const R_PAUSA := Rect2(944, 8, 56, 48)
 const R_VELOCIDADE := Rect2(880, 8, 56, 48)
 
 var duelo: Duelo
-var nivel := "normal"
-var estado := "menu"  # menu, jogo, pausa, fim
+var numero := 1
+var rival := {}
+var ganho := {}
+var estado := "menu"  # menu, forja, jogo, pausa, fim
+var progresso: Progresso
+var som: Som
+var numeros: Array[Dictionary] = []
+var ferida := 0.0
+var toque_p := Vector2.ZERO
+var toque_t := 0.0
+var contas := {}
+var dadas := {}
 var acumulado := 0.0
 var velocidade := 1
 var t := 0.0
@@ -50,6 +63,11 @@ func _ready() -> void:
 	f_titulo = _fonte("GrenzeGotisch")
 	f_texto = _fonte("AlegreyaSans-Bold")
 	f_forte = _fonte("AlegreyaSans-ExtraBold")
+	progresso = Progresso.new()
+	numero = progresso.liberado
+	som = Som.new()
+	add_child(som)
+	som.liga(progresso.som)
 	cena = Partida3D.new()
 	mundo = Node2D.new()
 	hud = Node2D.new()
@@ -92,12 +110,15 @@ func _prepara_demo() -> void:
 	_limpa()
 
 
-func comeca(qual: String) -> void:
-	nivel = qual
+func comeca(n: int) -> void:
+	numero = clampi(n, 1, progresso.liberado)
+	rival = D.rival_do_duelo(numero)
 	duelo = Duelo.new()
-	duelo.poe_rival(1, nivel, randi())
+	duelo.campos[0].poe_forja(progresso.forja)
+	duelo.poe_rival(1, rival, randi())
 	estado = "jogo"
 	_limpa()
+	dadas.clear()
 	_avisa("Toque num círculo de pedra e construa uma torre", 5.0)
 
 
@@ -108,6 +129,9 @@ func _limpa() -> void:
 	mirando = false
 	recuos.clear()
 	efeitos.clear()
+	numeros.clear()
+	contas.clear()
+	ferida = 0.0
 	cena.limpa()
 	aviso = ""
 	aviso_t = 0.0
@@ -119,9 +143,14 @@ func _avisa(texto: String, tempo := 2.2) -> void:
 
 
 func _notification(o_que: int) -> void:
-	if (o_que == NOTIFICATION_APPLICATION_PAUSED or o_que == NOTIFICATION_APPLICATION_FOCUS_OUT) and estado == "jogo" \
-			and (OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")):
-		estado = "pausa"
+	if not (OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")):
+		return
+	if o_que == NOTIFICATION_APPLICATION_PAUSED or o_que == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		AudioServer.set_bus_mute(0, true)
+		if estado == "jogo":
+			estado = "pausa"
+	elif (o_que == NOTIFICATION_APPLICATION_RESUMED or o_que == NOTIFICATION_APPLICATION_FOCUS_IN) and progresso:
+		AudioServer.set_bus_mute(0, not progresso.som)
 
 
 func _process(dt: float) -> void:
@@ -129,12 +158,20 @@ func _process(dt: float) -> void:
 	espada_t = maxf(espada_t - dt * 4.0, 0.0)
 	aviso_t = maxf(aviso_t - dt, 0.0)
 	tremor = maxf(tremor - dt * 14.0, 0.0)
+	ferida = maxf(ferida - dt * 1.5, 0.0)
+	toque_t = maxf(toque_t - dt * 4.0, 0.0)
+	for k in contas:
+		contas[k].pulo = maxf(contas[k].pulo - dt * 5.0, 0.0)
+	for x in numeros:
+		x.t += dt
+	numeros = numeros.filter(func(x): return x.t < 0.9)
+	som.clima(estado == "jogo")
 	for k in recuos.keys():
 		recuos[k] = maxf(recuos[k] - dt * 3.5, 0.0)
 	for e in efeitos:
 		e.t += dt
 	efeitos = efeitos.filter(func(e): return e.t < e.dura)
-	if estado == "jogo" or estado == "menu":
+	if estado == "jogo" or estado == "menu" or estado == "forja":
 		acumulado += minf(dt, 0.1) * velocidade
 		while acumulado >= D.PASSO:
 			acumulado -= D.PASSO
@@ -142,16 +179,43 @@ func _process(dt: float) -> void:
 			_ouve(duelo.campos[0])
 			duelo.campos[1].eventos.clear()
 		if duelo.vencedor != -1:
-			if estado == "menu":
+			if estado != "jogo":
 				_prepara_demo()
 			else:
 				estado = "fim"
+				ganho = progresso.fecha(numero, duelo.vencedor, duelo.onda)
+				som.toca("vitoria" if duelo.vencedor == 0 else "derrota", 0.0)
 				menu_lugar = -1
 				mirando = false
+	if estado == "jogo":
+		_ensina()
 	if not em_pe:
 		_mostra(dt)
 	mundo.queue_redraw()
 	hud.queue_redraw()
+
+
+func _no_menu() -> bool:
+	return estado == "menu" or estado == "forja"
+
+
+## Nos dois primeiros duelos, uma dica de cada vez, na hora em que ela serve.
+func _ensina() -> void:
+	if numero > 2 or aviso_t > 0.0:
+		return
+	var c := duelo.campos[0]
+	var dicas := [
+		["almas", c.almas >= D.ENVIOS[0].custo, "Você tem almas: toque em Matilha e ataque o rival"],
+		["golpe", c.heroi.segurando >= 2 and c.heroi.golpe <= 0.0, "Guardião cercado: toque em Golpe"],
+		["andar", duelo.onda >= 2, "Toque no chão para levar o Guardião até a briga"],
+		["melhora", duelo.onda >= 3 and c.ouro >= 110, "Toque numa torre para melhorar"],
+		["voa", duelo.onda == 4, "Corvos vêm aí: só Arqueiros e Balista acertam voador"],
+	]
+	for d in dicas:
+		if d[1] and not dadas.has(d[0]):
+			dadas[d[0]] = true
+			_avisa(d[2], 4.5)
+			return
 
 
 func _mostra(dt: float) -> void:
@@ -160,7 +224,7 @@ func _mostra(dt: float) -> void:
 	if menu_lugar >= 0 and c.torres[menu_lugar] != null:
 		alcance = D.TORRES[c.torres[menu_lugar].tipo].alcance[c.torres[menu_lugar].nivel]
 	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
-		menu_lugar, alcance, estado != "menu", espada_t, tremor, dt if estado != "pausa" else 0.0)
+		menu_lugar, alcance, not _no_menu(), espada_t, tremor, dt if estado != "pausa" else 0.0)
 
 
 ## Onde um ponto do campo aparece no painel (medida 1280 x 720).
@@ -181,10 +245,15 @@ func _efeito(tipo: String, p: Vector2, dura: float, mais := {}) -> void:
 func _ouve(c: Campo) -> void:
 	for ev in c.eventos:
 		cena.ouve(ev)
+		if estado == "jogo":
+			_soa(ev)
 		match ev.e:
 			"tiro":
 				recuos[ev.lugar] = 1.0
 				_efeito(ev.tipo, ev.p, 0.5 if ev.tipo != "arqueiros" else 0.16, {"de": ev.de, "lugar": ev.lugar})
+			"morreu":
+				if ev.ouro > 0:
+					numeros.append({"p": ev.p, "t": 0.0, "s": "+%d" % ev.ouro})
 			"espada":
 				espada_t = 1.0
 				heroi_lado = 1.0 if ev.p.x >= ev.de.x else -1.0
@@ -203,6 +272,7 @@ func _ouve(c: Campo) -> void:
 					_avisa("O Rei apagou suas torres!")
 			"chegou":
 				tremor = 5.0
+				ferida = 1.0
 			"heroi_caiu":
 				if estado == "jogo":
 					_avisa("O Guardião caiu! Volta em %d segundos" % int(D.HEROI.volta))
@@ -215,11 +285,23 @@ func _ouve(c: Campo) -> void:
 	c.eventos.clear()
 
 
+func _soa(ev: Dictionary) -> void:
+	match ev.e:
+		"tiro":
+			som.toca({"arqueiros": "flecha", "braseiro": "fogo", "sino": "sino", "balista": "balista"}[ev.tipo])
+		"chegou":
+			som.toca("perdeu_chama")
+		"morreu", "espada", "golpe", "muralha", "construiu", "rei", "heroi_caiu", "onda":
+			som.toca("constroi" if ev.e == "construiu" else ("morte" if ev.e == "morreu" else ev.e))
+		"invasao":
+			som.toca("rei", 0.0)
+
+
 # ---------- mundo ----------
 
 ## Por cima do 3D só vão as barras de vida.
 func _desenha_mundo() -> void:
-	if em_pe or estado == "menu":
+	if em_pe or _no_menu():
 		return
 	var c := duelo.campos[0]
 	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0)
@@ -229,7 +311,20 @@ func _desenha_mundo() -> void:
 			A.barra(mundo, p, 64.0 if e.tipo == "rei" else 30.0, e.vida / e.vida_max, Color("b06cff") if e.enviado else Color("e2523c"))
 	var h := c.heroi
 	if h.volta <= 0.0:
-		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 1.75), 42, h.vida / D.HEROI.vida, Color("66d17a"))
+		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 1.75), 42, h.vida / c.heroi_max(), Color("66d17a"))
+	for x in numeros:
+		var p := _p_px(x.p, 1.4 + x.t * 1.1)
+		var a := clampf((0.9 - x.t) * 3.0, 0.0, 1.0)
+		mundo.draw_string_outline(f_forte, p - Vector2(40, 0), x.s, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, 7, Color(0.12, 0.06, 0.02, a))
+		mundo.draw_string(f_forte, p - Vector2(40, 0), x.s, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, Color(1.0, 0.82, 0.35, a))
+	# Clarão vermelho nas bordas quando a chama perde vida
+	if ferida > 0.0:
+		var v := Rect2(-position, get_viewport_rect().size)
+		var forte := Color(0.8, 0.08, 0.02, 0.6 * ferida)
+		var nada := Color(0.8, 0.08, 0.02, 0.0)
+		for l in [[v.position, Vector2(v.end.x, v.position.y), Vector2(0, 170)], [Vector2(v.position.x, v.end.y), v.end, Vector2(0, -170)],
+				[v.position, Vector2(v.position.x, v.end.y), Vector2(220, 0)], [Vector2(1008, v.position.y), Vector2(1008, v.end.y), Vector2(-220, 0)]]:
+			mundo.draw_polygon(PackedVector2Array([l[0], l[1], l[1] + l[2], l[0] + l[2]]), PackedColorArray([forte, forte, nada, nada]))
 
 
 # ---------- painel ----------
@@ -242,9 +337,31 @@ func _meio(p: Vector2, s: String, tam: int, cor := PAPEL, fonte: Font = null) ->
 	_texto(p - Vector2(500, 0), s, tam, cor, fonte, 1000, HORIZONTAL_ALIGNMENT_CENTER)
 
 
+var _estilos := {}
+
 func _caixa(r: Rect2, cor := PAINEL, borda := BORDA) -> void:
-	hud.draw_rect(r, cor)
-	hud.draw_rect(r, borda, false, 2)
+	var k := [cor, borda]
+	if not _estilos.has(k):
+		var e := StyleBoxFlat.new()
+		e.bg_color = cor
+		e.border_color = borda
+		e.set_border_width_all(2)
+		e.set_corner_radius_all(9)
+		e.shadow_color = Color(0, 0, 0, 0.35)
+		e.shadow_size = 5
+		_estilos[k] = e
+	hud.draw_style_box(_estilos[k], r)
+	hud.draw_line(r.position + Vector2(10, 3), Vector2(r.end.x - 10, r.position.y + 3), Color(1, 1, 1, 0.08), 2)
+
+
+## Número do topo: dá um pulo quando muda.
+func _conta(qual: String, p: Vector2, v: int, cor := PAPEL) -> void:
+	if not contas.has(qual):
+		contas[qual] = {"v": v, "pulo": 0.0}
+	if contas[qual].v != v:
+		contas[qual] = {"v": v, "pulo": 1.0}
+	var k: float = contas[qual].pulo
+	_texto(p + Vector2(0, 3.0 * k), str(v), 32 + int(7.0 * k), cor.lerp(Color.WHITE, k), f_forte)
 
 
 func _desenha_hud() -> void:
@@ -253,6 +370,11 @@ func _desenha_hud() -> void:
 		return
 	if estado == "menu":
 		_desenha_menu()
+		_desenha_toque()
+		return
+	if estado == "forja":
+		_desenha_forja()
+		_desenha_toque()
 		return
 	var c := duelo.campos[0]
 	hud.draw_rect(Rect2(-800, -600, 2900, 664), PAINEL)
@@ -261,11 +383,11 @@ func _desenha_hud() -> void:
 	hud.draw_line(Vector2(1008, 64), Vector2(1008, 960), BORDA, 2)
 	# Recursos
 	A.chama(hud, Vector2(36, 44), 17, t)
-	_texto(Vector2(58, 43), str(c.chama), 32, PAPEL if c.chama > 6 else VERMELHO, f_forte)
+	_conta("chama", Vector2(58, 43), c.chama, PAPEL if c.chama > 6 else VERMELHO)
 	A.moeda(hud, Vector2(142, 33))
-	_texto(Vector2(162, 43), str(c.ouro), 32, PAPEL, f_forte)
+	_conta("ouro", Vector2(162, 43), c.ouro)
 	A.alma(hud, Vector2(262, 35), t)
-	_texto(Vector2(282, 43), str(c.almas), 32, PAPEL, f_forte)
+	_conta("almas", Vector2(282, 43), c.almas)
 	# Onda
 	var falta := duelo.falta_onda()
 	_meio(Vector2(600, 32), "Onda %d de %d" % [duelo.onda, D.ONDAS.size()] if duelo.onda > 0 else "Prepare-se", 26, PAPEL, f_forte)
@@ -273,7 +395,7 @@ func _desenha_hud() -> void:
 		var nomes := []
 		for g in D.ONDAS[duelo.onda]:
 			nomes.append("%s x%d" % [D.INIMIGOS[g[0]].nome, g[1]] if g[1] > 1 else D.INIMIGOS[g[0]].nome)
-		_meio(Vector2(600, 54), "Em %d s: %s" % [ceili(falta), ", ".join(nomes)], 20, A.FOGO if falta < 5.0 else APAGADO)
+		_meio(Vector2(600, 54), "Em %d s: %s" % [ceili(falta), ", ".join(nomes)], 22, A.FOGO if falta < 5.0 else APAGADO)
 	else:
 		_meio(Vector2(600, 54), "Segure até o fim", 20, APAGADO)
 	_caixa(R_VELOCIDADE)
@@ -298,11 +420,12 @@ func _desenha_hud() -> void:
 		_desenha_pausa()
 	elif estado == "fim":
 		_desenha_fim()
+	_desenha_toque()
 
 
 func _desenha_rival() -> void:
 	var c := duelo.campos[1]
-	_texto(Vector2(1020, 42), D.RIVAIS[nivel].nome, 24, PAPEL, f_forte)
+	_texto(Vector2(1020, 42), rival.get("nome", ""), 24, PAPEL, f_forte, 175)
 	A.chama(hud, Vector2(1212, 42), 15, t + 3.0)
 	_texto(Vector2(1230, 43), str(c.chama), 28, PAPEL if c.chama > 6 else A.FOGO, f_forte)
 	hud.draw_rect(MINI, Color("14171b"))
@@ -343,7 +466,7 @@ func _desenha_envios(c: Campo) -> void:
 		var m := r.get_center()
 		_icone(d.tipo, m + Vector2(-18, -14), 80, pode)
 		_texto(m + Vector2(28, -4), "x%d" % d.quantos, 20, PAPEL if pode else APAGADO, f_forte)
-		_texto(r.position + Vector2(6, 104), d.nome, 20, PAPEL if pode else APAGADO)
+		_texto(r.position + Vector2(6, 104), d.nome, 21, PAPEL if pode else APAGADO)
 		A.alma(hud, r.position + Vector2(88, 98), t, 0.6)
 		_texto(r.position + Vector2(97, 104), str(d.custo), 21, PAPEL if pode else APAGADO, f_forte)
 		if c.envio_espera > 0.0:
@@ -355,7 +478,7 @@ var _icones := {}
 func _icone(nome: String, meio: Vector2, lado: float, pode: bool) -> void:
 	if not _icones.has(nome):
 		_icones[nome] = load("res://arte/cena/icones/%s.png" % nome)
-	hud.draw_texture_rect(_icones[nome], Rect2(meio - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), false, Color.WHITE if pode else Color(0.55, 0.55, 0.6))
+	hud.draw_texture_rect(_icones[nome], Rect2(meio - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), false, Color.WHITE if pode else Color(0.72, 0.72, 0.78))
 
 
 func _desenha_poderes(c: Campo) -> void:
@@ -413,7 +536,7 @@ func _desenha_menu_torre(c: Campo) -> void:
 			_icone(tipo, r.position + Vector2(75, 44), 84, pode)
 			var x := r.position.x - 425
 			_meio(Vector2(x + 500, r.position.y + 104), d.nome, 24, PAPEL if pode else APAGADO, f_forte)
-			_meio(Vector2(x + 500, r.position.y + 123), d.dica, 17, APAGADO)
+			_meio(Vector2(x + 500, r.position.y + 124), d.dica, 20, APAGADO)
 			A.moeda(hud, r.position + Vector2(52, 140), 0.75)
 			_texto(r.position + Vector2(66, 148), str(d.custo[0]), 24, PAPEL if pode else VERMELHO, f_forte)
 		return
@@ -443,12 +566,20 @@ func _desenha_menu_torre(c: Campo) -> void:
 
 # ---------- menu, pausa e fim ----------
 
-func _r_nivel(i: int) -> Rect2:
-	return Rect2(270 + i * 255, 440, 230, 120)
+const R_CARTAO := Rect2(395, 352, 490, 150)
+const R_ANTES := Rect2(300, 372, 80, 110)
+const R_DEPOIS := Rect2(900, 372, 80, 110)
+const R_LUTAR := Rect2(490, 526, 300, 92)
+const R_FORJA := Rect2(245, 536, 225, 74)
+const R_SOM := Rect2(810, 536, 225, 74)
 
 
-func _r_fim(i: int) -> Rect2:
-	return Rect2(400 + i * 250, 480, 230, 76)
+func _r_forja(i: int) -> Rect2:
+	return Rect2(58 + (i % 4) * 295, 150 + int(i / 4.0) * 262, 280, 246)
+
+
+func _r_final(i: int) -> Rect2:
+	return Rect2(255 + i * 262, 520, 246, 80)
 
 
 func _veu(a: float) -> void:
@@ -456,21 +587,72 @@ func _veu(a: float) -> void:
 
 
 func _desenha_menu() -> void:
-	_veu(0.66)
-	A.brilho(hud, Vector2(640, 220), 380, Color(1, 0.45, 0.12, 0.3))
-	A.chama(hud, Vector2(640, 172), 60, t)
-	_meio(Vector2(640, 300), "Dark Fort Duel", 116, PAPEL, f_titulo)
-	_meio(Vector2(640, 350), "Mantenha a sua chama acesa. Apague a do rival.", 26, PAPEL)
-	_meio(Vector2(640, 418), "Escolha o rival", 24, APAGADO, f_forte)
-	var dicas := {"facil": "Fácil", "normal": "Normal", "dificil": "Difícil"}
-	var i := 0
-	for k in dicas:
-		var r := _r_nivel(i)
-		_caixa(r, Color("2a1a14"), A.FOGO)
-		_meio(r.get_center() + Vector2(0, -4), D.RIVAIS[k].nome, 30, PAPEL, f_forte)
-		_meio(r.get_center() + Vector2(0, 30), dicas[k], 22, A.FOGO)
-		i += 1
-	_meio(Vector2(640, 640), "Toque no chão: o Guardião anda. Toque no círculo de pedra: constrói. Almas mandam monstros ao rival.", 25, APAGADO)
+	_veu(0.5)
+	A.brilho(hud, Vector2(640, 190), 380, Color(1, 0.45, 0.12, 0.3))
+	A.chama(hud, Vector2(640, 122), 54, t)
+	hud.draw_string_outline(f_titulo, Vector2(140, 250), "Dark Fort Duel", HORIZONTAL_ALIGNMENT_CENTER, 1000, 122, 16, Color(0.04, 0.02, 0.03, 0.8))
+	_meio(Vector2(640, 250), "Dark Fort Duel", 122, PAPEL, f_titulo)
+	_meio(Vector2(640, 304), "Mantenha a sua chama acesa. Apague a do rival.", 28, PAPEL)
+	var r := D.rival_do_duelo(numero)
+	_caixa(R_CARTAO, Color("1c1413"), BORDA)
+	var novo := numero == progresso.liberado
+	_meio(Vector2(640, 392), "Duelo %d" % numero + ("" if novo else "  (vencido)"), 27, A.FOGO if novo else APAGADO, f_forte)
+	_meio(Vector2(640, 441), r.nome, 46, PAPEL, f_forte)
+	_meio(Vector2(640, 481), "Vencendo: +%d cinzas" % D.premio(numero, 0, 0), 25, APAGADO)
+	for par in [[R_ANTES, numero > 1, -1.0], [R_DEPOIS, numero < progresso.liberado, 1.0]]:
+		if par[1]:
+			_caixa(par[0], Color("2a1a14"), A.FOGO)
+			var m: Vector2 = par[0].get_center()
+			hud.draw_polyline(PackedVector2Array([m + Vector2(-10 * par[2], -20), m + Vector2(10 * par[2], 0), m + Vector2(-10 * par[2], 20)]), PAPEL, 7)
+	var pulsa := 0.5 + 0.5 * sin(t * 3.0)
+	A.brilho(hud, R_LUTAR.get_center(), 210, Color(1, 0.45, 0.12, 0.12 + 0.12 * pulsa))
+	_caixa(R_LUTAR, Color("7a3312"), A.FOGO_CLARO)
+	_meio(R_LUTAR.get_center() + Vector2(0, 15), "Lutar", 46, PAPEL, f_forte)
+	_botao(R_FORJA, "Forja")
+	if D.FORJA.any(func(f): return progresso.pode_forjar(f.id)):
+		hud.draw_circle(Vector2(R_FORJA.end.x - 6, R_FORJA.position.y + 6), 13, A.FOGO_CLARO)
+	_botao(R_SOM, "Som: sim" if progresso.som else "Som: não")
+	_cinzas(Vector2(640, 668), progresso.cinzas)
+
+
+func _cinzas(p: Vector2, n: int, tam := 28) -> void:
+	var s := "%d cinzas" % n
+	var w := f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	hud.draw_circle(p + Vector2(-w / 2.0 - 16, -9), 10, Color("6d6660"))
+	hud.draw_circle(p + Vector2(-w / 2.0 - 18, -12), 5, A.FOGO)
+	_meio(p + Vector2(6, 0), s, tam, PAPEL, f_forte)
+
+
+func _desenha_forja() -> void:
+	_veu(0.82)
+	_meio(Vector2(640, 78), "Forja", 78, PAPEL, f_titulo)
+	_cinzas(Vector2(640, 122), progresso.cinzas)
+	for i in D.FORJA.size():
+		var f: Dictionary = D.FORJA[i]
+		var r := _r_forja(i)
+		var n := progresso.nivel(f.id)
+		var pode := progresso.pode_forjar(f.id)
+		var m := r.get_center().x
+		_caixa(r, Color("33200f") if pode else Color("16151b"), A.FOGO if pode else BORDA)
+		if f.id == "cofre":
+			A.moeda(hud, Vector2(m, r.position.y + 54), 3.0)
+		else:
+			_icone(f.id, Vector2(m, r.position.y + 56), 98, true)
+		_meio(Vector2(m, r.position.y + 132), f.nome, 30, PAPEL, f_forte)
+		_meio(Vector2(m, r.position.y + 160), f.dica, 23, APAGADO)
+		for k in D.FORJA_MAX:
+			hud.draw_rect(Rect2(r.position + Vector2(25 + k * 23.2, 174), Vector2(20, 10)), A.FOGO if k < n else Color("3a3632"))
+		if n >= D.FORJA_MAX:
+			_meio(Vector2(m, r.position.y + 224), "No máximo", 26, A.FOGO_CLARO, f_forte)
+		else:
+			_cinzas(Vector2(m, r.position.y + 224), D.forja_custo(n), 26)
+	_botao(_r_forja(7), "Voltar")
+
+
+## Anel que se abre onde o dedo tocou.
+func _desenha_toque() -> void:
+	if toque_t > 0.0:
+		hud.draw_arc(toque_p, 14.0 + 26.0 * (1.0 - toque_t), 0, TAU, 28, Color(1.0, 0.85, 0.6, 0.7 * toque_t), 3)
 
 
 func _botao(r: Rect2, s: String) -> void:
@@ -481,8 +663,9 @@ func _botao(r: Rect2, s: String) -> void:
 func _desenha_pausa() -> void:
 	_veu(0.7)
 	_meio(Vector2(640, 330), "Pausa", 90, PAPEL, f_titulo)
-	_botao(_r_fim(0), "Continuar")
-	_botao(_r_fim(1), "Sair")
+	_botao(_r_final(0), "Continuar")
+	_botao(_r_final(1), "Som: sim" if progresso.som else "Som: não")
+	_botao(_r_final(2), "Desistir")
 
 
 func _desenha_fim() -> void:
@@ -495,8 +678,12 @@ func _desenha_fim() -> void:
 	var b := duelo.campos[1]
 	_meio(Vector2(640, 340), "Sua chama: %d        Chama do rival: %d" % [a.chama, b.chama], 30, PAPEL, f_forte)
 	_meio(Vector2(640, 385), "Mortos: %d        Onda: %d        Tempo: %d:%02d" % [a.mortes, duelo.onda, int(duelo.tempo / 60.0), int(duelo.tempo) % 60], 24, APAGADO)
-	_botao(_r_fim(0), "Jogar de novo")
-	_botao(_r_fim(1), "Menu")
+	_meio(Vector2(640, 440), "+%d cinzas" % ganho.get("cinzas", 0), 38, A.FOGO_CLARO, f_forte)
+	if ganho.get("novo", false):
+		_meio(Vector2(640, 482), "Novo rival: " + D.rival_do_duelo(numero + 1).nome, 28, PAPEL, f_forte)
+	_botao(_r_final(0), "Próximo duelo" if v == 0 else "Tentar de novo")
+	_botao(_r_final(1), "Forja")
+	_botao(_r_final(2), "Menu")
 
 
 func _desenha_girar() -> void:
@@ -531,39 +718,76 @@ func _volta() -> void:
 		estado = "pausa"
 	elif estado == "pausa":
 		estado = "jogo"
+	elif estado == "forja":
+		estado = "menu"
 
 
 ## "p" já vem na medida do jogo (1280 x 720).
 func toca(p: Vector2) -> void:
 	if em_pe:
 		return
+	toque_p = p
+	toque_t = 1.0
 	match estado:
 		"menu":
-			for i in 3:
-				if _r_nivel(i).has_point(p):
-					comeca(["facil", "normal", "dificil"][i])
-					return
+			if R_LUTAR.has_point(p):
+				som.toca("onda", 0.0)
+				comeca(numero)
+			elif R_ANTES.has_point(p) and numero > 1:
+				numero -= 1
+				som.toca("toque")
+			elif R_DEPOIS.has_point(p) and numero < progresso.liberado:
+				numero += 1
+				som.toca("toque")
+			elif R_FORJA.has_point(p):
+				estado = "forja"
+				som.toca("toque")
+			elif R_SOM.has_point(p):
+				_troca_som()
+		"forja":
+			if _r_forja(7).has_point(p):
+				estado = "menu"
+				som.toca("toque")
+			for i in D.FORJA.size():
+				if _r_forja(i).has_point(p):
+					som.toca("forja" if progresso.forjar(D.FORJA[i].id) else "nao")
 		"pausa":
-			if _r_fim(0).has_point(p):
+			if _r_final(0).has_point(p):
 				estado = "jogo"
-			elif _r_fim(1).has_point(p):
-				estado = "menu"
-				_prepara_demo()
+			elif _r_final(1).has_point(p):
+				_troca_som()
+			elif _r_final(2).has_point(p):
+				_vai_menu("menu")
 		"fim":
-			if _r_fim(0).has_point(p):
-				comeca(nivel)
-			elif _r_fim(1).has_point(p):
-				estado = "menu"
-				_prepara_demo()
+			if _r_final(0).has_point(p):
+				comeca(numero + 1 if duelo.vencedor == 0 else numero)
+			elif _r_final(1).has_point(p):
+				_vai_menu("forja")
+			elif _r_final(2).has_point(p):
+				_vai_menu("menu")
 		"jogo":
 			_toca_jogo(p)
+
+
+func _vai_menu(qual: String) -> void:
+	estado = qual
+	numero = progresso.liberado
+	som.toca("toque")
+	_prepara_demo()
+
+
+func _troca_som() -> void:
+	progresso.som = not progresso.som
+	progresso.guarda()
+	som.liga(progresso.som)
+	som.toca("toque")
 
 
 func _toca_jogo(p: Vector2) -> void:
 	var c := duelo.campos[0]
 	if menu_lugar >= 0 and _toca_menu_torre(p, c):
 		return
-	if R_PAUSA.has_point(p):
+	if R_PAUSA.grow(4).has_point(p):
 		estado = "pausa"
 		return
 	if R_VELOCIDADE.has_point(p):
@@ -581,8 +805,10 @@ func _toca_jogo(p: Vector2) -> void:
 		if _r_envio(i).has_point(p):
 			if duelo.manda(0, {"o": "enviar", "qual": i}):
 				_avisa("%s a caminho do rival" % D.ENVIOS[i].nome)
+				som.toca("onda", 0.2)
 			elif c.almas < D.ENVIOS[i].custo:
 				_avisa("Faltam almas: mate mais monstros")
+				som.toca("nao")
 			return
 	if p.x > 1008 or p.y < 64:
 		return
@@ -595,6 +821,7 @@ func _toca_jogo(p: Vector2) -> void:
 		var alto := 84.0 if c.torres[i] != null else 26.0
 		if Rect2(l.x - 36, l.y - alto, 72, alto + 26).has_point(p):
 			menu_lugar = -1 if menu_lugar == i else i
+			som.toca("toque")
 			return
 	if menu_lugar >= 0:
 		menu_lugar = -1
@@ -610,6 +837,7 @@ func _toca_menu_torre(p: Vector2, c: Campo) -> bool:
 					menu_lugar = -1
 				else:
 					_avisa("Falta ouro")
+					som.toca("nao")
 				return true
 		return _r_menu(4).has_point(p)
 	if _r_opcao(0, 2).has_point(p):
@@ -617,6 +845,7 @@ func _toca_menu_torre(p: Vector2, c: Campo) -> bool:
 			menu_lugar = -1
 		elif c.torres[menu_lugar].nivel < 2:
 			_avisa("Falta ouro")
+			som.toca("nao")
 		return true
 	if _r_opcao(1, 2).has_point(p):
 		duelo.manda(0, {"o": "vender", "lugar": menu_lugar})

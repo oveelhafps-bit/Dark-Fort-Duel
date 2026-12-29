@@ -26,6 +26,9 @@ var rumo := {}
 var mortos: Array[Dictionary] = []
 var luz_heroi: OmniLight3D
 var ferida := 0.0
+var vida_antes := {}
+var clarao := {}
+var nasce: Array = []
 var leveza := 0
 var _quadros := 0
 var _soma := 0.0
@@ -68,6 +71,7 @@ func _ready() -> void:
 		pecas_no.append(pe)
 		torre_qual.append("")
 		giro_torre.append(0.0)
+		nasce.append(1.0)
 	# Luz só para bonecos e torres: sem ela, de costas para o sol, somem na estrada
 	var frente := DirectionalLight3D.new()
 	frente.rotation_degrees = Vector3(-50, 25, 0)
@@ -193,6 +197,8 @@ func ajusta(altura: float) -> void:
 func limpa() -> void:
 	mortos.clear()
 	rumo.clear()
+	vida_antes.clear()
+	clarao.clear()
 	ferida = 0.0
 
 
@@ -207,6 +213,10 @@ func ouve(ev: Dictionary) -> void:
 			for m in mortos:
 				if m.p.distance_to(ev.p) < 4.0:
 					m.t = 99.0
+		"construiu":
+			for i in D.LUGARES.size():
+				if D.LUGARES[i] == ev.p:
+					nasce[i] = 0.0
 		"chegou":
 			ferida = 1.0
 
@@ -270,6 +280,12 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			_anel(p, 0.40, Color(1.0, 0.75, 0.4, 1.4 if marcado == i else f * 0.55))
 			_mancha(p + Vector3(0, 0.1, 0), 0.32, Color(1.0, 0.75, 0.4, 0.9 if marcado == i else f * 0.4))
 			continue
+		# A torre sobe do chão, passa um pouco do ponto e assenta
+		nasce[i] = minf(nasce[i] + dt * 2.6, 1.0)
+		var n: float = nasce[i] - 1.0
+		var sobe := 1.0 + 2.7 * n * n * n + 1.7 * n * n
+		torres_no[i].scale = Vector3(lerpf(0.8, 1.0, sobe), maxf(sobe, 0.05), lerpf(0.8, 1.0, sobe))
+		pe.scale = torres_no[i].scale
 		var recuo: float = recuos.get(i, 0.0)
 		var apagada: bool = tr.apagada > 0.0
 		match tr.tipo:
@@ -279,10 +295,10 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 					_chama3(p + Vector3(0, y, 0), 0.62 + tr.nivel * 0.12 + recuo * 0.3)
 					_mancha(p + Vector3(0, y + 0.3, 0), 1.0, Color(1.0, 0.42, 0.12, 0.5))
 			"sino":
-				pe.position = p + Vector3(0, 1.66 + tr.nivel * 0.12, 0)
+				pe.position = p + Vector3(0, (1.66 + tr.nivel * 0.12) * sobe, 0)
 				pe.rotation = Vector3(sin(t * 10.0) * recuo * 0.55, 0, 0)
 			"balista":
-				pe.position = p + Vector3(0, 0.92 + tr.nivel * 0.2, 0)
+				pe.position = p + Vector3(0, (0.92 + tr.nivel * 0.2) * sobe, 0)
 				pe.rotation.y = lerp_angle(pe.rotation.y, giro_torre[i], 1.0 - exp(-dt * 14.0))
 				pe.position -= Vector3(sin(pe.rotation.y), 0, cos(pe.rotation.y)) * recuo * 0.14
 		if apagada:
@@ -330,6 +346,14 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		cor = cor.lerp(Color(0.72, 0.6, 1.25), 0.55)
 	if e.queima_tempo > 0.0:
 		cor = cor.lerp(Color(1.5, 0.75, 0.45), 0.5)
+	# Clarão branco em quem apanha
+	if e.vida < vida_antes.get(e.id, e.vida) - e.vida_max * 0.03:
+		clarao[e.id] = 1.0
+	vida_antes[e.id] = e.vida
+	var cl: float = clarao.get(e.id, 0.0)
+	if cl > 0.0:
+		clarao[e.id] = cl - dt * 6.0
+		cor = cor.lerp(Color(3.2, 2.8, 2.4), clampf(cl, 0.0, 1.0) * 0.8)
 	# Quem anda junto não pisa no mesmo lugar
 	p += Vector3(sin(e.id * 2.4), 0, cos(e.id * 1.7)) * (0.15 if e.tipo != "rei" else 0.0)
 	if e.ar:
@@ -367,6 +391,11 @@ func _morto(m: Dictionary) -> void:
 	else:
 		_corpo(m.tipo, x, 0.0, 0.8 * cai, cor, false)
 	if m.t < 0.6:
+		var q: float = m.t / 0.6
+		for i in 7:
+			var a: float = i * 0.9 + m.p.x
+			var d := Vector3(cos(a), 1.1 - q * 1.3, sin(a)) * (0.35 + 0.8 * sqrt(q))
+			_rastro(p + Vector3(0, 0.4, 0) + d * 0.7, p + Vector3(0, 0.4, 0) + d, 0.12 * (1.0 - q), Color(1.0, 0.93, 0.8, 1.4 * (1.0 - q)))
 		_mancha(p + Vector3(0, 0.4 + m.t * 1.4, 0), 0.5, Color(0.3, 1.0, 0.8, 0.9 * (1.0 - m.t / 0.6)))
 
 

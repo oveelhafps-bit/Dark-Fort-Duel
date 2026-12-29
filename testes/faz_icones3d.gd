@@ -24,7 +24,7 @@ func _roda() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	v.add_child(cam)
-	for l in [[Vector3(-35, -40, 0), Color(1.0, 0.86, 0.7), 1.5], [Vector3(-10, 130, 0), Color(1.0, 0.5, 0.25), 1.6], [Vector3(-20, 40, 0), Color(0.6, 0.7, 1.0), 0.6]]:
+	for l in [[Vector3(-35, -40, 0), Color(1.0, 0.90, 0.78), 2.4], [Vector3(-10, 130, 0), Color(1.0, 0.55, 0.3), 2.6], [Vector3(-20, 40, 0), Color(0.7, 0.8, 1.0), 1.4]]:
 		var d := DirectionalLight3D.new()
 		d.rotation_degrees = l[0]
 		d.light_color = l[1]
@@ -38,7 +38,7 @@ func _roda() -> void:
 	chama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	chama.vertex_color_use_as_albedo = true
 	chama.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for nome in ["cao", "corvo", "cavaleiro", "coveiro", "arqueiros", "braseiro", "sino", "balista"]:
+	for nome in ["cao", "corvo", "cavaleiro", "coveiro", "arqueiros", "braseiro", "sino", "balista", "heroi", "forte"]:
 		var g := Node3D.new()
 		v.add_child(g)
 		var poe := func(malha: Mesh, x: Transform3D, m: Material) -> void:
@@ -61,6 +61,9 @@ func _roda() -> void:
 					for l in [-1.0, 1.0]:
 						poe.call(M.pega(d.perna + "_perna"), Transform3D(Basis(Vector3.RIGHT, l * 0.25), Vector3(d.abre * l, d.quadril, 0)), mat)
 				poe.call(M.pega(nome + "_braco"), Transform3D(Basis(), d.ombro), mat)
+		elif nome == "forte":
+			poe.call(M.pega("forte"), Transform3D(Basis(), -P.lugar3(P.D.FORTE)), mat)
+			poe.call(P.malha_chama(), Transform3D(Basis().scaled(Vector3.ONE * 1.25), Vector3(0, 2.62, -0.75)), chama)
 		else:
 			poe.call(M.pega(nome + "_0"), Transform3D(), mat)
 			if nome == "sino":

@@ -17,9 +17,13 @@ var vencedor := -1
 var ordens: Array[Dictionary] = []
 
 
-func poe_rival(lado: int, nivel: String, semente: int) -> void:
-	rivais[lado] = Rival.new(self, lado, nivel, semente)
-	campos[lado].ouro_mult = D.RIVAIS[nivel].ouro
+## "quem" é o nome de um perfil pronto (D.RIVAIS) ou o perfil inteiro.
+func poe_rival(lado: int, quem: Variant, semente: int) -> void:
+	var perfil: Dictionary = D.RIVAIS[quem] if quem is String else quem
+	rivais[lado] = Rival.new(self, lado, perfil, semente)
+	campos[lado].ouro_mult = perfil.ouro
+	if perfil.has("forja"):
+		campos[lado].poe_forja(perfil.forja)
 
 
 func manda(lado: int, ordem: Dictionary) -> bool:

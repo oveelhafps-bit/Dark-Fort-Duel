@@ -12,8 +12,9 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 
 ## Pastas
 - `regras/`: a partida, sem nada de tela. Todos os números estão em `dados.gd`.
-- `jogo/`: tela e toque (`principal.gd`) e desenhos provisórios (`desenho.gd`).
-- `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador) e `fotos.gd` (joga pela tela e tira fotos).
+- `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), peças modeladas (`malhas3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
+- `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd`, `faz_malhas.gd`, `faz_icones3d.gd` e `faz_sons.js`. Mudou um desses, rode de novo.
+- `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` (ritmo da escada de duelos e da forja) e `fotos.gd` (joga pela tela e tira fotos).
 - `fontes/`: Grenze Gotisch e Alegreya Sans, grátis pela licença SIL OFL (textos na pasta).
 
 ## Base para o online
@@ -22,7 +23,7 @@ Toda jogada passa por `duelo.manda()` e fica gravada em `duelo.ordens`. Refazer 
 Antes do online, conferir se o celular e o PC dão o mesmo resultado, porque as contas usam números quebrados.
 
 ## Falta
-Arte pintada, som, evolução entre partidas, gravação do progresso e online.
+Online (duelo contra a gravação de outra pessoa).
 
 ## Celular
 Cada envio para a `main` publica as duas versões (`.github/workflows/construir.yml`):

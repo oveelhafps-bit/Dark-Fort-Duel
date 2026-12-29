@@ -15,10 +15,10 @@ var plano := {}
 var envio := -1
 
 
-func _init(duelo, qual_lado: int, nivel: String, semente: int) -> void:
+func _init(duelo, qual_lado: int, quem: Dictionary, semente: int) -> void:
 	duelo_ref = weakref(duelo)
 	lado = qual_lado
-	perfil = D.RIVAIS[nivel]
+	perfil = quem
 	rng.seed = semente
 
 
@@ -90,7 +90,7 @@ func _luta(duelo, c) -> void:
 	if c.inimigos.size() >= 5 and lider.prog > c.total * 0.3:
 		duelo.manda(lado, {"o": "muralha", "p": c.ponto(lider.prog + 20.0)})
 	# Machucado, recua para se curar; senão, espera o líder um pouco à frente.
-	if c.heroi.vida < D.HEROI.vida * 0.3:
+	if c.heroi.vida < c.heroi_max() * 0.3:
 		duelo.manda(lado, {"o": "mover", "p": D.FORTE + Vector2(-60, 0)})
 	elif lider.prog > c.total * 0.55 and c.heroi.segurando == 0:
 		duelo.manda(lado, {"o": "mover", "p": c.ponto(lider.prog + 60.0)})

@@ -49,6 +49,7 @@ var chama: int = D.CHAMA
 var ouro: int = D.OURO
 var almas := 0
 var ouro_mult := 1.0
+var forja := {}
 var mortes := 0
 var onda := 0
 var tempo := 0.0
@@ -74,6 +75,22 @@ func _init() -> void:
 		_trechos.append(t)
 		total += t
 	total_ar = D.CAMINHO[0].distance_to(D.FORTE)
+
+
+## Melhorias permanentes de quem joga neste campo. Só antes de a partida começar.
+func poe_forja(f: Dictionary) -> void:
+	forja = f.duplicate()
+	chama = D.CHAMA + int(forja.get("forte", 0))
+	ouro = D.OURO + 8 * int(forja.get("cofre", 0))
+	heroi.vida = heroi_max()
+
+
+func forca(id: String) -> float:
+	return 1.0 + D.FORJA_PASSO * forja.get(id, 0)
+
+
+func heroi_max() -> float:
+	return D.HEROI.vida * forca("heroi")
 
 
 ## Ponto do caminho a "d" pixels da entrada. O que sobra de um trecho passa para o próximo.
@@ -146,7 +163,7 @@ func golpe() -> bool:
 	eventos.append({"e": "golpe", "p": heroi.pos})
 	for e in inimigos:
 		if not e.ar and e.pos.distance_to(heroi.pos) <= D.GOLPE.raio:
-			ferir(e, D.GOLPE.dano * pow(1.08, onda), true)
+			ferir(e, D.GOLPE.dano * pow(1.08, onda) * forca("heroi"), true)
 	return true
 
 
@@ -154,6 +171,7 @@ func muralha(p: Vector2) -> bool:
 	if heroi.volta > 0.0 or heroi.muralha > 0.0:
 		return false
 	heroi.muralha = D.MURALHA.espera
+	eventos.append({"e": "muralha", "p": p})
 	muralhas.append({"p": p, "t": D.MURALHA.dura})
 	return true
 
@@ -193,7 +211,8 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 		return
 	e.morto = true
 	mortes += 1
-	eventos.append({"e": "morreu", "p": e.pos, "tipo": e.tipo, "id": e.id})
+	var ev := {"e": "morreu", "p": e.pos, "tipo": e.tipo, "id": e.id, "ouro": 0}
+	eventos.append(ev)
 	# Morto que o coveiro ergueu não paga de novo; enviado pelo rival paga metade e não dá almas.
 	if e.erguido:
 		return
@@ -202,7 +221,8 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 		ganho *= 0.5
 	else:
 		almas += D.INIMIGOS[e.tipo].almas
-	ouro += int(round(ganho))
+	ev.ouro = int(round(ganho))
+	ouro += ev.ouro
 	if not e.ar and e.tipo != "rei":
 		corpos.append({"p": e.pos, "prog": e.prog, "t": D.CORPO_DURA})
 
@@ -228,7 +248,7 @@ func _anda_inimigos(dt: float) -> void:
 			for m in muralhas:
 				if e.pos.distance_to(m.p) <= D.MURALHA.raio:
 					fator = minf(fator, 1.0 - D.MURALHA.lento)
-					ferir(e, D.MURALHA.dano * pow(1.08, onda) * dt, true)
+					ferir(e, D.MURALHA.dano * pow(1.08, onda) * forca("heroi") * dt, true)
 			if e.morto:
 				continue
 		e.preso = false
@@ -314,21 +334,21 @@ func _torres_atiram(dt: float) -> void:
 			t.espera = 0.0
 			continue
 		t.espera += d.espera[t.nivel]
-		var dano: float = d.dano[t.nivel]
+		var dano: float = d.dano[t.nivel] * forca(t.tipo)
 		eventos.append({"e": "tiro", "tipo": t.tipo, "de": p, "p": alvo.pos, "lugar": i})
 		match t.tipo:
 			"braseiro":
 				var centro := alvo.pos
 				for e in inimigos:
 					if not e.morto and not e.ar and e.pos.distance_to(centro) <= d.raio:
-						e.queima = maxf(d.queima[t.nivel], e.queima if e.queima_tempo > 0.0 else 0.0)
+						e.queima = maxf(d.queima[t.nivel] * forca("braseiro"), e.queima if e.queima_tempo > 0.0 else 0.0)
 						e.queima_tempo = d.queima_tempo
 						ferir(e, dano, false)
 			"sino":
 				for e in inimigos:
 					if not e.morto and not e.ar and e.pos.distance_to(p) <= d.alcance[t.nivel]:
 						e.lento = maxf(d.lento[t.nivel], e.lento if e.lento_tempo > 0.0 else 0.0)
-						e.lento_tempo = d.lento_tempo
+						e.lento_tempo = d.lento_tempo * forca("sino")
 						ferir(e, dano, false)
 			_:
 				ferir(alvo, dano, d.fura)
@@ -342,7 +362,7 @@ func _heroi(dt: float) -> void:
 	if h.volta > 0.0:
 		h.volta -= dt
 		if h.volta <= 0.0:
-			h.vida = D.HEROI.vida
+			h.vida = heroi_max()
 			h.pos = D.FORTE + Vector2(0, 80)
 			h.antes = h.pos
 			h.destino = h.pos
@@ -353,14 +373,14 @@ func _heroi(dt: float) -> void:
 		return
 	h.pos = h.pos.move_toward(h.destino, D.HEROI.vel * dt)
 	if h.segurando == 0:
-		h.vida = minf(h.vida + D.HEROI.cura * dt, D.HEROI.vida)
+		h.vida = minf(h.vida + D.HEROI.cura * dt, heroi_max())
 	h.espera = maxf(h.espera - dt, 0.0)
 	if h.espera <= 0.0:
 		var alvo := _alvo(h.pos, D.HEROI.alcance, false)
 		if alvo != null:
 			h.espera = D.HEROI.espera
 			eventos.append({"e": "espada", "de": h.pos, "p": alvo.pos})
-			ferir(alvo, D.HEROI.dano * pow(1.08, onda), false)
+			ferir(alvo, D.HEROI.dano * pow(1.08, onda) * forca("heroi"), false)
 
 
 func anda(dt: float) -> void:

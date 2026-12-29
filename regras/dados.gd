@@ -28,7 +28,7 @@ const VENDA := 0.7
 const ORDEM_TORRES := ["arqueiros", "braseiro", "sino", "balista"]
 const TORRES := {
 	"arqueiros": {
-		"nome": "Arqueiros", "dica": "Rápida, acerta voador", "ar": true, "fura": false,
+		"nome": "Arqueiros", "dica": "Acerta voador", "ar": true, "fura": false,
 		"custo": [70, 60, 110], "dano": [9.0, 15.0, 25.0],
 		"alcance": [165.0, 178.0, 192.0], "espera": [0.55, 0.5, 0.44],
 	},
@@ -98,6 +98,47 @@ const HEROI := {
 const HEROI_INICIO := Vector2(720, 330)
 const GOLPE := {"espera": 14.0, "dano": 75.0, "raio": 115.0}
 const MURALHA := {"espera": 22.0, "dano": 26.0, "raio": 44.0, "lento": 0.5, "dura": 5.0}
+
+## Melhorias que ficam para sempre, pagas com cinzas.
+const FORJA := [
+	{"id": "arqueiros", "nome": "Arqueiros", "dica": "+6% de dano"},
+	{"id": "braseiro", "nome": "Braseiro", "dica": "+6% de dano"},
+	{"id": "sino", "nome": "Sino Maldito", "dica": "+6% dano e tempo"},
+	{"id": "balista", "nome": "Balista", "dica": "+6% de dano"},
+	{"id": "heroi", "nome": "Guardião", "dica": "+6% vida e dano"},
+	{"id": "forte", "nome": "Forte", "dica": "+1 de chama"},
+	{"id": "cofre", "nome": "Cofre", "dica": "+8 ouro no início"},
+]
+const FORJA_MAX := 10
+const FORJA_PASSO := 0.06
+
+## A escada de duelos: cada número tem um rival, um pouco mais forte que o anterior.
+const NOMES_RIVAIS := ["Escudeiro", "Monge Cego", "Barão Negro", "Irmãs do Poço", "Carrasco", "Rainha Pálida",
+	"Bispo de Ferro", "Senhor dos Cães", "Viúva Cinzenta", "Rei Afogado"]
+
+
+static func forja_custo(nivel: int) -> int:
+	return int(round(40.0 * pow(1.32, nivel) / 5.0)) * 5
+
+
+static func rival_do_duelo(n: int) -> Dictionary:
+	var f := clampf((n - 1) / 13.0, 0.0, 1.0)
+	var nomes := NOMES_RIVAIS.size()
+	var volta := int((n - 1) / float(nomes))
+	var forja := {}
+	var pontos := maxi(n - 4, 0) * 2
+	for i in mini(pontos, FORJA.size() * FORJA_MAX):
+		var id: String = FORJA[i % FORJA.size()].id
+		forja[id] = forja.get(id, 0) + 1
+	return {"nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
+		"pensa": lerpf(3.6, 0.8, f), "ouro": lerpf(0.72, 1.2, f), "envia": lerpf(0.25, 1.0, f), "forja": forja}
+
+
+static func premio(n: int, vencedor: int, onda: int) -> int:
+	if vencedor == 0:
+		return 60 + 8 * mini(n, 40)
+	return (30 if vencedor == 2 else 12) + 2 * onda + 2 * mini(n, 40)
+
 
 const RIVAIS := {
 	"facil": {"nome": "Escudeiro", "pensa": 3.2, "ouro": 0.8, "envia": 0.35},

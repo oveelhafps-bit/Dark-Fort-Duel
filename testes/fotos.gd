@@ -3,6 +3,7 @@ extends SceneTree
 ## Rodar: godot --path . --position 5000,5000 -s res://testes/fotos.gd -- C:/pasta
 
 const D = preload("res://regras/dados.gd")
+const Progresso = preload("res://jogo/progresso.gd")
 
 var pasta := "user://"
 var cena
@@ -54,6 +55,9 @@ func adianta(segundos: float) -> void:
 
 func _roda() -> void:
 	await process_frame
+	# Nunca mexe no progresso de quem joga neste PC
+	Progresso.arquivo = "user://teste_%d.json" % OS.get_process_id()
+	DirAccess.remove_absolute(Progresso.arquivo)
 	cena = load("res://jogo/principal.tscn").instantiate()
 	root.add_child(cena)
 	await process_frame
@@ -65,8 +69,25 @@ func _roda() -> void:
 		cena.duelo.anda()
 	await adianta(50)
 	await foto("1_menu")
-	await toca(cena._r_nivel(1).get_center())
-	confere("começa contra o rival normal", cena.estado == "jogo" and cena.nivel == "normal")
+	await toca(cena.R_DEPOIS.get_center())
+	confere("não pula rival", cena.numero == 1)
+	await toca(cena.R_SOM.get_center())
+	confere("desliga o som", not cena.progresso.som and AudioServer.is_bus_mute(0))
+	await toca(cena.R_SOM.get_center())
+	confere("liga o som", cena.progresso.som and not AudioServer.is_bus_mute(0) and cena.som._musica.playing)
+	cena.progresso.cinzas = 100
+	await toca(cena.R_FORJA.get_center())
+	await foto("1b_forja")
+	await toca(cena._r_forja(4).get_center())
+	await toca(cena._r_forja(5).get_center())
+	await toca(cena._r_forja(0).get_center())
+	confere("forja cobra e recusa sem cinzas", cena.progresso.nivel("heroi") == 1 and cena.progresso.nivel("forte") == 1 and cena.progresso.nivel("arqueiros") == 0 and cena.progresso.cinzas == 20)
+	var lido := Progresso.new()
+	confere("progresso fica guardado", lido.cinzas == 20 and lido.nivel("heroi") == 1)
+	await toca(cena._r_forja(7).get_center())
+	await toca(cena.R_LUTAR.get_center())
+	confere("começa o duelo 1", cena.estado == "jogo" and cena.numero == 1)
+	confere("melhoria vale na partida", cena.duelo.campos[0].chama == 21 and cena.duelo.campos[0].heroi.vida > 250.0)
 	var c = cena.duelo.campos[0]
 	await toca(cena._p_lugar(4))
 	confere("abre o menu de construir", cena.menu_lugar == 4)
@@ -102,7 +123,7 @@ func _roda() -> void:
 	# O rival é sorteado: às vezes o herói está caído nesta hora
 	print("herói caído antes dos poderes: ", c.heroi.volta > 0.0)
 	c.heroi.volta = 0.0
-	c.heroi.vida = D.HEROI.vida
+	c.heroi.vida = c.heroi_max()
 	await toca(cena.R_MURALHA)
 	confere("mira a muralha", cena.mirando)
 	await toca(cena._p_px(Vector2(480, 300)))
@@ -117,7 +138,7 @@ func _roda() -> void:
 	for i in 10:
 		await process_frame
 	confere("pausa para o jogo", cena.estado == "pausa" and cena.duelo.passo == passo)
-	await toca(cena._r_fim(0).get_center())
+	await toca(cena._r_final(0).get_center())
 	confere("continua", cena.estado == "jogo")
 	c.chama = 20
 	while cena.duelo.vencedor == -1 and not c.inimigos.any(func(e): return e.tipo == "rei" and e.prog > 420.0):
@@ -142,15 +163,31 @@ func _roda() -> void:
 	for i in 5:
 		await process_frame
 	confere("chega ao fim", cena.estado == "fim")
+	confere("ganha cinzas", cena.progresso.cinzas > 20 and Progresso.new().cinzas == cena.progresso.cinzas)
 	await foto("7_fim")
-	await toca(cena._r_fim(1).get_center())
+	await toca(cena._r_final(2).get_center())
 	confere("volta ao menu", cena.estado == "menu")
+	# Vitória libera o duelo seguinte
+	cena.comeca(1)
+	var lib: int = cena.progresso.liberado
+	cena.duelo.campos[1].chama = 0
+	cena.duelo.anda()
+	for i in 40:
+		await process_frame
+	confere("vitória libera o próximo", cena.estado == "fim" and cena.progresso.liberado == lib + (1 if lib == 1 else 0))
+	await foto("7b_vitoria")
+	await toca(cena._r_final(0).get_center())
+	confere("vai para o próximo duelo", cena.estado == "jogo" and cena.numero == 2)
+	await toca(cena.R_PAUSA.get_center())
+	await foto("7c_pausa")
+	await toca(cena._r_final(2).get_center())
+	confere("desiste e volta", cena.estado == "menu")
 	# Celular comprido (20:9) e tablet (4:3)
 	for f in [[Vector2i(1600, 720), "8_comprido"], [Vector2i(1024, 768), "9_tablet"]]:
 		root.size = f[0]
 		for i in 5:
 			await process_frame
-		await toca(cena._r_nivel(0).get_center())
+		await toca(cena.R_LUTAR.get_center())
 		confere("toque certo em " + f[1], cena.estado == "jogo")
 		await adianta(25)
 		await foto(f[1])
@@ -159,7 +196,7 @@ func _roda() -> void:
 	root.size = Vector2i(844, 390)
 	for i in 5:
 		await process_frame
-	await toca(cena._r_nivel(0).get_center())
+	await toca(cena.R_LUTAR.get_center())
 	confere("toque certo no iPhone deitado", cena.estado == "jogo")
 	await adianta(20)
 	await toca(cena._p_lugar(4))
@@ -169,5 +206,6 @@ func _roda() -> void:
 		await process_frame
 	confere("em pé: pausa e pede para girar", cena.em_pe and cena.estado == "pausa")
 	await foto("11_em_pe")
+	DirAccess.remove_absolute(Progresso.arquivo)
 	print("TELA: %d erros" % erros)
 	quit(1 if erros > 0 else 0)
