@@ -38,11 +38,16 @@ var baixo := 720.0
 
 var duelo: Duelo
 var numero := 1
+## Duelo no Difícil: escolha do menu e o que a partida de agora é (rival.dificil)
+var dificil := false
+## O herói aberto na tela do treino, e o que ele aprendeu na partida que acabou
+var aluno := "guardiao"
+var licao := {}
 ## Os testes que adiantam o relógio desligam a escolha das relíquias
 var reliquias := true
 var rival := {}
 var ganho := {}
-var estado := "menu"  # menu, forja, online, missoes, modos, herois, jogo, escolha, pausa, fim
+var estado := "menu"  # menu, forja, online, missoes, modos, herois, treino, jogo, escolha, pausa, fim
 var progresso: Progresso
 var som: Som
 var rede: Rede
@@ -207,7 +212,7 @@ func _prepara_demo() -> void:
 func comeca(n: int, qual := "duelo") -> void:
 	online = false
 	_escolhe(n)
-	rival = D.rival_do_duelo(numero)
+	rival = D.rival_do_duelo(numero, dificil and qual == "duelo")
 	recibo = ""
 	pontos_fim = ""
 	match qual:
@@ -218,6 +223,7 @@ func comeca(n: int, qual := "duelo") -> void:
 		_: duelo = Duelo.new(rival.mapa)
 	duelo.campos[0].poe_forja(progresso.forja)
 	duelo.campos[0].poe_heroi(progresso.heroi)
+	duelo.campos[0].poe_treino(progresso.treino_de(progresso.heroi)[0], progresso.treino[progresso.heroi].dons)
 	if qual != "semfim":
 		duelo.poe_rival(1, rival, randi())
 	duelo.liga_reliquias(reliquias, reliquias and qual != "semfim" and numero >= D.RELIQUIA_RIVAL, randi())
@@ -300,7 +306,7 @@ func _abre_online() -> void:
 
 
 func _mostra_aba() -> void:
-	_busca("/painel" if aba == "duelos" else "/semfim/painel")
+	_busca("/semfim/painel" if aba == "semfim" else "/painel")
 
 
 func _com_conta(mais := {}) -> Dictionary:
@@ -353,17 +359,21 @@ func _troca_nome() -> void:
 
 
 func _procura_rival() -> void:
-	var r := await _busca("/rival", {"versao": D.VERSAO})
+	var guerra := aba == "guerra"
+	var r := await _busca("/rival", {"versao": D.VERSAO_GUERRA if guerra else D.VERSAO})
 	if r.is_empty():
 		return
-	var mapa := clampi(int(r.get("mapa", 0)), 0, D.MAPAS.size() - 1)
+	var mapa := D.MAPA_GUERRA if guerra else clampi(int(r.get("mapa", 0)), 0, D.MAPAS.size() - 1)
 	var g = r.get("rival")
-	var lista := Gravacao.le(str(g.get("ordens", "")), mapa) if g is Dictionary else []
+	var lista := Gravacao.le(str(g.get("ordens", "")), mapa, guerra) if g is Dictionary else []
 	online = true
 	bilhete = str(r.get("bilhete", ""))
 	pontos_fim = ""
-	duelo = Duelo.new(mapa)
+	duelo = Guerra.new() if guerra else Duelo.new(mapa)
 	duelo.campos[0].poe_forja(progresso.forja)
+	# Na Guerra a gravação diz o herói; os níveis de treino ficam de fora para os dois
+	if guerra:
+		duelo.campos[0].poe_heroi(progresso.heroi)
 	if lista.is_empty():
 		# Ninguém gravou ainda: o computador entra no lugar, e a pessoa fica sabendo
 		rival = D.rival_do_duelo(progresso.liberado)
@@ -374,6 +384,8 @@ func _procura_rival() -> void:
 	else:
 		rival = {"nome": str(g.get("nome", "")).left(40), "mapa": mapa, "rosto": clampi(int(g.get("rosto", 1)), 1, 10), "pontos": int(g.get("pontos", 0))}
 		duelo.poe_gravacao(1, lista, clampi(int(g.get("fim", 0)), 0, 20000), Gravacao.le_forja(g.get("forja")))
+		if guerra and g.get("forja") is Dictionary:
+			duelo.campos[1].poe_heroi(D.ORDEM_HEROIS[clampi(int(g.forja.get("quem", 0)), 0, 2)])
 	estado = "jogo"
 	_limpa()
 	som.toca("onda", 0.0)
@@ -388,8 +400,12 @@ func _manda_resultado(vencedor: int) -> void:
 		return
 	_mandando = true
 	pontos_fim = "Guardando o resultado..."
-	var d := _com_conta({"bilhete": este, "versao": D.VERSAO, "vencedor": vencedor, "fim": duelo.passo,
-		"forja": progresso.forja.duplicate(), "ordens": Gravacao.escreve(duelo.ordens, 0)})
+	var guerra: bool = duelo.modo == "guerra"
+	var forja: Dictionary = progresso.forja.duplicate()
+	if guerra:
+		forja["quem"] = D.ORDEM_HEROIS.find(duelo.campos[0].heroi_tipo)
+	var d := _com_conta({"bilhete": este, "versao": D.VERSAO_GUERRA if guerra else D.VERSAO, "vencedor": vencedor, "fim": duelo.passo,
+		"forja": forja, "ordens": Gravacao.escreve(duelo.ordens, 0)})
 	var contra: int = rival.get("pontos", 0)
 	var texto := "Sem conexão: este duelo não valeu pontos"
 	for vez in 3:
@@ -562,13 +578,16 @@ func _acaba() -> void:
 	if duelo.modo == "semfim":
 		ganho = progresso.fecha_semfim(duelo.onda)
 		_fecha_semfim(duelo.onda, duelo.campos[0].mortes)
+	elif online:
+		ganho = progresso.premia(duelo.vencedor, mini(duelo.onda, D.TOTAL_ONDAS))
+		_manda_resultado(duelo.vencedor)
 	elif duelo.modo == "guerra":
 		ganho = progresso.premia(duelo.vencedor, mini(duelo.onda, D.TOTAL_ONDAS), numero)
-	elif online:
-		ganho = progresso.premia(duelo.vencedor, duelo.onda)
-		_manda_resultado(duelo.vencedor)
+	elif rival.get("dificil", false):
+		ganho = progresso.fecha_dificil(numero, duelo.vencedor, duelo.onda)
 	else:
 		ganho = progresso.fecha(numero, duelo.vencedor, duelo.onda)
+	licao = progresso.treina(duelo.campos[0].heroi_tipo, D.treino_premio(duelo.onda, duelo.vencedor == 0))
 	missoes_fim = progresso.conta_missoes(duelo)
 	som.toca("vitoria" if duelo.vencedor == 0 or ganho.get("recorde", false) else "derrota", 0.0)
 	menu_lugar = -1
@@ -576,7 +595,7 @@ func _acaba() -> void:
 
 
 func _no_menu() -> bool:
-	return estado in ["menu", "forja", "online", "missoes", "modos", "herois"]
+	return estado in ["menu", "forja", "online", "missoes", "modos", "herois", "treino"]
 
 
 ## Quem luta por você, com o artigo: "O Guardião", "A Arqueira".
@@ -688,7 +707,7 @@ func _ouve(c: Campo, lado: int) -> void:
 				_efeito("rajada", ev.p, 0.8, {"pontos": ev.pontos})
 				tremor = maxf(tremor, 3.0)
 			"nevasca":
-				_efeito("nevasca", ev.p, 0.9)
+				_efeito("nevasca", ev.p, 0.9, {"raio": ev.raio})
 				clarao_cor = Color(0.45, 0.8, 1.0)
 				clarao_t = 0.7
 				tremor = maxf(tremor, 4.0)
@@ -709,7 +728,7 @@ func _ouve(c: Campo, lado: int) -> void:
 				else:
 					_efeito("queda", ev.p, 1.2, {"raio": 2.4, "cor": Partida3D.COR_PRECE[ev.id]})
 			"golpe":
-				_efeito("golpe", ev.p, 0.6)
+				_efeito("golpe", ev.p, 0.6, {"raio": ev.raio})
 				tremor = 6.0
 			"construiu":
 				_efeito("poeira", ev.p, 0.6)
@@ -765,6 +784,13 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				lento_t = LENTO_DURA
 				_avisa({"rainha": "A ", "viuva": "A ", "irmas": "As "}.get(ev.tipo, "O ") + D.INIMIGOS[ev.tipo].nome + (" caíram!" if ev.tipo == "irmas" else " caiu!"), 3.0)
 				som.toca("golpe", 0.0)
+		"furioso":
+			clarao_cor = Color(1.0, 0.2, 0.08)
+			clarao_t = 1.0
+			tremor = 10.0
+			som.toca("rei", 0.0)
+			if vendo == 0:
+				_efeito("queda", ev.p, 1.4, {"raio": 3.0, "cor": Color(1.0, 0.22, 0.08)})
 		"vem_poder":
 			if ev.has("chefe"):
 				entrada = {}
@@ -803,7 +829,7 @@ func _mostra_poder(ev: Dictionary) -> void:
 	tremor = maxf(tremor, 4.0)
 	if ev.has("de"):
 		# A cor é a de quem tem este poder: no Sem Fim, o chefe em campo pode não ser mais o da vez
-		var cor: Color = Partida3D.COR_RIVAL[D.RIVAIS_EM_CAMPO.filter(func(q): return D.INIMIGOS[q].poder == ev.id)[0]]
+		var cor: Color = Partida3D.COR_RIVAL[D.dono_do_poder(ev.id)]
 		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": cor})
 		clarao_cor = cor
 		clarao_t = 1.0
@@ -812,7 +838,10 @@ func _mostra_poder(ev: Dictionary) -> void:
 			"gelo": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 1.5})
 			"teia", "machado": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 0.8})
 			"imposto": _efeito("fio", ev.de, 0.9, {"de": ev.p, "cor": Color(1.0, 0.78, 0.25), "alto": 1.6})
-			"cego", "mare": _efeito("praga", ev.de, 1.3, {"raio": 9.0, "cor": cor, "so_anel": true})
+			"execucao":
+				for q in ev.onde:
+					_efeito("fio", q, 0.9, {"de": ev.de, "cor": cor, "alto": 1.4})
+			"cego", "mare", "inverno", "ressaca", "sumico": _efeito("praga", ev.de, 1.3, {"raio": 9.0, "cor": cor, "so_anel": true})
 			"choro", "ferro":
 				# Um fio para cada um dos seis mais perto dele
 				var perto := duelo.campos[0].inimigos.filter(func(x): return not D.CHEFES.has(x.tipo) and not x.sumido)
@@ -832,7 +861,18 @@ func _mostra_poder(ev: Dictionary) -> void:
 			_efeito("praga", ev.p, 0.8, {"raio": 1.6, "cor": Color(0.85, 0.85, 1.0)})
 		"imposto":
 			_efeito("praga", ev.p, 0.9, {"raio": 2.2, "cor": Color(1.0, 0.8, 0.3)})
-		"guarda", "caes":
+		"avareza":
+			_efeito("praga", ev.p, 0.9, {"raio": 2.2, "cor": Color(1.0, 0.8, 0.3)})
+		"milagre":
+			_efeito("queda", ev.p, 1.2, {"raio": 2.4, "cor": Color(1.0, 0.9, 0.5)})
+		"inverno":
+			for i in duelo.campos[0].torres.size():
+				if duelo.campos[0].torres[i] != null:
+					_efeito("praga", duelo.campos[0].lugares[i], 0.9, {"raio": 1.3, "cor": Color(0.6, 0.9, 1.0)})
+		"casulo", "ressaca":
+			for e in duelo.campos[0].inimigos:
+				_efeito("praga", e.pos, 0.7, {"raio": 0.8, "cor": Color(0.95, 0.95, 1.0) if ev.id == "casulo" else Color(0.3, 0.8, 1.0)})
+		"guarda", "caes", "poco", "uivo":
 			_efeito("praga", ev.p if ev.has("de") else duelo.campos[0].ponto(60.0), 0.9, {"raio": 1.8, "cor": Color(0.7, 0.35, 1.0)})
 		"ferro", "mare":
 			for e in duelo.campos[0].inimigos:
@@ -943,8 +983,8 @@ func _desenha_hud() -> void:
 		_desenha_online()
 		_desenha_toque()
 		return
-	if estado in ["missoes", "modos", "herois"]:
-		{"missoes": _desenha_missoes, "modos": _desenha_modos, "herois": _desenha_herois}[estado].call()
+	if estado in ["missoes", "modos", "herois", "treino"]:
+		{"missoes": _desenha_missoes, "modos": _desenha_modos, "herois": _desenha_herois, "treino": _desenha_treino}[estado].call()
 		_desenha_toque()
 		return
 	if estado == "fim":
@@ -1087,12 +1127,14 @@ var _canto: GradientTexture2D
 
 ## Embaixo do nome do rival: o golpe dele que está valendo agora, e a barrinha do tempo que falta.
 func _desenha_feitico(c: Campo) -> void:
+	var quantos := 0
 	for id in c.feitico:
 		var d := D.poder(id)
-		var r := Rect2(R_RIVAL.position + Vector2(0, 56), Vector2(R_RIVAL.size.x, 34))
+		var r := Rect2(R_RIVAL.position + Vector2(0, 56 + 38 * quantos), Vector2(R_RIVAL.size.x, 34))
 		_vidro(r, 17, Color(0.72, 0.42, 1.0, 0.7), 1.0, Color(0.13, 0.05, 0.2, 0.82))
 		_meio(r.get_center() + Vector2(0, 5), d.nome, 24, PAPEL, f_forte)
 		hud.draw_rect(Rect2(r.position.x + 16, r.end.y - 6, (r.size.x - 32) * clampf(c.feitico[id] / d.dura, 0.0, 1.0), 3), Color(0.75, 0.45, 1.0))
+		quantos += 1
 
 
 func _desenha_sombras() -> void:
@@ -1420,11 +1462,26 @@ func _r_modo(i: int) -> Rect2:
 
 
 func _r_heroi(i: int) -> Rect2:
-	return Rect2(160 + i * 326, 116, 308, 500)
+	return Rect2(160 + i * 326, 106, 308, 480)
+
+
+## Embaixo de cada herói: abre o treino dele
+func _r_treinar(i: int) -> Rect2:
+	return Rect2(160 + i * 326, 600, 308, 66)
+
+
+## Os dois dons de cada linha do treino
+func _r_dom(i: int, k: int) -> Rect2:
+	return Rect2(_x_online() + k * 292, 212 + i * 158, 280, 104)
+
+
+## Normal e Difícil, ao lado da galeria
+func _r_grau(k: int) -> Rect2:
+	return Rect2(coluna() + 492, 424 + k * 56, 158, 50)
 
 
 func _r_aba(i: int) -> Rect2:
-	return Rect2(_x_online() + 262 + i * 158, 34, 150, 54)
+	return Rect2(_x_online() + 206 + i * 124, 34, 118, 54)
 
 
 func _r_missao(i: int) -> Rect2:
@@ -1453,7 +1510,10 @@ func _veu(a: float) -> void:
 
 ## Troca o duelo do menu; a pintura do mapa entra por cima da outra.
 func _escolhe(n: int) -> void:
-	numero = clampi(n, 1, progresso.liberado)
+	var qual := clampi(n, 1, progresso.liberado)
+	if qual != numero or not progresso.tem_dificil(qual):
+		dificil = false
+	numero = qual
 	_pinta(_retrato(numero))
 
 
@@ -1481,7 +1541,7 @@ func _desenha_fundo() -> void:
 	var leitura := 0
 	if estado == "menu" or (estado == "fim" and duelo.vencedor != 0):
 		leitura = -1
-	elif estado == "fim" or estado == "online":
+	elif estado in ["fim", "online", "treino"]:
 		leitura = 1
 	var tela := get_viewport_rect().size
 	for par in [[pintura_antes, 1.0], [pintura, smoothstep(0.0, 1.0, pintura_t)]]:
@@ -1648,8 +1708,38 @@ func _desenha_galeria() -> void:
 			_cadeado(r.get_center(), 1.0, Color(PAPEL, 0.75))
 		else:
 			_contornado(r.position + Vector2(9, 24), _romano(n), 19, PAPEL if este else PAPEL.darkened(0.2))
-			if n < progresso.liberado:
+			if progresso.coroas.has(n):
+				_coroa(Vector2(r.end.x - 19, r.end.y - 14), 1.0)
+			elif n < progresso.liberado:
 				A.chama(hud, Vector2(r.end.x - 15, r.end.y - 6), 13, t + n)
+
+
+## Coroa de quem venceu este rei no Difícil.
+func _coroa(p: Vector2, e: float) -> void:
+	A.brilho(hud, p, 24 * e, Color(1.0, 0.6, 0.15, 0.6))
+	var pts := PackedVector2Array()
+	for q in [Vector2(-13, 8), Vector2(-15, -7), Vector2(-7, -1), Vector2(0, -12), Vector2(7, -1), Vector2(15, -7), Vector2(13, 8)]:
+		pts.append(p + q * e)
+	hud.draw_colored_polygon(pts, Color("ffcf5a"))
+	pts.append(pts[0])
+	hud.draw_polyline(pts, Color(0.22, 0.09, 0.02), 2.0 * e, true)
+
+
+## Normal ou Difícil. O Difícil de cada rei abre quando ele é vencido.
+func _desenha_grau() -> void:
+	if numero > D.ESCADA.size():
+		return
+	var aberto := progresso.tem_dificil(numero)
+	for k in 2:
+		var sou := dificil == (k == 1)
+		var r := _aperta(_r_grau(k))
+		_vidro(r, 17, Color(A.FOGO_CLARO, 0.9) if sou else LINHA, 1.0, Color(0.42, 0.07, 0.03, 0.9) if sou and k == 1 else (Color(0.30, 0.12, 0.05, 0.88) if sou else Color(0.055, 0.05, 0.085, 0.74)))
+		var preso := k == 1 and not aberto
+		_meio(r.get_center() + Vector2(12 if k == 1 else 0, 9), ["Normal", "Difícil"][k], 25, APAGADO if preso else (PAPEL if sou else PAPEL.darkened(0.15)), f_forte)
+		if preso:
+			_cadeado(r.position + Vector2(29, 26), 0.8, Color(PAPEL, 0.6))
+		elif k == 1:
+			_coroa(r.position + Vector2(29, 27), 0.85)
 
 
 func _desenha_menu() -> void:
@@ -1666,13 +1756,14 @@ func _desenha_menu() -> void:
 	hud.draw_circle(Vector2(x + 14 + f_forte.get_string_size("Duelo " + _romano(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 280), 3, Color(PAPEL, 0.6 * some))
 	_esquerda(Vector2(x + 28 + f_forte.get_string_size("Duelo " + _romano(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 288), D.TODOS[r.mapa].nome, 26, Color(PAPEL.darkened(0.12), some), f_forte)
 	_esquerda(Vector2(x - 2, 352), r.nome, tam, Color(PAPEL, some), f_titulo)
-	var gp := D.poder(r.poder)
+	var gp: Dictionary = D.FURIAS[(numero - 1) % D.FURIAS.size()] if dificil else D.poder(r.poder)
 	_esquerda(Vector2(x, 387), gp.nome + ":", 23, Color(A.FOGO_CLARO, some), f_forte)
 	_esquerda(Vector2(x + 8 + f_forte.get_string_size(gp.nome + ":", HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x, 387), gp.dica, 23, Color(PAPEL.darkened(0.1), some), f_forte)
 	# Fio que separa o rival da galeria
 	hud.draw_polygon(PackedVector2Array([Vector2(coluna(), 402), Vector2(coluna() + 472, 402), Vector2(coluna() + 472, 404), Vector2(coluna(), 404)]),
 		PackedColorArray([Color(A.FOGO, 0.9), Color(A.FOGO, 0), Color(A.FOGO, 0), Color(A.FOGO, 0.9)]))
 	_desenha_galeria()
+	_desenha_grau()
 	_aceso(R_LUTAR, "Lutar", 58, f_titulo)
 	_quadrado(R_MODOS, "guerra", "Modos", true)
 	_desenha_chip_heroi()
@@ -1702,7 +1793,9 @@ func _desenha_chip_heroi() -> void:
 	_quadro(foto, 15, tx, _corta(tx, foto.size, FOCO_HEROI[progresso.heroi], 1.5))
 	_vidro(foto, 15, Color(COR_HEROI[progresso.heroi], 0.9), 1.0, Color(0, 0, 0, 0))
 	_texto(r.position + Vector2(106, 46), h.nome, 28, PAPEL, f_forte)
-	_texto(r.position + Vector2(106, 74), "Trocar herói", 22, A.FOGO_CLARO, f_forte)
+	_texto(r.position + Vector2(106, 74), "Nível %d" % progresso.treino_de(progresso.heroi)[0], 23, A.FOGO_CLARO, f_forte)
+	if progresso.falta_dom(progresso.heroi):
+		_sinal(R_HEROI)
 
 
 const ARTE_HEROI := {"guardiao": "carta_guardiao.jpg", "arqueira": "heroi_arqueira.jpg", "mago": "heroi_mago.jpg"}
@@ -1757,7 +1850,59 @@ func _desenha_herois() -> void:
 		_meio(Vector2(x, r.end.y - 22), s, 25, COR_HEROI[id].lightened(0.3) if meu else (A.FOGO_CLARO if tem else VERMELHO.lightened(0.25)), f_forte)
 		if not tem:
 			_cadeado(Vector2(x, r.position.y + 150), 3.0, Color(PAPEL, 0.8))
-	_meio(Vector2(640, 662), "Nos duelos online quem luta é sempre o Guardião", 25, PAPEL.darkened(0.15), f_forte)
+			continue
+		var b := _aperta(_r_treinar(i))
+		_vidro(b, 18, Color(COR_HEROI[id], 0.75), 1.0, Color(0.055, 0.05, 0.085, 0.86))
+		var tr := progresso.treino_de(id)
+		_texto(b.position + Vector2(20, 32), "Nível %d" % tr[0], 27, PAPEL, f_forte)
+		_texto(b.position + Vector2(b.size.x - 20 - f_forte.get_string_size("Treino", HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x, 32), "Treino", 25, COR_HEROI[id].lightened(0.3), f_forte)
+		_barra(Rect2(b.position + Vector2(20, 44), Vector2(b.size.x - 40, 10)), 1.0 if tr[0] >= D.TREINO_MAX else tr[1] / float(D.treino_custo(tr[0])), COR_HEROI[id])
+		if progresso.falta_dom(id):
+			_sinal(_r_treinar(i))
+	_meio(Vector2(640, 702), "Nos duelos online quem luta é sempre o Guardião", 23, PAPEL.darkened(0.15), f_forte)
+
+
+func _barra(r: Rect2, parte: float, cor: Color) -> void:
+	_vidro(r, int(r.size.y / 2.0), LINHA, 1.0, Color(0, 0, 0, 0.55), Color(0, 0, 0, 0), 0)
+	if parte > 0.0:
+		_vidro(Rect2(r.position, Vector2(maxf(r.size.x * minf(parte, 1.0), r.size.y), r.size.y)), int(r.size.y / 2.0), Color(0, 0, 0, 0), 1.0, cor, Color(0, 0, 0, 0), 0)
+
+
+## O treino de um herói: nível, experiência e os três dons, cada um com duas escolhas.
+func _desenha_treino() -> void:
+	_desenha_pintura(0.0, 1)
+	_desenha_brasas()
+	_volta_topo()
+	var x := _x_online()
+	var cor: Color = COR_HEROI[aluno]
+	var tr := progresso.treino_de(aluno)
+	_esquerda(Vector2(x - 2, 84), D.HEROIS[aluno].nome, 78, A.FOGO_CLARO, f_titulo)
+	_esquerda(Vector2(x, 126), "Nível %d" % tr[0], 32, PAPEL, f_forte)
+	var falta := "Nível máximo" if tr[0] >= D.TREINO_MAX else "%d de %d para o próximo" % [tr[1], D.treino_custo(tr[0])]
+	_esquerda(Vector2(x + 572 - f_forte.get_string_size(falta, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, 126), falta, 24, PAPEL.darkened(0.12), f_forte)
+	_barra(Rect2(x, 140, 572, 14), 1.0 if tr[0] >= D.TREINO_MAX else tr[1] / float(D.treino_custo(tr[0])), cor)
+	for i in 3:
+		var tem: bool = tr[0] >= D.TREINO_DONS[i]
+		var qual: int = progresso.treino[aluno].dons[i]
+		var titulo_ := "Nível %d" % D.TREINO_DONS[i]
+		_esquerda(Vector2(x, _r_dom(i, 0).position.y - 10), titulo_, 24, cor.lightened(0.25) if tem else APAGADO, f_forte)
+		var recado := "escolha um" if tem and qual < 0 else ("" if tem else "ainda não aprendeu")
+		_esquerda(Vector2(x + 12 + f_forte.get_string_size(titulo_, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, _r_dom(i, 0).position.y - 10), recado, 24, A.FOGO_CLARO if tem else APAGADO, f_forte)
+		for k in 2:
+			var d: Dictionary = D.DONS[aluno][i][k]
+			var r := _r_dom(i, k)
+			r.position.x += 40.0 * (1.0 - _surge(i * 2 + k))
+			r = _aperta(r)
+			var meu := qual == k
+			var chama_ := tem and qual < 0
+			_vidro(r, 18, Color(cor.lightened(0.2), 0.95) if meu else (Color(A.FOGO_CLARO, 0.45 + 0.35 * sin(t * 4.0)) if chama_ else LINHA), 1.0,
+				Color(cor.r * 0.24, cor.g * 0.24, cor.b * 0.24, 0.92) if meu else Color(0.045, 0.04, 0.07, 0.86 if tem else 0.70), Color(cor, 0.35) if meu else Color(0, 0, 0, 0.5), 14)
+			_texto(r.position + Vector2(20, 45), d.nome, 32, PAPEL if tem else APAGADO, f_forte)
+			_texto(r.position + Vector2(20, 78), d.dica, _cabe(d.dica, f_forte, 24, r.size.x - 36), PAPEL.darkened(0.12) if tem else APAGADO, f_forte)
+			if not tem:
+				_cadeado(Vector2(r.end.x - 26, r.position.y + 32), 0.9, Color(PAPEL, 0.5))
+	_esquerda(Vector2(x, 676), "Cada nível dá 4% de vida e dano. Vale fora do Online.", 24, PAPEL.darkened(0.12), f_forte)
+	_esquerda(Vector2(x, 704), "Pode trocar os dons quando quiser.", 24, PAPEL.darkened(0.12), f_forte)
 
 
 ## Brasa no canto do botão: tem coisa esperando ali.
@@ -1892,6 +2037,8 @@ func _volta_topo() -> void:
 	_texto(volta.position + Vector2(50, 35), "Voltar", 25, PAPEL, f_forte)
 
 
+const ABAS := ["duelos", "guerra", "semfim"]
+
 func _desenha_online() -> void:
 	_desenha_pintura(0.0, 1)
 	_desenha_brasas()
@@ -1900,10 +2047,10 @@ func _desenha_online() -> void:
 	_esquerda(Vector2(x - 2, 84), "Online", 80, A.FOGO_CLARO, f_titulo)
 	var escuro := Color(0.045, 0.04, 0.07, 0.80)
 	if rol.fase != "convite":
-		for i in 2:
-			var sou: bool = aba == ["duelos", "semfim"][i]
+		for i in 3:
+			var sou: bool = aba == ABAS[i]
 			_vidro(_r_aba(i), 18, Color(A.FOGO_CLARO, 0.85) if sou else LINHA, 1.0, Color(0.30, 0.12, 0.05, 0.88) if sou else escuro)
-			_meio(_r_aba(i).get_center() + Vector2(0, 9), ["Duelos", "Sem Fim"][i], 26, PAPEL if sou else PAPEL.darkened(0.2), f_forte)
+			_meio(_r_aba(i).get_center() + Vector2(0, 9), ["Duelos", "Guerra", "Sem Fim"][i], 25, PAPEL if sou else PAPEL.darkened(0.2), f_forte)
 	if rol.fase == "convite":
 		_vidro(Rect2(x, 116, 572, 256), 20, LINHA, 1.0, escuro)
 		var y := 164.0
@@ -1919,13 +2066,13 @@ func _desenha_online() -> void:
 		var nome := str(eu.get("nome", ""))
 		_texto(Vector2(x + 96, 160), nome, _cabe(nome, f_forte, 30, 290), PAPEL, f_forte)
 		var posto := int(eu.get("lugar", 0))
-		var feito_ := "%d pontos" % int(eu.get("pontos", 0)) if aba == "duelos" else ("Onda %d" % int(eu.get("onda", 0)) if int(eu.get("onda", 0)) > 0 else "Ainda não jogou")
+		var feito_ := "%d pontos" % int(eu.get("pontos", 0)) if aba != "semfim" else ("Onda %d" % int(eu.get("onda", 0)) if int(eu.get("onda", 0)) > 0 else "Ainda não jogou")
 		_texto(Vector2(x + 96, 196), feito_ + ("  -  %dº lugar" % posto if posto > 0 else ""), 25, A.FOGO_CLARO, f_forte)
 		if rol.fase == "pronto":
 			_botao(R_NOME, "Outro nome")
 	_vidro(Rect2(x, 234, 572, 340), 20, LINHA, 1.0, escuro)
 	if rol.melhores.is_empty() and rol.fase == "pronto":
-		_meio(Vector2(x + 286, 392), "Ninguém pontuou ainda." if aba == "duelos" else "Ninguém jogou ainda.", 29, PAPEL, f_forte)
+		_meio(Vector2(x + 286, 392), "Ninguém pontuou ainda." if aba != "semfim" else "Ninguém jogou ainda.", 29, PAPEL, f_forte)
 		_meio(Vector2(x + 286, 428), "O primeiro lugar está livre!", 26, A.FOGO_CLARO, f_forte)
 	for i in mini(rol.melhores.size(), 8):
 		var m: Dictionary = rol.melhores[i]
@@ -1938,10 +2085,10 @@ func _desenha_online() -> void:
 		_rosto(Rect2(x + 60, r.position.y + 2, 35, 35), 17.4, clampi(int(m.get("rosto", 1)), 1, 10))
 		var dele := str(m.get("nome", "")).left(40)
 		_texto(Vector2(x + 108, r.position.y + 28), dele, _cabe(dele, f_forte, 24, 330), PAPEL, f_forte)
-		var pts := str(int(m.get("pontos", 0))) if aba == "duelos" else "onda %d" % int(m.get("onda", 0))
+		var pts := str(int(m.get("pontos", 0))) if aba != "semfim" else "onda %d" % int(m.get("onda", 0))
 		_texto(Vector2(r.end.x - 14 - f_forte.get_string_size(pts, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x, r.position.y + 28), pts, 25, cor, f_forte)
 	if rol.fase == "pronto":
-		_aceso(R_BUSCA, "Procurar rival" if aba == "duelos" else "Jogar Sem Fim", 50, f_titulo)
+		_aceso(R_BUSCA, {"duelos": "Procurar rival", "guerra": "Ir para a guerra", "semfim": "Jogar Sem Fim"}[aba], 50, f_titulo)
 		return
 	_vidro(R_BUSCA, 24, LINHA, 1.0, Color(0.045, 0.04, 0.07, 0.92))
 	if rol.fase == "espera":
@@ -2019,7 +2166,7 @@ func _desenha_pausa() -> void:
 	hud.draw_polygon(PackedVector2Array([Vector2(foto.position.x + 90, foto.position.y), Vector2(foto.end.x + 1, foto.position.y), Vector2(foto.end.x + 1, foto.end.y), Vector2(foto.position.x + 90, foto.end.y)]),
 		PackedColorArray([Color(c, 0), c, c, Color(c, 0)]))
 	var x := caixa.position.x + 318
-	_esquerda(Vector2(x, 228 + k), "Duelo online contra" if online else {"duelo": "Duelo %s contra" % _romano(numero), "guerra": "Guerra contra", "semfim": "Modo de jogo"}[duelo.modo], 25, A.FOGO, f_forte)
+	_esquerda(Vector2(x, 228 + k), ("Guerra online contra" if duelo.modo == "guerra" else "Duelo online contra") if online else {"duelo": ("Difícil: duelo %s contra" if dificil else "Duelo %s contra") % _romano(numero), "guerra": "Guerra contra", "semfim": "Modo de jogo"}[duelo.modo], 25, A.FOGO, f_forte)
 	var titulo_: String = rival.get("nome", "Sem Fim")
 	_esquerda(Vector2(x, 282 + k), titulo_, _cabe(titulo_, f_titulo, 56, 500), PAPEL, f_titulo)
 	_esquerda(Vector2(x, 324 + k), "Sua chama %d     Onda %d     Recorde %d" % [duelo.campos[0].chama, duelo.onda, progresso.recorde] if duelo.modo == "semfim" else "Sua chama %d     Do rival %d     Onda %d" % [duelo.campos[0].chama, duelo.campos[1].chama, duelo.onda], 25, PAPEL.darkened(0.15), f_forte)
@@ -2034,7 +2181,7 @@ func _desenha_fim() -> void:
 	_desenha_brasas()
 	var x := _lado_fim()
 	var semfim: bool = duelo.modo == "semfim"
-	_esquerda(Vector2(x, 150), "Sem Fim: " + D.TODOS[duelo.mapa].nome if semfim else "%s: %s" % ["Online" if online else ("Guerra" if duelo.modo == "guerra" else "Duelo " + _romano(numero)), rival.get("nome", "")], 27, A.FOGO, f_forte)
+	_esquerda(Vector2(x, 150), "Sem Fim: " + D.TODOS[duelo.mapa].nome if semfim else "%s: %s" % [("Guerra online" if duelo.modo == "guerra" else "Online") if online else ("Guerra" if duelo.modo == "guerra" else ("Difícil " if rival.get("dificil", false) else "Duelo ") + _romano(numero)), rival.get("nome", "")], 27, A.FOGO, f_forte)
 	var conta := smoothstep(0.35, 1.4, t - entrou)
 	_esquerda(Vector2(x - 4 + (60.0 if v == 0 or semfim else -60.0) * (1.0 - _surge(0)), 268), "Onda %d" % duelo.onda if semfim else ["Vitória", "Derrota", "Empate"][v], 144, A.FOGO_CLARO if v == 0 or ganho.get("recorde", false) else PAPEL, f_titulo)
 	var a := duelo.campos[0]
@@ -2068,14 +2215,32 @@ func _desenha_fim() -> void:
 		_esquerda(Vector2(x + 250, 470), "Novo recorde!", 42, A.FOGO_CLARO, f_forte)
 	if online or semfim:
 		_esquerda(Vector2(x, 534), pontos_fim, _cabe(pontos_fim, f_forte, 29, 572), A.FOGO_CLARO, f_forte)
+	if ganho.get("coroa", false):
+		_coroa(Vector2(x + 20, 524), 1.3)
+		_esquerda(Vector2(x + 52, 534), "Coroa conquistada: mais %d cinzas!" % D.DIFICIL.coroa, 29, A.FOGO_CLARO, f_forte)
+	elif not (ganho.get("novo", false) or online or semfim) and licao.get("xp", 0) > 0:
+		_esquerda(Vector2(x, 534), "%s: +%d de treino" % [D.HEROIS[a.heroi_tipo].nome, licao.xp], 27, PAPEL.darkened(0.1), f_forte)
+	if licao.get("subiu", 0) > 0:
+		var fala := "%s chegou ao nível %d%s" % [D.HEROIS[a.heroi_tipo].nome, licao.subiu, ": escolha um dom!" if licao.dom else "!"]
+		var w := f_forte.get_string_size(fala, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 44.0
+		var y0 := topo + (76.0 if missoes_fim > 0 else 24.0)
+		_vidro(Rect2(x, y0, w, 46), 23, Color(COR_HEROI[a.heroi_tipo], 0.85), 1.0, Color(0.05, 0.05, 0.09, 0.9))
+		_texto(Vector2(x + 22, y0 + 31), fala, 24, PAPEL, f_forte)
 	if missoes_fim > 0:
 		var frase := "Missão cumprida! O prêmio está em Missões" if missoes_fim == 1 else "%d missões cumpridas! Os prêmios estão em Missões" % missoes_fim
 		var larg := f_forte.get_string_size(frase, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 44.0
 		_vidro(Rect2(x, topo + 24, larg, 46), 23, Color(A.FOGO_CLARO, 0.8), 1.0, Color(0.24, 0.09, 0.04, 0.88))
 		_texto(Vector2(x + 22, topo + 55), frase, 24, PAPEL, f_forte)
-	_botao(_r_final(0), "Voltar ao online" if online else ("Próximo duelo" if v == 0 and duelo.modo == "duelo" else ("Tentar de novo" if v == 1 else "Lutar de novo")), true)
+	_botao(_r_final(0), "Voltar ao online" if online else (("Próximo rei" if rival.get("dificil", false) else "Próximo duelo") if v == 0 and _depois() != numero else ("Tentar de novo" if v == 1 else "Lutar de novo")), true)
 	_botao(_r_final(1), "Forja")
 	_botao(_r_final(2), "Menu")
+
+
+## O duelo que vem depois desta partida; o mesmo número quando é para repetir.
+func _depois() -> int:
+	if duelo.vencedor != 0 or duelo.modo != "duelo" or online:
+		return numero
+	return numero + 1 if not rival.get("dificil", false) or progresso.tem_dificil(numero + 1) else numero
 
 
 func _desenha_girar() -> void:
@@ -2113,6 +2278,9 @@ func _volta() -> void:
 	elif estado in ["forja", "online", "missoes", "modos", "herois"]:
 		_escolhe(numero)
 		estado = "menu"
+	elif estado == "treino":
+		estado = "herois"
+		_pinta("herois")
 
 
 ## "p" já vem na medida do jogo (1280 x 720).
@@ -2147,6 +2315,12 @@ func toca(p: Vector2) -> void:
 				som.toca("toque")
 			elif R_SOM.has_point(p):
 				_troca_som()
+			elif numero <= D.ESCADA.size() and _r_grau(0).has_point(p):
+				dificil = false
+				som.toca("toque")
+			elif numero <= D.ESCADA.size() and _r_grau(1).has_point(p):
+				dificil = progresso.tem_dificil(numero)
+				som.toca("rei" if dificil else "nao", 0.0)
 			for i in 5:
 				var n := _primeiro() + i
 				if _r_rosto(i).has_point(p) and n != numero:
@@ -2167,8 +2341,23 @@ func toca(p: Vector2) -> void:
 				som.toca("toque")
 				_volta()
 			for i in 3:
+				if _r_treinar(i).has_point(p) and progresso.tem_heroi(D.ORDEM_HEROIS[i]):
+					aluno = D.ORDEM_HEROIS[i]
+					estado = "treino"
+					_pinta(PINTURA_HEROI[aluno])
+					som.toca("toque")
+					break
 				if _r_heroi(i).has_point(p):
 					som.toca("forja" if progresso.escolhe_heroi(D.ORDEM_HEROIS[i]) else "nao")
+		"treino":
+			if R_VOLTAR.has_point(p):
+				som.toca("toque")
+				_volta()
+				return
+			for i in 3:
+				for k in 2:
+					if _r_dom(i, k).has_point(p):
+						som.toca("forja" if progresso.escolhe_dom(aluno, i, k) else "nao")
 		"missoes":
 			if R_VOLTAR.has_point(p):
 				som.toca("toque")
@@ -2189,8 +2378,8 @@ func toca(p: Vector2) -> void:
 			if R_VOLTAR.has_point(p):
 				som.toca("toque")
 				_volta()
-			elif rol.fase in ["pronto", "erro"] and (_r_aba(0).has_point(p) or _r_aba(1).has_point(p)):
-				aba = "duelos" if _r_aba(0).has_point(p) else "semfim"
+			elif rol.fase in ["pronto", "erro"] and range(3).any(func(i): return _r_aba(i).has_point(p)):
+				aba = ABAS[range(3).filter(func(i): return _r_aba(i).has_point(p))[0]]
 				rol.melhores = []
 				som.toca("toque")
 				_mostra_aba()
@@ -2202,10 +2391,10 @@ func toca(p: Vector2) -> void:
 				match rol.fase:
 					"convite": _entra()
 					"pronto":
-						if aba == "duelos":
-							_procura_rival()
-						else:
+						if aba == "semfim":
 							comeca(numero, "semfim")
+						else:
+							_procura_rival()
 					_: _abre_online()
 		"pausa":
 			if _r_final(0).has_point(p):
@@ -2226,7 +2415,10 @@ func toca(p: Vector2) -> void:
 			if _r_final(0).has_point(p) and online:
 				_vai_menu("online")
 			elif _r_final(0).has_point(p):
-				comeca(numero + 1 if duelo.vencedor == 0 and duelo.modo == "duelo" else numero, duelo.modo)
+				var grau := dificil
+				_escolhe(_depois())
+				dificil = grau and progresso.tem_dificil(numero)
+				comeca(numero, duelo.modo)
 			elif _r_final(1).has_point(p):
 				_vai_menu("forja")
 			elif _r_final(2).has_point(p):
@@ -2251,7 +2443,8 @@ func toca(p: Vector2) -> void:
 
 func _vai_menu(qual: String) -> void:
 	estado = qual
-	_escolhe(progresso.liberado)
+	# Quem estava num rei do Difícil volta para ele
+	_escolhe(numero if dificil else progresso.liberado)
 	if qual == "forja":
 		_pinta("forja")
 	elif qual == "online":

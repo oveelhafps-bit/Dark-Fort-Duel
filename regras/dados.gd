@@ -6,6 +6,8 @@ const PASSO := 1.0 / 30.0
 
 ## Mudou algum número ou mapa? Some 1: as partidas gravadas na regra antiga deixam de aparecer no online.
 const VERSAO := 3
+## As partidas da Guerra online têm numeração própria (de 1000 para cima). Mudou número da Guerra? Some 1.
+const VERSAO_GUERRA := 1001
 
 const MAPAS := preload("res://regras/mapas.gd").MAPAS
 ## Os do online e os novos: escada, Sem Fim e Guerra usam estes
@@ -126,7 +128,7 @@ const INIMIGOS := {
 const RIVAIS_EM_CAMPO := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
 const CHEFES := ["rei", "dragao", "escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
 ## Quem o chefe chama nasce ao lado dele
-const CHEFE_CHAMA := {"guarda": ["esqueleto", 3], "caes": ["cao", 4]}
+const CHEFE_CHAMA := {"guarda": ["esqueleto", 3], "caes": ["cao", 4], "poco": ["fantasma", 4], "uivo": ["corvo", 4]}
 const VIDA_POR_ONDA := 1.14
 
 const COVEIRO_ESPERA := 4.0
@@ -296,6 +298,48 @@ const HEROIS := {
 }
 const ORDEM_HEROIS := ["guardiao", "arqueira", "mago"]
 
+## Cada herói sobe de nível lutando. Em três níveis ele aprende um dom: a pessoa escolhe um de dois e pode trocar.
+## Vale fora do online. "muda" multiplica o número do herói ou do poder; "segura" soma.
+const TREINO_MAX := 10
+const TREINO_PASSO := 0.04
+const TREINO_DONS := [3, 6, 9]
+const DONS := {
+	"guardiao": [
+		[{"nome": "Muro Vivo", "dica": "Prende três monstros", "muda": {"segura": 1}}, {"nome": "Passo Largo", "dica": "Anda 40% mais rápido", "muda": {"vel": 1.4}}],
+		[{"nome": "Golpe Largo", "dica": "Golpe alcança 40% mais", "muda": {"um_raio": 1.4}}, {"nome": "Fôlego", "dica": "Golpe volta mais cedo", "muda": {"um_espera": 0.65}}],
+		[{"nome": "Fogo Longo", "dica": "Muralha dura mais", "muda": {"dois_dura": 1.8}}, {"nome": "Fogo Vivo", "dica": "Muralha queima o dobro", "muda": {"dois_dano": 2.0}}],
+	],
+	"arqueira": [
+		[{"nome": "Arco Longo", "dica": "Atira 30% mais longe", "muda": {"alcance": 1.3}}, {"nome": "Mãos Rápidas", "dica": "Atira 25% mais rápido", "muda": {"espera": 0.8}}],
+		[{"nome": "Aljava Cheia", "dica": "Rajada de 12 flechas", "muda": {"um_quantos": 1.5}}, {"nome": "Corda Leve", "dica": "Rajada volta mais cedo", "muda": {"um_espera": 0.65}}],
+		[{"nome": "Espinheiro", "dica": "Espinhos 40% maiores", "muda": {"dois_raio": 1.4}}, {"nome": "Veneno", "dica": "Espinhos ferem o dobro", "muda": {"dois_dano": 2.0}}],
+	],
+	"mago": [
+		[{"nome": "Estouro", "dica": "Magia pega área maior", "muda": {"area": 1.5}}, {"nome": "Foco", "dica": "Magia 35% mais forte", "muda": {"dano": 1.35}}],
+		[{"nome": "Inverno", "dica": "Nevasca congela mais", "muda": {"um_para": 1.5}}, {"nome": "Ventania", "dica": "Nevasca vai mais longe", "muda": {"um_raio": 1.35}}],
+		[{"nome": "Cometa", "dica": "Meteoro 60% mais forte", "muda": {"dois_dano": 1.6}}, {"nome": "Chuva de Fogo", "dica": "Meteoro volta mais cedo", "muda": {"dois_espera": 0.6}}],
+	],
+}
+
+
+## Experiência para sair deste nível.
+static func treino_custo(nivel: int) -> int:
+	return 60 + 50 * nivel
+
+
+## [nível, quanto já tem para o próximo]
+static func treino_nivel(xp: int) -> Array:
+	var n := 1
+	while n < TREINO_MAX and xp >= treino_custo(n):
+		xp -= treino_custo(n)
+		n += 1
+	return [n, xp if n < TREINO_MAX else 0]
+
+
+static func treino_premio(onda: int, venceu: bool) -> int:
+	return 10 * onda + (50 if venceu else 0)
+
+
 ## Modo Sem Fim: uma onda atrás da outra até o castelo cair. As almas pagam preces, não ataques.
 const SEMFIM_CHEFE := 5
 ## Depois desta onda a vida dos monstros sobe mais depressa que o normal
@@ -369,6 +413,22 @@ const PODERES := [
 	{"id": "mare", "nome": "Maré", "dica": "os monstros correm", "aviso": "O Rei Afogado sobe a maré!", "dura": 6.0, "vale": 1.5},
 ]
 
+## O segundo golpe de cada rei, só no Difícil: aparece quando a vida dele cai pela metade e daí em diante reveza com o primeiro.
+const FURIAS := [
+	{"id": "escudo", "nome": "Escudo Negro", "dica": "ergue um escudo quando ferido", "aviso": "O Escudeiro ergue o Escudo Negro!", "dura": 4.0, "vale": 0.25},
+	{"id": "sumico", "nome": "Sumiço", "dica": "esconde os monstros quando ferido", "aviso": "O Monge esconde os monstros!", "dura": 2.5},
+	{"id": "avareza", "nome": "Avareza", "dica": "monstro morto não paga ouro", "aviso": "O Barão tranca o ouro!", "dura": 8.0},
+	{"id": "poco", "nome": "Vozes do Poço", "dica": "chamam fantasmas quando feridas", "aviso": "As Irmãs chamam o poço!"},
+	{"id": "execucao", "nome": "Execução", "dica": "cala as torres perto dele", "aviso": "O Carrasco vai calar suas torres!", "dura": 5.0, "raio": 260.0},
+	{"id": "inverno", "nome": "Inverno", "dica": "suas torres atiram devagar", "aviso": "A Rainha traz o inverno!", "dura": 7.0, "vale": 0.55},
+	{"id": "milagre", "nome": "Milagre", "dica": "cura a si mesmo", "aviso": "O Bispo pede um milagre!", "vale": 0.14},
+	{"id": "uivo", "nome": "Uivo", "dica": "chama os corvos quando ferido", "aviso": "O Senhor uiva para o céu!"},
+	{"id": "casulo", "nome": "Casulo", "dica": "enrola os monstros em seda dura", "aviso": "A Viúva enrola os monstros em seda!", "vale": 0.4},
+	{"id": "ressaca", "nome": "Ressaca", "dica": "arrasta os monstros para a frente", "aviso": "O Rei Afogado puxa a ressaca!", "vale": 75.0},
+]
+## Difícil: abre depois de vencer o rival. Soma no perfil dele e multiplica a vida do rei.
+const DIFICIL := {"vida": 1.5, "dureza": 1.15, "cada": 0.75, "pensa": 0.8, "ouro": 0.12, "envia": 0.12, "mira": 0.2, "forja": 5, "coroa": 150, "cinzas": 1.5}
+
 
 ## Um rival por linha, medido com testes/roda_carreira.sh.
 ## pensa: segundos entre uma decisão e outra; ouro: quanto ele ganha; envia: vontade de atacar;
@@ -395,10 +455,18 @@ static func reliquia(id: String) -> Dictionary:
 
 
 static func poder(id: String) -> Dictionary:
-	for p in PODERES:
+	for p in PODERES + FURIAS:
 		if p.id == id:
 			return p
 	return {}
+
+
+## Qual rei tem este golpe, seja o primeiro ou o do Difícil.
+static func dono_do_poder(id: String) -> String:
+	for i in PODERES.size():
+		if PODERES[i].id == id or FURIAS[i].id == id:
+			return RIVAIS_EM_CAMPO[i]
+	return ""
 
 
 ## O chefe que fecha o mapa.
@@ -413,8 +481,10 @@ static func forja_custo(nivel: int) -> int:
 	return int(round(40.0 * pow(1.32, nivel) / 5.0)) * 5
 
 
-static func rival_do_duelo(n: int) -> Dictionary:
+static func rival_do_duelo(n: int, dificil := false) -> Dictionary:
 	var e: Dictionary = ESCADA[mini(n, ESCADA.size()) - 1]
+	if dificil:
+		e = {"pensa": e.pensa * DIFICIL.pensa, "ouro": e.ouro + DIFICIL.ouro, "envia": e.envia + DIFICIL.envia, "mira": e.mira + DIFICIL.mira, "forja": e.forja + DIFICIL.forja}
 	# Depois do último, os nomes voltam e cada duelo fica um pouco mais forte
 	var alem := maxi(n - ESCADA.size(), 0)
 	var nomes := NOMES_RIVAIS.size()
@@ -426,7 +496,7 @@ static func rival_do_duelo(n: int) -> Dictionary:
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
-		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "poder": PODERES[(n - 1) % nomes].id,
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "dificil": dificil, "poder": PODERES[(n - 1) % nomes].id,
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 

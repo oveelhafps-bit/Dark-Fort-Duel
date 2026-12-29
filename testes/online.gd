@@ -115,7 +115,7 @@ func _roda() -> void:
 	await foto("o8_ranking")
 
 	# Sem Fim: joga, guarda a onda e aparece no outro ranking
-	await toca(cena._r_aba(1).get_center())
+	await toca(cena._r_aba(2).get_center())
 	confere("ranking do Sem Fim vazio", await espera(func(): return cena.rol.fase == "pronto" and cena.aba == "semfim" and cena.rol.melhores.is_empty()))
 	await toca(cena.R_BUSCA.get_center())
 	confere("começa o Sem Fim", cena.duelo.modo == "semfim")

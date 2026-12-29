@@ -76,6 +76,30 @@ confere("texto maldoso não quebra o banco", (await pede("/painel", { id: "' OR 
 r = await pede("/rival", { ...a, versao: 1 });
 agora += 4000e3;
 confere("bilhete vence em 1 hora", (await fecha(a, r.bilhete)).codigo === 409);
+// Guerra online
+const g = await novo(), h = await novo();
+r = await pede("/rival", { ...g, versao: 1001 });
+confere("Guerra: mapa próprio e computador", r.mapa === 6 && r.rival === null);
+agora += 200e3;
+confere("Guerra: resultado de duelo não serve", (await fecha(g, r.bilhete)).codigo === 400);
+confere("Guerra: herói que não existe", (await fecha(g, r.bilhete, { versao: 1001, forja: { quem: 3 } })).codigo === 400);
+confere("Guerra: guarda", (await fecha(g, r.bilhete, { versao: 1001, forja: { quem: 2, forte: 4 } })).codigo === 200);
+r = await pede("/rival", { ...h, versao: 1001 });
+confere("Guerra: recebe a gravação com o herói", r.mapa === 6 && r.rival?.forja.quem === 2 && r.rival.forja.forte === 4);
+confere("Guerra: duelo não vê gravação de guerra", (await pede("/rival", { ...h, versao: 1 })).rival?.forja.quem === undefined);
+r = await pede("/rival", { ...h, versao: 1 });
+agora += 200e3;
+confere("duelo com versão da Guerra não serve", (await fecha(h, r.bilhete, { versao: 1001 })).codigo === 400);
+confere("duelo não guarda herói", (await fecha(h, r.bilhete, { forja: { quem: 2 } })).codigo === 200 && !env.DB.sql.prepare("SELECT forja FROM partidas WHERE jogador = ?").get(h.id).forja.includes("quem"));
+for (let i = 0; i < 7; i++) {
+	r = await pede("/rival", { ...h, versao: 1001 });
+	agora += 200e3;
+	await fecha(h, r.bilhete, { versao: 1001 });
+}
+const conta = (modo) => env.DB.sql.prepare(`SELECT COUNT(*) n FROM partidas WHERE jogador = ? AND versao ${modo} 1000`).get(h.id).n;
+confere("cinco de cada modo", conta(">=") === 5 && conta("<") === 1);
+await pede("/apaga", g);
+await pede("/apaga", h);
 // Sem Fim
 let sf = await pede("/semfim/painel", a);
 confere("Sem Fim começa vazio", sf.codigo === 200 && sf.eu.onda === 0 && sf.eu.lugar === 0 && sf.melhores.length === 0);

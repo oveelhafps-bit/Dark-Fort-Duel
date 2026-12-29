@@ -1,7 +1,7 @@
 #!/bin/bash
 # Só confere se os programas do jogo abrem (uns 5 segundos). Falha se achar erro: rode antes dos testes de tela.
 cd "$(dirname "$0")/.."
-R=$(for f in regras/guerra.gd regras/semfim.gd jogo/partida3d.gd jogo/progresso.gd jogo/principal.gd testes/fotos.gd testes/telas.gd testes/fotos_caminhos.gd testes/fotos_modos.gd testes/seguidas.gd testes/macaco.gd testes/pente.gd testes/custo.gd; do
+R=$(for f in regras/guerra.gd regras/semfim.gd jogo/partida3d.gd jogo/progresso.gd jogo/principal.gd testes/fotos.gd testes/telas.gd testes/fotos_caminhos.gd testes/fotos_modos.gd testes/seguidas.gd testes/macaco.gd testes/pente.gd testes/custo.gd testes/regras_novas.gd testes/dificil.gd testes/fotos_novas.gd testes/online_guerra.gd; do
 	timeout 40 /c/Godot/Godot_v4.8-stable_win64_console.exe --headless --path . --check-only -s res://$f 2>&1 | grep -aE "Parse Error|at: GDScript" &
 done; wait)
 [ -z "$R" ] && echo CONFERIDO || { echo "$R"; exit 1; }

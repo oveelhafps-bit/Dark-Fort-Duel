@@ -449,7 +449,7 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 		"nevasca":
 			_solta(lugar3(ev.p, 0.5), 40, Color(0.65, 0.92, 1.0, 2.0), 5.4, 2.6, 6.0, 0.11, 1.0)
 			_sobe(lugar3(ev.p), 18, Color(0.8, 0.95, 1.0, 1.2), 2.2, 0.17, 1.7)
-			_marca(ev.p, D.HEROIS.mago.nevasca.raio / 50.0 * 1.1, 2.6, Color(0.45, 0.8, 1.0, 0.9), true)
+			_marca(ev.p, ev.raio / 50.0 * 1.1, 2.6, Color(0.45, 0.8, 1.0, 0.9), true)
 		"meteoro_caiu":
 			var r: float = D.HEROIS.mago.meteoro.raio / 50.0
 			_solta(lugar3(ev.p, 0.4), 42, Color(1.0, 0.5, 0.14, 2.0), 5.4, 5.0, 9.0, 0.14, 1.1)
@@ -529,7 +529,16 @@ func _bate_no_chao(ev: Dictionary) -> void:
 			# Moedas pulam do forte e outras caem em volta dele
 			_solta(lugar3(M.forte, 1.6), 20, Color(1.0, 0.8, 0.25, 2.1), 2.4, 4.6, 9.0, 0.13, 1.2)
 			_solta(lugar3(ev.de, 2.0), 16, Color(1.0, 0.8, 0.25, 2.0), 1.6, 2.4, 8.0, 0.12, 1.2)
-		"guarda", "caes":
+		"execucao":
+			for q in ev.onde:
+				_solta(lugar3(q, 1.2), 18, Color(1.0, 0.3, 0.15, 1.9), 2.6, 3.0, 9.0, 0.11, 0.9)
+				_marca(q, 1.8, 5.0, Color(0, 0, 0, 0.7))
+		"milagre":
+			_sobe(pe, 26, Color(1.0, 0.9, 0.55, 1.6), 1.2, 0.2, 2.2)
+		"inverno":
+			_solta(pe, 30, Color(0.75, 0.93, 1.0, 1.9), 6.0, 3.0, 5.0, 0.12, 1.5)
+			_marca(ev.de, 5.0, 6.0, Color(0.5, 0.85, 1.0, 0.7), true)
+		"guarda", "caes", "poco", "uivo":
 			for k in 4:
 				_solta(pe + Vector3(cos(k * 1.6), 0, sin(k * 1.6)) * 1.1, 8, Color(cor, 1.7), 1.2, 3.8, 9.0, 0.11, 0.9)
 		"mare":
@@ -835,7 +844,7 @@ func _inimigo(e, passo: float, dt: float, dono := 0) -> void:
 	p -= gira.z * tranco * 0.22
 	var pe := (gira * Basis(Vector3.RIGHT, -tranco)).scaled(Vector3.ONE * esc * (1.0 + 0.10 * sin(e.id * 5.3)) if not D.CHEFES.has(e.tipo) else Vector3.ONE * esc)
 	var some := 0.0
-	if e.tipo == "fantasma":
+	if e.tipo == "fantasma" or e.sumido or nevoa.has(e.id):
 		some = move_toward(nevoa.get(e.id, 0.0), 1.0 if e.sumido else 0.0, dt * 4.0)
 		nevoa[e.id] = some
 	_sombra(p, (0.42 if e.ar else 0.50) * esc, (0.30 if e.ar else 0.48) * (1.0 - some))
@@ -900,7 +909,7 @@ const COR_RIVAL := {
 
 ## De 0 a 1 enquanto o rival prepara o golpe dele; -1 fora disso.
 static func preparo(e) -> float:
-	var passou: float = D.INIMIGOS[e.tipo].cada - e.relogio
+	var passou: float = D.INIMIGOS[e.tipo].cada * (D.DIFICIL.cada if e.furioso else 1.0) - e.relogio
 	var q := passou / D.PODER_AVISO
 	return q if q >= 0.0 and q <= 1.25 else -1.0
 
@@ -920,6 +929,19 @@ func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
 		if pisa != passos.get(e.id, pisa):
 			_solta(p + Vector3(0, 0.05, 0), 6, Color(c.lerp(Color(0.75, 0.66, 0.6), 0.6), 0.7), 1.5, 0.9, 5.0, 0.14, 0.5, false)
 		passos[e.id] = pisa
+	if e.furioso:
+		# Enfurecido: arde da cintura para cima e o chão fica vermelho
+		_poca(p, 2.3, Color(1.0, 0.16, 0.05, 0.42 + 0.12 * sin(t * 7.0)))
+		for k in 5:
+			var a := t * 1.3 + TAU * k / 5.0
+			_chama3(p + Vector3(cos(a) * 0.75, 0.05, sin(a) * 0.75), 0.42)
+	if feitico.has("escudo"):
+		# O Escudo Negro: três placas de luz girando
+		_anel(p + Vector3(0, 0.05, 0), 1.25, Color(0.55, 0.65, 1.0, 1.6))
+		_mancha(p + Vector3(0, 1.0, 0), 2.0, Color(0.35, 0.45, 1.0, 0.40))
+		for k in 3:
+			var a := t * 2.4 + TAU * k / 3.0
+			_mancha(p + Vector3(cos(a) * 1.05, 0.95, sin(a) * 1.05), 0.75, Color(0.7, 0.8, 1.0, 1.1))
 	if perto > 0.0:
 		# Anel que fecha sobre ele: quando encosta, o golpe sai
 		_anel(p + Vector3(0, 0.04, 0), lerpf(2.6, 0.85, perto), Color(c, 0.5 + 1.6 * perto))
@@ -1337,7 +1359,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 				_rastro(onde.call(maxf(u - 0.14, 0.0)), b, 0.20, Color(0.7, 1.0, 0.4, 2.0))
 				_mancha(b, 0.24, Color(1.0, 0.75, 0.3, 1.7))
 		"nevasca":
-			var r: float = D.HEROIS.mago.nevasca.raio / 50.0
+			var r: float = ef.raio / 50.0
 			for s in 3:
 				_anel(p, r * sqrt(k) * (1.0 - s * 0.22), Color(0.6, 0.92, 1.0, 2.0 * (1.0 - k)))
 			_mancha(p + Vector3(0, 0.7, 0), r * 0.9, Color(0.4, 0.78, 1.0, 1.0 * (1.0 - k)))
@@ -1376,7 +1398,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 		"corte":
 			_mancha(p + Vector3(0, 0.6, 0.2), 0.5, Color(1.0, 0.7, 0.35, 1.2 * (1.0 - k)))
 		"golpe":
-			var r: float = D.GOLPE.raio / 50.0
+			var r: float = ef.raio / 50.0
 			_mancha(p + Vector3(0, 0.5, 0), r * 1.3, Color(1.0, 0.42, 0.1, 1.5 * (1.0 - k)))
 			_anel(p, r * sqrt(k), Color(1.0, 0.6, 0.25, 1.8 * (1.0 - k)))
 			for i in 16:

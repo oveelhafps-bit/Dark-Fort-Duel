@@ -84,14 +84,15 @@ static func escreve(ordens: Array, qual_lado: int) -> String:
 
 
 ## Vem da internet: tudo é conferido, e qualquer coisa estranha devolve uma lista vazia.
-static func le(texto: String, mapa: int) -> Array:
+## Na Guerra quem gravou estava à esquerda: aqui ele vira o da direita, e o que tocou no chão vai espelhado.
+static func le(texto: String, mapa: int, guerra := false) -> Array:
 	var j := JSON.new()
 	if texto.length() > 40000 or j.parse(texto) != OK:
 		return []
 	var bruto = j.data
-	if not bruto is Array or bruto.size() > MAIS_ORDENS or mapa < 0 or mapa >= D.MAPAS.size():
+	if not bruto is Array or bruto.size() > MAIS_ORDENS or mapa < 0 or (mapa != D.MAPA_GUERRA if guerra else mapa >= D.MAPAS.size()):
 		return []
-	var lugares: int = D.MAPAS[mapa].lugares.size()
+	var lugares: int = D.campo(mapa, 1).lugares.size()
 	var saida := []
 	var antes := 0
 	for k in bruto:
@@ -114,6 +115,8 @@ static func le(texto: String, mapa: int) -> Array:
 					return []
 			"mover", "muralha":
 				o.p = Vector2(clampf(k[2], 0, 1280), clampf(k[3], 0, 720))
+				if guerra:
+					o.p.x = 1000.0 - o.p.x
 			"enviar":
 				o.qual = int(k[2])
 				if not D.CARTAS[mapa].has(o.qual):

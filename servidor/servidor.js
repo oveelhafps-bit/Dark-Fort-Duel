@@ -9,6 +9,10 @@ const LUGAR = ["das Cinzas", "do Brejo", "de Ferro", "do Norte", "sem Rosto", "d
 const FORJA = ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "heroi", "forte", "cofre"];
 
 const MAPAS = 4;
+// Guerra online: as partidas dela usam versões de 1000 para cima e um mapa só
+const MAPA_GUERRA = 6;
+const daGuerra = (versao) => versao >= 1000;
+const HEROIS = 3;
 const ROSTOS = 10;
 const GUARDA = 5;            // partidas guardadas por jogador
 const MAIS_TEXTO = 16000;    // letras das ordens
@@ -102,7 +106,7 @@ async function rival(db, d, agora) {
 	const [acima, abaixo] = await Promise.all([pega(">=", "ASC"), pega("<", "DESC")]);
 	const outras = [...acima.results, ...abaixo.results].filter((p) => p.jogador !== j.id);
 	const bilhete = crypto.randomUUID();
-	let mapa = sorte(MAPAS), contra = 0, saida = null;
+	let mapa = daGuerra(versao) ? MAPA_GUERRA : sorte(MAPAS), contra = 0, saida = null;
 	if (outras.length) {
 		const p = await db.prepare("SELECT p.mapa, p.fim, p.forja, p.ordens, p.pontos, q.nome, q.rosto FROM partidas p JOIN jogadores q ON q.id = p.jogador WHERE p.id = ?")
 			.bind(outras[sorte(outras.length)].id).first();
@@ -139,8 +143,10 @@ async function resultado(db, d, agora) {
 	const { texto, obras } = confereOrdens(d.ordens);
 	const forja = {};
 	for (const f of FORJA) forja[f] = inteiro(d.forja?.[f] ?? 0, 0, 10);
+	if (daGuerra(versao)) forja.quem = inteiro(d.forja?.quem ?? 0, 0, HEROIS - 1);
 	const b = await db.prepare("SELECT * FROM bilhetes WHERE jogador = ? AND id = ?").bind(j.id, String(d.bilhete)).first();
 	if (!b || agora - b.criado > BILHETE_VALE) throw new Recusa(409, "duelo já fechado");
+	if (daGuerra(versao) !== (b.mapa === MAPA_GUERRA)) throw new Recusa(400, "pedido inválido");
 	if (vencedor === 0 && agora - b.criado < MENOR_DUELO) throw new Recusa(400, "rápido demais");
 	// Quem apaga o bilhete é quem leva: dois envios ao mesmo tempo não contam duas vezes
 	const gasto = await db.prepare("DELETE FROM bilhetes WHERE jogador = ? AND id = ?").bind(j.id, b.id).run();
@@ -162,7 +168,9 @@ async function resultado(db, d, agora) {
 	if (obras >= 3 && fim > 30 * 90) {
 		passos.push(db.prepare("INSERT INTO partidas (jogador, versao, mapa, pontos, fim, forja, ordens) VALUES (?, ?, ?, ?, ?, ?, ?)")
 			.bind(j.id, versao, b.mapa, j.pontos, fim, JSON.stringify(forja), texto));
-		passos.push(db.prepare("DELETE FROM partidas WHERE jogador = ? AND id NOT IN (SELECT id FROM partidas WHERE jogador = ? ORDER BY id DESC LIMIT ?)").bind(j.id, j.id, GUARDA));
+		// Cinco de cada modo: jogar Guerra não apaga os duelos, nem o contrário
+		const modo = daGuerra(versao) ? ">=" : "<";
+		passos.push(db.prepare(`DELETE FROM partidas WHERE jogador = ? AND versao ${modo} 1000 AND id NOT IN (SELECT id FROM partidas WHERE jogador = ? AND versao ${modo} 1000 ORDER BY id DESC LIMIT ?)`).bind(j.id, j.id, GUARDA));
 	}
 	await db.batch(passos);
 	return { muda, eu: await ficha(db, j) };

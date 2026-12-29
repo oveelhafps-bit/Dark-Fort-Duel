@@ -83,3 +83,10 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
   `testes/pente.gd` fotografa todas as telas com o recorte de câmera do iPhone; `testes/custo.gd` mede quanto pesa cada quadro.
 - Testar tudo no PC: `bash testes/roda_online.sh C:/pasta` (cerca de 1 minuto).
 - Guarda só apelido sorteado, pontos e partidas. O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.
+
+## Treino, Difícil e Guerra online
+
+- **Treino:** o herói que luta ganha experiência em qualquer modo. São 10 níveis (4% de vida e dano cada) e três dons (níveis 3, 6 e 9), cada um com duas escolhas que podem ser trocadas. Não vale nas partidas online. Números em `regras/dados.gd` (`TREINO_*`, `DONS`).
+- **Difícil:** cada rei vencido (duelos 1 a 10) pode ser enfrentado de novo, mais forte. Com metade da vida ele se enfurece e alterna o poder antigo com um novo (`FURIAS`). A primeira vitória dá uma coroa e 150 cinzas. Medir: `bash testes/roda_dificil.sh`.
+- **Guerra online:** mesma ideia do Duelo gravado, no campo da Guerra. Usa `VERSAO_GUERRA` (1000 para cima); mudou número ou regra da Guerra, suba essa versão. Os pontos são os mesmos do Duelo. Publicar o servidor antes do jogo.
+- Testes: `testes/regras_novas.gd`, `testes/fotos_novas.gd`, `bash testes/roda_online.sh C:/pasta 8792 online_guerra`.

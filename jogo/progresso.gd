@@ -15,6 +15,10 @@ var som := true
 ## Quem luta por você, e a onda mais longe do modo Sem Fim
 var heroi := "guardiao"
 var recorde := 0
+## Treino de cada herói: {"xp": n, "dons": [-1, -1, -1]}
+var treino := {}
+## Duelos vencidos no Difícil
+var coroas: Array = []
 ## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
 var conta := {}
 ## Missões do dia: a data, quanto já foi feito de cada uma e as que já pagaram
@@ -26,6 +30,8 @@ var vistos: Array = []
 
 
 func _init() -> void:
+	for id in D.ORDEM_HEROIS:
+		treino[id] = {"xp": 0, "dons": [-1, -1, -1]}
 	if not FileAccess.file_exists(arquivo):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(arquivo))
@@ -39,6 +45,18 @@ func _init() -> void:
 	recorde = maxi(int(d.get("recorde", 0)), 0)
 	if d.get("heroi") is String and D.HEROIS.has(d.heroi) and tem_heroi(d.heroi):
 		heroi = d.heroi
+	var tr = d.get("treino", {})
+	if tr is Dictionary:
+		for id in D.ORDEM_HEROIS:
+			var x = tr.get(id)
+			if x is Dictionary:
+				treino[id].xp = maxi(int(x.get("xp", 0)), 0)
+				if x.get("dons") is Array and x.dons.size() == 3:
+					treino[id].dons = x.dons.map(func(v): return int(v) if (v is float or v is int) and int(v) in [0, 1] else -1)
+	if d.get("coroas") is Array:
+		for v in d.coroas:
+			if (v is float or v is int) and int(v) >= 1 and int(v) <= D.ESCADA.size() and not coroas.has(int(v)):
+				coroas.append(int(v))
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
@@ -63,7 +81,7 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "treino": treino, "coroas": coroas,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 
@@ -78,6 +96,55 @@ func escolhe_heroi(id: String) -> bool:
 	heroi = id
 	guarda()
 	return true
+
+
+## [nível, quanto já tem para o próximo]
+func treino_de(id: String) -> Array:
+	return D.treino_nivel(treino[id].xp)
+
+
+## Há dom aprendido e ainda não escolhido?
+func falta_dom(id: String) -> bool:
+	return range(3).any(func(i): return treino_de(id)[0] >= D.TREINO_DONS[i] and treino[id].dons[i] < 0)
+
+
+func escolhe_dom(id: String, qual: int, lado: int) -> bool:
+	if treino_de(id)[0] < D.TREINO_DONS[qual]:
+		return false
+	treino[id].dons[qual] = lado
+	guarda()
+	return true
+
+
+## O herói que lutou aprende. Devolve {"xp", "subiu": nível novo ou 0, "dom": aprendeu um dom agora}.
+func treina(id: String, xp: int) -> Dictionary:
+	var antes: int = treino_de(id)[0]
+	if antes >= D.TREINO_MAX:
+		return {"xp": 0, "subiu": 0, "dom": false}
+	treino[id].xp += xp
+	var agora: int = treino_de(id)[0]
+	guarda()
+	return {"xp": xp, "subiu": agora if agora > antes else 0, "dom": D.TREINO_DONS.any(func(n): return n > antes and n <= agora)}
+
+
+## O Difícil de um duelo abre quando o rival já foi vencido.
+func tem_dificil(n: int) -> bool:
+	return n < liberado and n <= D.ESCADA.size()
+
+
+## Fim de um duelo no Difícil: paga mais e, na primeira vitória, dá a coroa.
+func fecha_dificil(n: int, vencedor: int, onda: int) -> Dictionary:
+	var ganho := int(D.premio(n, vencedor, onda) * D.DIFICIL.cinzas)
+	var coroa := false
+	if vencedor == 0:
+		vitorias += 1
+		if not coroas.has(n):
+			coroas.append(n)
+			coroa = true
+			ganho += D.DIFICIL.coroa
+	cinzas += ganho
+	guarda()
+	return {"cinzas": ganho, "novo": false, "coroa": coroa}
 
 
 ## Fim do Sem Fim: paga pelas ondas e guarda o recorde. "novo" diz se foi recorde.
