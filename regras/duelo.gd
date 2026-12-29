@@ -48,7 +48,7 @@ func manda(lado: int, ordem: Dictionary) -> bool:
 	var ok := false
 	match ordem.o:
 		"construir": ok = c.construir(ordem.lugar, ordem.tipo)
-		"melhorar": ok = c.melhorar(ordem.lugar)
+		"melhorar": ok = c.melhorar(ordem.lugar, ordem.get("caminho", 0))
 		"vender": ok = c.vender(ordem.lugar)
 		"mover": ok = c.mover(ordem.p)
 		"golpe": ok = c.golpe()

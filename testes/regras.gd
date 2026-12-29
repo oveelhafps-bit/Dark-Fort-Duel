@@ -4,6 +4,7 @@ extends SceneTree
 const D = preload("res://regras/dados.gd")
 const Campo = preload("res://regras/campo.gd")
 const Duelo = preload("res://regras/duelo.gd")
+const Gravacao = preload("res://regras/gravacao.gd")
 
 var certos := 0
 var erros := 0
@@ -125,6 +126,101 @@ func _novidades() -> void:
 		for i in 30 * 9:
 			d.anda()
 		confere(q.nome + " passa", a.feitico.is_empty())
+
+
+## Cada caminho faz o que a carta promete.
+func _caminhos() -> void:
+	var monta := func(tipo: String, qual: int) -> Campo:
+		var c := Campo.new()
+		c.heroi.volta = 9999.0
+		c.ouro = 9999
+		c.construir(0, tipo)
+		c.melhorar(0)
+		c.melhorar(0, qual)
+		c.ouro = 0
+		return c
+	# Um monstro parado perto da torre; devolve quem apanhou depois de "s" segundos
+	var poe := func(c: Campo, tipo: String, desloca: Vector2) -> Object:
+		var e = c.nascer(tipo, false)
+		e.vida = 99999.0
+		e.vida_max = 99999.0
+		e.pos = c.lugares[0] + desloca
+		return e
+	var atira := func(c: Campo) -> void:
+		c.torres[0].espera = 0.0
+		c._torres_atiram(D.PASSO)
+	confere("dois caminhos por torre, todos com nome e dica", D.ORDEM_TORRES.all(func(x): return D.CAMINHOS[x].size() == 2 and D.CAMINHOS[x].all(func(y): return y.nome != "" and y.dica != "")))
+	var c: Campo = Campo.new()
+	c.ouro = 9999
+	c.construir(0, "sino")
+	confere("caminho que não existe é recusado", not c.melhorar(0, 2) and not c.melhorar(0, -1) and c.torres[0].nivel == 0)
+	confere("só escolhe na última", c.melhorar(0, 1) and c.torres[0].caminho == -1 and c.melhorar(0, 1) and c.torres[0].caminho == 1)
+	c = monta.call("arqueiros", 0)
+	var l := [poe.call(c, "cao", Vector2(20, 0)), poe.call(c, "cao", Vector2(40, 0)), poe.call(c, "corvo", Vector2(60, 0)), poe.call(c, "cao", Vector2(80, 0))]
+	atira.call(c)
+	confere("Chuva acerta três", l.filter(func(e): return e.vida < e.vida_max).size() == 3)
+	c = monta.call("arqueiros", 1)
+	var ave = poe.call(c, "corvo", Vector2(250, 0))
+	atira.call(c)
+	confere("Águia alcança longe e dobra em voador", is_equal_approx(ave.vida_max - ave.vida, 120.0))
+	c = monta.call("braseiro", 0)
+	var x = poe.call(c, "cao", Vector2(20, 0))
+	var y = poe.call(c, "cao", Vector2(105, 0))
+	x.prog = 50.0
+	atira.call(c)
+	confere("Inferno queima longe", y.vida < y.vida_max)
+	c = monta.call("braseiro", 1)
+	x = poe.call(c, "cao", Vector2(20, 0))
+	atira.call(c)
+	confere("Brasas deixam o chão em chamas", c.brasas.size() == 1)
+	x.pos = c.brasas[0].p
+	x.queima_tempo = 0.0
+	var v: float = x.vida
+	c._anda_inimigos(D.PASSO)
+	confere("o chão em chamas fere", x.vida < v)
+	c.vender(0)
+	confere("vender apaga o chão", c.brasas.is_empty())
+	c = monta.call("sino", 1)
+	x = poe.call(c, "cao", Vector2(20, 0))
+	atira.call(c)
+	v = x.prog
+	c._anda_inimigos(D.PASSO)
+	confere("Silêncio paralisa", x.parado > 0.0 and x.prog == v)
+	x.parado = 0.0
+	atira.call(c)
+	confere("Silêncio não prende sem parar", x.parado == 0.0)
+	c = monta.call("balista", 0)
+	l = [poe.call(c, "cao", Vector2(60, 0)), poe.call(c, "cao", Vector2(120, 5)), poe.call(c, "cao", Vector2(200, -5)), poe.call(c, "cao", Vector2(100, 80))]
+	atira.call(c)
+	confere("Lança atravessa a fila", l.map(func(e): return e.vida < e.vida_max) == [true, true, true, false])
+	c = monta.call("balista", 1)
+	x = poe.call(c, "rei", Vector2(60, 0))
+	atira.call(c)
+	confere("Matadora dobra em chefe", is_equal_approx(x.vida_max - x.vida, 380.0))
+	c = monta.call("obelisco", 0)
+	l = range(11).map(func(i): return poe.call(c, "cao", Vector2(i * 20, 0)))
+	atira.call(c)
+	confere("Tempestade salta em nove", l.filter(func(e): return e.vida < e.vida_max).size() == 9)
+	c = monta.call("obelisco", 1)
+	l = [poe.call(c, "cao", Vector2(10, 0)), poe.call(c, "cao", Vector2(30, 0))]
+	atira.call(c)
+	confere("Fulminante acerta um só", l.filter(func(e): return e.vida < e.vida_max).size() == 1)
+	c = monta.call("caldeirao", 0)
+	x = poe.call(c, "cavaleiro", Vector2(20, 0))
+	atira.call(c)
+	v = x.vida
+	c._anda_inimigos(1.0)
+	confere("Praga corrói com o tempo", v - x.vida > 14.0)
+	c = monta.call("caldeirao", 1)
+	x = poe.call(c, "cavaleiro", Vector2(20, 0))
+	atira.call(c)
+	x.vida = 1.0
+	c.ferir(x, 50.0, true)
+	confere("Ouro Podre paga mais (%d)" % c.ouro, c.ouro == roundi(D.INIMIGOS.cavaleiro.ouro * 1.5))
+	# A escolha vai e volta na gravação
+	var lista: Array = Gravacao.le(Gravacao.escreve([{"passo": 5, "lado": 0, "ordem": {"o": "melhorar", "lugar": 2, "caminho": 1}}], 0), 0)
+	confere("gravação guarda o caminho", lista.size() == 1 and lista[0].ordem.caminho == 1)
+	confere("gravação recusa caminho falso", Gravacao.le("[[5,1,2,7]]", 0).is_empty() and Gravacao.le("[[5,1,2]]", 0).is_empty())
 
 
 func _missoes() -> void:
@@ -253,6 +349,7 @@ func _init() -> void:
 	confere("rei apaga torre", c.torres[0].apagada > 3.0)
 
 	_novidades()
+	_caminhos()
 	_missoes()
 
 	# Herói segura dois e deixa o terceiro passar; cai e volta

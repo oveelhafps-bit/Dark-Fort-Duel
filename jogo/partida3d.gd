@@ -27,6 +27,16 @@ var vida_antes := {}
 var clarao := {}
 ## Quanto cada fantasma já virou névoa, e as torres que estão no gelo da Rainha
 var nevoa := {}
+## A cor de cada caminho da última melhoria: carta, pedra da torre, anel no chão e tiro
+const COR_CAMINHO := {
+	"arqueiros": [Color(1.0, 0.45, 0.15), Color(1.0, 0.86, 0.35)],
+	"braseiro": [Color(1.0, 0.28, 0.08), Color(1.0, 0.62, 0.15)],
+	"sino": [Color(0.72, 0.25, 1.0), Color(0.55, 0.88, 1.0)],
+	"balista": [Color(0.75, 0.90, 1.0), Color(1.0, 0.20, 0.15)],
+	"obelisco": [Color(0.30, 0.60, 1.0), Color(0.95, 0.97, 1.0)],
+	"caldeirao": [Color(0.40, 1.0, 0.20), Color(1.0, 0.80, 0.20)],
+}
+var m_caminho := {}
 ## Quanto cada monstro anda fora do meio da estrada, na medida das regras (só no desenho)
 var desvio := {}
 var gelada := {}
@@ -61,7 +71,7 @@ func _ready() -> void:
 	_copias("chama", malha_chama(), m_chama, 220, false)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
-	for par in [["mancha", 0, 260], ["anel", 1, 60], ["rastro", 2, 200]]:
+	for par in [["mancha", 0, 260], ["anel", 1, 60], ["rastro", 2, 420]]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://jogo/brilho3d.gdshader")
 		m.set_shader_parameter("forma", par[1])
@@ -169,6 +179,12 @@ func _rastro(a: Vector3, b: Vector3, larg: float, cor: Color) -> void:
 	_poe("rastro", Transform3D(Basis(lado * larg, d, camera.basis.z), (a + b) / 2.0), cor)
 
 
+## Risco cheio de ponta a ponta: o rastro some na cauda, então vai um de cada lado.
+func _risco(a: Vector3, b: Vector3, larg: float, cor: Color) -> void:
+	_rastro(a, b, larg, cor)
+	_rastro(b, a, larg, cor)
+
+
 # ---------- qualidade ----------
 
 ## Aparelho que não dá conta (menos de 28 quadros por segundo) perde enfeite aos poucos.
@@ -202,6 +218,7 @@ func alivia(n: int) -> void:
 	m_forte.next_pass = m_gente.next_pass
 	m_solto.next_pass = m_gente.next_pass if n < 1 else null
 	cenario_leve(n >= 1)
+	m_caminho.clear()
 	torre_qual.fill("")
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:
@@ -305,10 +322,41 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 		_chama3(p, 0.5 * f)
 		_mancha(p + Vector3(0, 0.4, 0), 1.5, Color(1.0, 0.38, 0.1, 0.28 * f))
 		_poca(p, 2.3, Color(1.0, 0.36, 0.08, 0.6 * f))
+	_brasas(c)
 	for ef in efeitos:
 		_efeito3(ef, c)
 	for k in copias:
 		copias[k].visible_instance_count = conta[k]
+
+
+## A mesma pedra, puxada para a cor do caminho.
+func _pedra_do_caminho(tipo: String, qual: int) -> Array:
+	var k := tipo + str(qual)
+	if not m_caminho.has(k):
+		var cc: Color = COR_CAMINHO[tipo][qual]
+		var par := [m_torre.duplicate(), m_peca.duplicate()]
+		for m in par:
+			m.set_shader_parameter("tinta_geral", Vector3(0.62, 0.62, 0.62) + Vector3(cc.r, cc.g, cc.b) * 0.62)
+			m.set_shader_parameter("contorno", cc)
+			m.set_shader_parameter("forca_contorno", 2.4)
+			m.next_pass = m_torre.next_pass
+			m.set_shader_parameter("dourado", 1.0 if tipo == "caldeirao" and qual == 1 else 0.0)
+		m_caminho[k] = par
+	return m_caminho[k]
+
+
+## Chão em chamas do Braseiro de Brasas.
+func _brasas(c) -> void:
+	for l in c.brasas:
+		var b: Dictionary = c.brasas[l]
+		var p := lugar3(b.p)
+		var r: float = b.raio / 50.0
+		var f: float = minf(b.t * 1.5, 1.0)
+		_poca(p, r * 1.5, Color(1.0, 0.36, 0.06, 0.95 * f))
+		for k in 8:
+			var a: float = TAU * k / 8.0 + l
+			var longe := r * (0.45 + 0.45 * absf(sin(k * 2.7 + l)))
+			_chama3(p + Vector3(cos(a) * longe, 0, sin(a) * longe), (0.28 + 0.12 * sin(t * 6.0 + k)) * f)
 
 
 func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
@@ -317,9 +365,16 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		var p := lugar3(M.lugares[i])
 		var qual := "" if tr == null else "%s_%d" % [tr.tipo, tr.nivel]
 		var pe: MeshInstance3D = pecas_no[i]
-		if qual != torre_qual[i]:
-			torre_qual[i] = qual
+		var chave := qual if tr == null else "%s/%d" % [qual, tr.caminho]
+		if chave != torre_qual[i]:
+			torre_qual[i] = chave
 			torres_no[i].visible = tr != null
+			torres_no[i].material_override = m_torre
+			pe.material_override = m_peca
+			if tr != null and tr.caminho >= 0:
+				var par := _pedra_do_caminho(tr.tipo, tr.caminho)
+				torres_no[i].material_override = par[0]
+				pe.material_override = par[1]
 			if tr != null:
 				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 2 else "")
 			pe.visible = tr != null and not tr.tipo in ["braseiro", "caldeirao"]
@@ -341,6 +396,15 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		var recuo: float = recuos.get(i, 0.0)
 		var apagada: bool = tr.apagada > 0.0
 		pe.position = p + Vector3(0, B.encaixe(tr.tipo, tr.nivel) * sobe * TORRE, 0)
+		if tr.caminho >= 0 and not apagada:
+			# Marca do caminho: anel na base e faíscas em volta. Três no primeiro, uma maior no segundo
+			var cc: Color = COR_CAMINHO[tr.tipo][tr.caminho]
+			_anel(p + Vector3(0, 0.03, 0), 1.02, Color(cc, 0.95 + 0.25 * sin(t * 2.5 + i)))
+			_poca(p, 1.5, Color(cc, 0.22))
+			for k in (3 if tr.caminho == 0 else 1):
+				var a: float = t * 1.5 + i + TAU * k / 3.0
+				var alto := _boca(tr.tipo, 2) * 0.62 + 0.15 * sin(t * 2.0 + k)
+				_mancha(p + Vector3(cos(a) * 0.95, alto, sin(a) * 0.95), 0.17 if tr.caminho == 0 else 0.28, Color(cc, 1.5))
 		match tr.tipo:
 			"braseiro":
 				if not apagada:
@@ -368,12 +432,13 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			"caldeirao":
 				if not apagada:
 					var y: float = (1.12 + tr.nivel * 0.12) * TORRE * sobe
-					_mancha(p + Vector3(0, y, 0), 0.85, Color(0.35, 1.0, 0.18, 0.26 + 0.05 * sin(t * 3.1 + i) + recuo * 0.5))
+					var caldo := Color(1.0, 0.72, 0.15) if tr.caminho == 1 else Color(0.35, 1.0, 0.2)
+					_mancha(p + Vector3(0, y, 0), 0.85, Color(caldo, 0.26 + 0.05 * sin(t * 3.1 + i) + recuo * 0.5))
 					# Bolhas de vapor subindo
 					for k in 4:
 						var v := fmod(t * 0.55 + k * 0.25 + i * 0.13, 1.0)
-						_mancha(p + Vector3(sin(k * 2.4 + i) * 0.22, y + v * 0.9, cos(k * 1.9) * 0.15), 0.12 + 0.2 * v, Color(0.45, 1.0, 0.3, 0.34 * sin(v * PI)))
-					_poca(p + Vector3(0, 0, 0.35), 1.5, Color(0.25, 0.9, 0.12, 0.20))
+						_mancha(p + Vector3(sin(k * 2.4 + i) * 0.22, y + v * 0.9, cos(k * 1.9) * 0.15), 0.12 + 0.2 * v, Color(caldo, 0.34 * sin(v * PI)))
+					_poca(p + Vector3(0, 0, 0.35), 1.5, Color(caldo, 0.20))
 			"arqueiros":
 				# Vira para o alvo, inclina para trás ao soltar a flecha e respira
 				pe.rotation.y = lerp_angle(pe.rotation.y, giro_torre[i] + sin(t * 0.6 + i) * 0.06, 1.0 - exp(-dt * 12.0))
@@ -431,6 +496,8 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		cor = cor.lerp(Color(1.5, 0.75, 0.45), 0.5)
 	if e.acido_tempo > 0.0:
 		cor = cor.lerp(Color(0.6, 1.5, 0.35), 0.55)
+		if e.cobica > 0.0:
+			cor = cor.lerp(Color(2.0, 1.5, 0.4), 0.6)
 	if feitico.has("ferro"):
 		cor = cor.lerp(Color(1.5, 1.25, 0.7), 0.6)
 	# Clarão branco em quem apanha
@@ -484,7 +551,15 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		elif e.tipo == "fantasma":
 			_mancha(p + Vector3(0, 0.9, 0), 0.7, Color(0.3, 0.7, 0.95, 0.14))
 	if e.acido_tempo > 0.0:
-		_mancha(p + Vector3(0, (VOO if e.ar else 0.0) + 0.4 * esc, 0.1), 0.45, Color(0.4, 1.0, 0.2, 0.45))
+		_mancha(p + Vector3(0, (VOO if e.ar else 0.0) + 0.4 * esc, 0.1), 0.45, Color(1.0, 0.78, 0.2, 0.55) if e.cobica > 0.0 else Color(0.4, 1.0, 0.2, 0.45))
+		if e.veneno > 0.0:
+			for k in 3:
+				var v := fmod(t * 0.9 + k * 0.33 + e.id * 0.21, 1.0)
+				_mancha(p + Vector3(sin(k * 2.1 + e.id) * 0.25, 0.5 + v * 1.1, 0.1), 0.13, Color(0.5, 1.0, 0.25, 1.1 * (1.0 - v)))
+	if e.parado > 0.0:
+		# Preso no Silêncio: aro de gelo na altura do peito e no chão
+		_anel(p, 0.62, Color(0.6, 0.9, 1.0, 1.7))
+		_mancha(p + Vector3(0, 0.8, 0.1), 0.75, Color(0.55, 0.88, 1.0, 0.7))
 	if feitico.has("mare") and not e.ar:
 		var tras := -gira.z
 		for k in 2:
@@ -606,9 +681,27 @@ func _efeito3(ef: Dictionary, c) -> void:
 			var tr = c.torres[ef.lugar]
 			var de := lugar3(ef.de, _boca(ef.tipo, tr.nivel if tr != null else 0))
 			var ate := p + Vector3(0, 0.55, 0)
+			var cam: int = ef.get("caminho", -1)
 			if ef.tipo == "arqueiros":
-				var b := de.lerp(ate, k)
-				_rastro(b + (de - ate).normalized() * minf(0.9, de.distance_to(b)), b, 0.09, Color(1.0, 0.92, 0.75, 1.6))
+				var cor := Color(1.0, 0.92, 0.75, 1.6) if cam < 0 else Color(COR_CAMINHO.arqueiros[cam], 2.0)
+				for q in (ef.pontos if not ef.pontos.is_empty() else [ef.p]):
+					ate = lugar3(q, 0.55)
+					var b := de.lerp(ate, k)
+					_rastro(b + (de - ate).normalized() * minf(0.9 if cam < 1 else 2.2, de.distance_to(b)), b, 0.09 if cam < 0 else 0.15, cor)
+					if cam >= 0:
+						_mancha(b, 0.22, cor)
+			elif cam == 0:
+				# Lança: um risco reto até o fim do alcance
+				ate = lugar3(ef.pontos[0], 0.55)
+				ate.y = de.y * 0.75
+				var some := 1.0 - k
+				_risco(de, ate, 0.75 * some + 0.05, Color(0.25, 0.6, 1.0, 1.6 * some))
+				_risco(de, ate, 0.20 * some + 0.03, Color(1.0, 1.0, 1.0, 2.4 * some))
+				_mancha(ate, 0.8 * some + 0.1, Color(0.6, 0.85, 1.0, 1.4 * some))
+			elif cam == 1:
+				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.44 * (1.0 - k) + 0.06, Color(1.0, 0.25, 0.15, 2.4 * (1.0 - k)))
+				_mancha(ate, 1.3 * (1.0 - k) + 0.2, Color(1.0, 0.25, 0.12, 1.7 * (1.0 - k)))
+				_anel(p, 1.1 * sqrt(k), Color(1.0, 0.3, 0.2, 1.6 * (1.0 - k)))
 			else:
 				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.26 * (1.0 - k) + 0.05, Color(1.0, 0.85, 0.6, 2.2 * (1.0 - k)))
 				_mancha(ate, 0.7 * (1.0 - k) + 0.2, Color(1.0, 0.75, 0.4, 1.3 * (1.0 - k)))
@@ -624,20 +717,37 @@ func _efeito3(ef: Dictionary, c) -> void:
 				_mancha(b, 0.5, Color(1.0, 0.5, 0.15, 0.9))
 			else:
 				var q := (k - 0.35) / 0.65
-				_mancha(p + Vector3(0, 0.25, 0), 1.0 + 0.7 * q, Color(1.0, 0.42, 0.1, 1.1 * (1.0 - q)))
-				_anel(p, 1.24 * sqrt(q), Color(1.0, 0.55, 0.2, 1.1 * (1.0 - q)))
-				for i in 6:
-					var a: float = TAU * i / 6.0 + ef.p.x
-					_chama3(p + Vector3(cos(a), 0, sin(a)) * 0.8 * sqrt(q), 0.45 * (1.0 - q))
+				var g := 1.48 if ef.get("caminho", -1) == 0 else 1.0
+				_mancha(p + Vector3(0, 0.25, 0), (1.0 + 0.7 * q) * g, Color(1.0, 0.42, 0.1, 1.1 * (1.0 - q)))
+				_anel(p, 1.24 * g * sqrt(q), Color(1.0, 0.55, 0.2, 1.1 * (1.0 - q)))
+				for i in (6 if g == 1.0 else 11):
+					var a: float = TAU * i / (6.0 if g == 1.0 else 11.0) + ef.p.x
+					_chama3(p + Vector3(cos(a), 0, sin(a)) * 0.8 * g * sqrt(q), 0.45 * g * (1.0 - q))
 		"sino":
 			var tr = c.torres[ef.lugar]
 			var r: float = D.TORRES.sino.alcance[tr.nivel if tr != null else 0] / 50.0
-			_anel(lugar3(ef.de), r * k, Color(0.62, 0.42, 1.0, 1.3 * (1.0 - k)))
-			_anel(lugar3(ef.de), r * k * 0.8, Color(0.62, 0.42, 1.0, 0.6 * (1.0 - k)))
+			var cam: int = ef.get("caminho", -1)
+			var cor := Color(0.62, 0.42, 1.0) if cam < 0 else COR_CAMINHO.sino[cam] as Color
+			for q in (2 if cam < 0 else 4):
+				_anel(lugar3(ef.de), r * k * (1.0 - 0.2 * q), Color(cor, (1.3 - 0.3 * q) * (1.0 - k)))
 		"obelisco":
 			var tr = c.torres[ef.lugar]
 			var de := lugar3(ef.de, _boca("obelisco", tr.nivel if tr != null else 0))
 			var brilha := 1.0 - k
+			if ef.get("caminho", -1) == 1:
+				# Fulminante: a torre chama, e o raio desce do céu
+				var bate := lugar3(ef.pontos[0], 0.1)
+				var cai := bate + Vector3(0.6, 7.5, -1.0)
+				var antes := cai
+				for s in range(1, 9):
+					var pt := cai.lerp(bate, s / 8.0) + (Vector3(sin(s * 9.1 + int(k * 4.0) * 7.3), 0, 0) * 0.42 if s < 8 else Vector3.ZERO)
+					_risco(antes, pt, 0.95, Color(0.35, 0.6, 1.0, 1.0 * brilha))
+					_risco(antes, pt, 0.30, Color(0.95, 0.98, 1.0, 2.8 * brilha))
+					antes = pt
+				_mancha(bate + Vector3(0, 0.4, 0), 1.7, Color(0.7, 0.85, 1.0, 1.8 * brilha))
+				_anel(bate, 1.5 * sqrt(k), Color(0.7, 0.88, 1.0, 1.8 * brilha))
+				_mancha(de, 0.9, Color(0.7, 0.88, 1.0, 1.6 * brilha))
+				return
 			for q in ef.pontos:
 				var ate := lugar3(q, 0.75)
 				# Raio quebrado: muda de forma algumas vezes enquanto dura
@@ -647,28 +757,30 @@ func _efeito3(ef: Dictionary, c) -> void:
 					var pt := de.lerp(ate, s / 6.0)
 					if s < 6:
 						pt += Vector3(sin(s * 12.9 + vez * 7.3 + q.x), sin(s * 7.1 + vez * 5.1 + q.y), cos(s * 9.7 + vez * 3.7)) * 0.20
-					_rastro(ant, pt, 0.34, Color(0.25, 0.6, 1.0, 1.1 * brilha))
-					_rastro(ant, pt, 0.10, Color(0.85, 0.97, 1.0, 2.4 * brilha))
+					_risco(ant, pt, 0.34, Color(0.25, 0.6, 1.0, 1.1 * brilha))
+					_risco(ant, pt, 0.10, Color(0.85, 0.97, 1.0, 2.4 * brilha))
 					ant = pt
 				_mancha(ate, 0.55, Color(0.4, 0.8, 1.0, 1.5 * brilha))
 				de = ate
 		"caldeirao":
 			var tr = c.torres[ef.lugar]
 			var de := lugar3(ef.de, _boca("caldeirao", tr.nivel if tr != null else 0))
+			var podre: bool = ef.get("caminho", -1) == 1
+			var cv := Color(1.0, 0.78, 0.18) if podre else Color(0.4, 1.0, 0.18)
 			if k < 0.35:
 				var q := k / 0.35
 				var b := de.lerp(p, q) + Vector3(0, sin(PI * q) * 1.2, 0)
 				var q0 := maxf(q - 0.16, 0.0)
-				_rastro(de.lerp(p, q0) + Vector3(0, sin(PI * q0) * 1.2, 0), b, 0.30, Color(0.35, 1.0, 0.15, 1.3))
-				_mancha(b, 0.42, Color(0.5, 1.0, 0.25, 1.4))
+				_rastro(de.lerp(p, q0) + Vector3(0, sin(PI * q0) * 1.2, 0), b, 0.30, Color(cv, 1.3))
+				_mancha(b, 0.42, Color(cv, 1.4))
 			else:
 				var q := (k - 0.35) / 0.65
-				_poca(p, D.TORRES.caldeirao.raio / 50.0 * 1.5 * sqrt(q), Color(0.3, 1.0, 0.12, 1.0 * (1.0 - q)))
-				_anel(p, D.TORRES.caldeirao.raio / 50.0 * sqrt(q), Color(0.45, 1.0, 0.25, 1.0 * (1.0 - q)))
+				_poca(p, D.TORRES.caldeirao.raio / 50.0 * 1.5 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
+				_anel(p, D.TORRES.caldeirao.raio / 50.0 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				for i in 7:
 					var a: float = TAU * i / 7.0 + ef.p.y
 					var sobe := Vector3(cos(a) * 0.8 * q, 0.2 + sin(PI * q) * 0.7, sin(a) * 0.8 * q)
-					_mancha(p + sobe, 0.18, Color(0.5, 1.0, 0.25, 1.3 * (1.0 - q)))
+					_mancha(p + sobe, 0.18, Color(cv, 1.3 * (1.0 - q)))
 		"estouro":
 			var r: float = D.ESTOURO_RAIO / 50.0
 			_mancha(p + Vector3(0, 0.6, 0), r * 1.2, Color(1.0, 0.5, 0.12, 1.7 * (1.0 - k)))

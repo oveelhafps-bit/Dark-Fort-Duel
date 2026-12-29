@@ -6,7 +6,7 @@ const GENTE = ["Lobo", "Corvo", "Urso", "Javali", "Falcão", "Cão", "Carrasco",
 	"Sentinela", "Vigia", "Andarilho", "Coveiro", "Sineiro", "Barão", "Conde", "Escudeiro", "Cavaleiro", "Bruxo", "Caçador", "Guardião", "Duque"];
 const LUGAR = ["das Cinzas", "do Brejo", "de Ferro", "do Norte", "sem Rosto", "da Noite", "das Brasas", "do Gelo", "da Torre",
 	"do Bosque", "da Neve", "do Trovão", "das Sombras", "do Sino", "da Chama", "de Pedra"];
-const FORJA = ["arqueiros", "braseiro", "sino", "balista", "heroi", "forte", "cofre"];
+const FORJA = ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "heroi", "forte", "cofre"];
 
 const MAPAS = 4;
 const ROSTOS = 10;

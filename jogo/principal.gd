@@ -470,7 +470,7 @@ func _mostra(dt: float) -> void:
 	var c := duelo.campos[vendo]
 	var alcance := 0.0
 	if menu_lugar >= 0 and c.torres[menu_lugar] != null:
-		alcance = D.TORRES[c.torres[menu_lugar].tipo].alcance[c.torres[menu_lugar].nivel]
+		alcance = D.num(c.torres[menu_lugar], "alcance")
 	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
 		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor, dt if estado != "pausa" else 0.0)
 
@@ -502,7 +502,7 @@ func _ouve(c: Campo, lado: int) -> void:
 		match ev.e:
 			"tiro":
 				recuos[ev.lugar] = 1.0
-				_efeito(ev.tipo, ev.p, {"arqueiros": 0.16, "obelisco": 0.3}.get(ev.tipo, 0.5), {"de": ev.de, "lugar": ev.lugar, "pontos": ev.get("pontos", [])})
+				_efeito(ev.tipo, ev.p, {"arqueiros": 0.16, "obelisco": 0.3}.get(ev.tipo, 0.5), {"de": ev.de, "lugar": ev.lugar, "pontos": ev.get("pontos", []), "caminho": ev.caminho})
 			"estourou":
 				_efeito("estouro", ev.p, 0.55)
 				tremor = maxf(tremor, 3.0)
@@ -930,9 +930,24 @@ func _r_opcao(i: int, quantos: int) -> Rect2:
 	return Rect2(r.position + Vector2(8 + i * 188, 8), Vector2(180, 196))
 
 
+## Quantas cartas o menu mostra: as torres, a escolha do caminho ou só melhorar; e vender.
+func _quantas(tr) -> int:
+	if tr == null:
+		return D.ORDEM_TORRES.size()
+	return 3 if tr.nivel == 1 else 2
+
+
+func _carta_caminho(r: Rect2, tipo: String, qual: int, pode: bool) -> void:
+	var cam: Dictionary = D.CAMINHOS[tipo][qual]
+	_carta(r, 12, "caminho_%s_%d.jpg" % [tipo, qual], pode, Partida3D.COR_CAMINHO[tipo][qual])
+	var m := r.get_center().x
+	_meio_contornado(Vector2(m, r.position.y + 132), cam.nome, _cabe(cam.nome, f_forte, 28, 168), PAPEL if pode else APAGADO)
+	_meio_contornado(Vector2(m, r.position.y + 156), cam.dica, 22, PAPEL.darkened(0.1) if pode else APAGADO)
+
+
 func _desenha_menu_torre(c: Campo) -> void:
 	var tr = c.torres[menu_lugar]
-	var rm := _r_menu(D.ORDEM_TORRES.size() if tr == null else 2)
+	var rm := _r_menu(_quantas(tr))
 	var pl := _p_lugar(menu_lugar)
 	var px := clampf(pl.x, rm.position.x + 34, rm.end.x - 34)
 	var acima := rm.position.y > pl.y
@@ -953,10 +968,21 @@ func _desenha_menu_torre(c: Campo) -> void:
 			_texto(r.position + Vector2(82, 184), str(d.custo[0]), 27, PAPEL if pode else VERMELHO, f_forte)
 		return
 	var d: Dictionary = D.TORRES[tr.tipo]
-	_vidro(_r_menu(2), 18, LINHA, 1.0, Color(0.055, 0.05, 0.085, 0.86))
-	var r1 := _r_opcao(0, 2)
+	var quantas := _quantas(tr)
+	_vidro(rm, 18, LINHA, 1.0, Color(0.055, 0.05, 0.085, 0.86))
+	var r1 := _r_opcao(0, quantas)
 	var m1 := r1.get_center().x
-	if tr.nivel < 2:
+	if tr.nivel == 1:
+		# A última melhoria é uma escolha entre dois caminhos
+		var custo: int = d.custo[2]
+		var pode: bool = c.ouro >= custo
+		for i in 2:
+			var r := _r_opcao(i, quantas)
+			_carta_caminho(_aperta(r), tr.tipo, i, pode)
+			_arte("ouro", Rect2(r.position + Vector2(50, 160), Vector2(29, 29)))
+			_texto(r.position + Vector2(82, 184), str(custo), 27, PAPEL if pode else VERMELHO, f_forte)
+		_meio_contornado(Vector2(rm.get_center().x, rm.position.y - 9 if not acima else rm.end.y + 27), "Escolha um caminho", 26, A.FOGO_CLARO)
+	elif tr.nivel < 2:
 		var custo: int = d.custo[tr.nivel + 1]
 		var pode: bool = c.ouro >= custo
 		_carta(_aperta(r1), 12, "carta_%s.jpg" % tr.tipo, pode, A.FOGO_CLARO)
@@ -966,9 +992,9 @@ func _desenha_menu_torre(c: Campo) -> void:
 		_arte("ouro", Rect2(r1.position + Vector2(50, 160), Vector2(29, 29)))
 		_texto(r1.position + Vector2(82, 184), str(custo), 27, PAPEL if pode else VERMELHO, f_forte)
 	else:
-		_carta(r1, 12, "carta_%s.jpg" % tr.tipo, false)
-		_meio_contornado(Vector2(m1, r1.position.y + 145), "Nível máximo", 26, A.FOGO_CLARO)
-	var r2 := _r_opcao(1, 2)
+		_carta_caminho(r1, tr.tipo, tr.caminho, true)
+		_meio_contornado(Vector2(m1, r1.position.y + 182), "No máximo", 22, A.FOGO_CLARO)
+	var r2 := _r_opcao(quantas - 1, quantas)
 	_carta(_aperta(r2), 12, "carta_cofre.jpg", true, PAPEL.darkened(0.45))
 	_meio_contornado(Vector2(r2.get_center().x, r2.position.y + 140), "Vender", 29, PAPEL)
 	_arte("ouro", Rect2(r2.position + Vector2(43, 160), Vector2(29, 29)))
@@ -1797,15 +1823,24 @@ func _toca_menu_torre(p: Vector2, c: Campo) -> bool:
 					som.toca("nao")
 				return true
 		return _r_menu(D.ORDEM_TORRES.size()).has_point(p)
-	if _r_opcao(0, 2).has_point(p):
-		if duelo.manda(0, {"o": "melhorar", "lugar": menu_lugar}):
+	var tr = c.torres[menu_lugar]
+	var quantas := _quantas(tr)
+	for i in quantas - 1:
+		if not _r_opcao(i, quantas).has_point(p):
+			continue
+		var ordem := {"o": "melhorar", "lugar": menu_lugar}
+		if tr.nivel == 1:
+			ordem.caminho = i
+		if duelo.manda(0, ordem):
+			if tr.nivel == 2:
+				_avisa("%s: %s" % [D.CAMINHOS[tr.tipo][i].nome, D.CAMINHOS[tr.tipo][i].dica.to_lower()])
 			menu_lugar = -1
-		elif c.torres[menu_lugar].nivel < 2:
+		elif tr.nivel < 2:
 			_avisa("Falta ouro")
 			som.toca("nao")
 		return true
-	if _r_opcao(1, 2).has_point(p):
+	if _r_opcao(quantas - 1, quantas).has_point(p):
 		duelo.manda(0, {"o": "vender", "lugar": menu_lugar})
 		menu_lugar = -1
 		return true
-	return _r_menu(2).has_point(p)
+	return _r_menu(quantas).has_point(p)

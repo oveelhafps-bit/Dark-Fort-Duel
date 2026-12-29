@@ -129,9 +129,25 @@ func _plano_bom(duelo, c) -> Dictionary:
 	return melhor
 
 
+## Quem joga bem escolhe pelo que vem aí e pelo que já tem; os outros, no gosto.
+func _caminho(duelo, c, lugar: int) -> int:
+	if rng.randf() >= mira:
+		return rng.randi_range(0, 1)
+	var voa: bool = D.INIMIGOS[D.chefe(duelo.mapa)].ar
+	match c.torres[lugar].tipo:
+		"arqueiros": return 1 if voa and duelo.onda >= 7 else 0
+		"balista": return 1 if duelo.onda >= 7 else 0
+		"obelisco": return 1 if voa and duelo.onda >= 7 else 0
+		"caldeirao": return 1 if duelo.onda <= 5 else 0
+		"sino": return 1 if c.chama <= 12 else 0
+	return 0
+
+
 func _constroi(duelo, c) -> void:
 	if plano.is_empty():
 		plano = _novo_plano(duelo, c)
+	if plano.get("o", "") == "melhorar" and not plano.has("caminho"):
+		plano.caminho = _caminho(duelo, c, plano.lugar)
 	if not plano.is_empty() and duelo.manda(lado, plano):
 		plano = {}
 

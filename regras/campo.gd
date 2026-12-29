@@ -23,6 +23,12 @@ class Inimigo:
 	## Ácido do Caldeirão: 0 a 1
 	var acido := 0.0
 	var acido_tempo := 0.0
+	## Praga (dano por segundo enquanto há ácido) e Ouro Podre (parte a mais do ouro)
+	var veneno := 0.0
+	var cobica := 0.0
+	## Silêncio: tempo que falta parado, e quanto falta para poder parar de novo
+	var parado := 0.0
+	var folga := 0.0
 	## Fantasma na hora em que ninguém o vê
 	var sumido := false
 	var preso := false
@@ -33,6 +39,8 @@ class Inimigo:
 class Torre:
 	var tipo := ""
 	var nivel := 0
+	## Escolha da última melhoria: 0 ou 1 (-1: ainda não escolheu)
+	var caminho := -1
 	var gasto := 0
 	var espera := 0.0
 	var apagada := 0.0
@@ -77,6 +85,8 @@ var heroi := Heroi.new()
 var fila: Array[Dictionary] = []
 var corpos: Array[Dictionary] = []
 var muralhas: Array[Dictionary] = []
+## Chão em chamas dos Braseiros de Brasas: uma mancha por torre
+var brasas := {}
 var eventos: Array[Dictionary] = []
 
 var _proximo_id := 1
@@ -151,11 +161,11 @@ func construir(lugar: int, tipo: String) -> bool:
 	return true
 
 
-func melhorar(lugar: int) -> bool:
+func melhorar(lugar: int, qual := 0) -> bool:
 	if lugar < 0 or lugar >= torres.size() or torres[lugar] == null:
 		return false
 	var t := torres[lugar]
-	if t.nivel >= 2:
+	if t.nivel >= 2 or qual < 0 or qual > 1:
 		return false
 	var custo: int = D.TORRES[t.tipo].custo[t.nivel + 1]
 	if ouro < custo:
@@ -163,6 +173,8 @@ func melhorar(lugar: int) -> bool:
 	ouro -= custo
 	t.gasto += custo
 	t.nivel += 1
+	if t.nivel == 2:
+		t.caminho = qual
 	eventos.append({"e": "construiu", "p": lugares[lugar]})
 	return true
 
@@ -172,6 +184,7 @@ func vender(lugar: int) -> bool:
 		return false
 	ouro += int(torres[lugar].gasto * D.VENDA)
 	torres[lugar] = null
+	brasas.erase(lugar)
 	return true
 
 
@@ -252,6 +265,8 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 	if e.erguido:
 		return
 	var ganho: float = D.INIMIGOS[e.tipo].ouro * ouro_mult
+	if e.acido_tempo > 0.0:
+		ganho *= 1.0 + e.cobica
 	if e.enviado:
 		ganho *= 0.5
 	else:
@@ -275,7 +290,25 @@ func _anda_inimigos(dt: float) -> void:
 			ferir(e, e.queima * dt, false)
 			if e.morto:
 				continue
+		if e.acido_tempo > 0.0 and e.veneno > 0.0:
+			ferir(e, e.veneno * dt, true)
+			if e.morto:
+				continue
 		e.acido_tempo = maxf(e.acido_tempo - dt, 0.0)
+		if e.acido_tempo <= 0.0:
+			e.veneno = 0.0
+			e.cobica = 0.0
+		if not e.ar and not brasas.is_empty():
+			# Duas manchas no mesmo lugar não somam: vale a mais forte
+			var arde := 0.0
+			for b in brasas.values():
+				if e.pos.distance_to(b.p) <= b.raio:
+					arde = maxf(arde, b.dano)
+			if arde > 0.0:
+				ferir(e, arde * dt, false)
+				if e.morto:
+					continue
+		e.folga = maxf(e.folga - dt, 0.0)
 		var fator := 1.0
 		if e.lento_tempo > 0.0:
 			e.lento_tempo -= dt
@@ -301,6 +334,9 @@ func _anda_inimigos(dt: float) -> void:
 			"fantasma": _fantasma(e, dt)
 			"bruxa": _bruxa(e, dt)
 			"dragao": _dragao(e, dt)
+		if e.parado > 0.0:
+			e.parado -= dt
+			continue
 		if e.preso:
 			continue
 		e.prog += d.vel * fator * dt
@@ -432,11 +468,11 @@ func _sofre_poder(id: String, dono) -> void:
 # ---------- torres e herói ----------
 
 ## Alvo: quem está mais perto de chegar ao forte.
-func _alvo(p: Vector2, alcance: float, ar: bool) -> Inimigo:
+func _alvo(p: Vector2, alcance: float, ar: bool, fora := []) -> Inimigo:
 	var melhor: Inimigo = null
 	var maior := -1.0
 	for e in inimigos:
-		if e.morto or e.sumido or (e.ar and not ar) or e.pos.distance_to(p) > alcance:
+		if e.morto or e.sumido or (e.ar and not ar) or e.pos.distance_to(p) > alcance or fora.has(e):
 			continue
 		var f := fracao(e)
 		if f > maior:
@@ -458,37 +494,41 @@ func _torres_atiram(dt: float) -> void:
 			continue
 		var d: Dictionary = D.TORRES[t.tipo]
 		var p: Vector2 = lugares[i]
-		var alvo := _alvo(p, d.alcance[t.nivel] * (D.poder("cego").vale if feitico.has("cego") else 1.0), d.ar)
+		var alvo := _alvo(p, D.num(t, "alcance") * (D.poder("cego").vale if feitico.has("cego") else 1.0), d.ar)
 		if alvo == null:
 			t.espera = 0.0
 			continue
-		t.espera += d.espera[t.nivel]
-		var dano: float = d.dano[t.nivel] * forca(t.tipo)
-		var tiro := {"e": "tiro", "tipo": t.tipo, "de": p, "p": alvo.pos, "lugar": i}
+		t.espera += D.num(t, "espera")
+		var dano: float = D.num(t, "dano") * forca(t.tipo)
+		var tiro := {"e": "tiro", "tipo": t.tipo, "de": p, "p": alvo.pos, "lugar": i, "caminho": t.caminho}
 		eventos.append(tiro)
 		match t.tipo:
 			"braseiro":
 				var centro := alvo.pos
 				for e in inimigos:
-					if not e.morto and not e.ar and e.pos.distance_to(centro) <= d.raio:
+					if not e.morto and not e.ar and e.pos.distance_to(centro) <= D.num(t, "raio"):
 						e.queima = maxf(d.queima[t.nivel] * forca("braseiro"), e.queima if e.queima_tempo > 0.0 else 0.0)
 						e.queima_tempo = d.queima_tempo
 						ferir(e, dano, false)
+				if D.num(t, "chao") > 0.0:
+					brasas[i] = {"p": centro, "raio": D.num(t, "chao_raio"), "dano": D.num(t, "chao") * forca("braseiro"), "t": D.num(t, "chao_tempo")}
 			"caldeirao":
 				var centro := alvo.pos
 				for e in inimigos:
 					if not e.morto and not e.sumido and not e.ar and e.pos.distance_to(centro) <= d.raio:
 						e.acido = maxf(d.acido[t.nivel], e.acido if e.acido_tempo > 0.0 else 0.0)
-						e.acido_tempo = d.acido_tempo * forca("caldeirao")
+						e.acido_tempo = D.num(t, "acido_tempo") * forca("caldeirao")
+						e.veneno = maxf(e.veneno, D.num(t, "veneno") * forca("caldeirao"))
+						e.cobica = maxf(e.cobica, D.num(t, "cobica"))
 						ferir(e, dano, false)
 			"obelisco":
 				tiro.pontos = []
 				var levou := []
-				while alvo != null and levou.size() < d.saltos[t.nivel]:
+				while alvo != null and levou.size() < D.num(t, "saltos"):
 					levou.append(alvo)
 					tiro.pontos.append(alvo.pos)
 					ferir(alvo, dano, false)
-					dano *= d.perde
+					dano *= D.num(t, "perde")
 					var aqui := alvo.pos
 					alvo = null
 					var melhor: float = d.salto
@@ -498,12 +538,32 @@ func _torres_atiram(dt: float) -> void:
 							alvo = e
 			"sino":
 				for e in inimigos:
-					if not e.morto and not e.ar and e.pos.distance_to(p) <= d.alcance[t.nivel]:
-						e.lento = maxf(d.lento[t.nivel], e.lento if e.lento_tempo > 0.0 else 0.0)
+					if not e.morto and not e.ar and e.pos.distance_to(p) <= D.num(t, "alcance"):
+						e.lento = maxf(D.num(t, "lento"), e.lento if e.lento_tempo > 0.0 else 0.0)
 						e.lento_tempo = d.lento_tempo * forca("sino")
+						# Vários Sinos do Silêncio não prendem o mesmo monstro para sempre
+						if D.num(t, "para") > 0.0 and e.folga <= 0.0:
+							e.parado = D.num(t, "para") * (0.4 if D.CHEFES.has(e.tipo) else 1.0)
+							e.folga = e.parado + 1.0
 						ferir(e, dano, false)
+			"arqueiros":
+				var ja := []
+				tiro.pontos = []
+				while alvo != null and ja.size() < int(D.num(t, "alvos", 1)):
+					ja.append(alvo)
+					tiro.pontos.append(alvo.pos)
+					ferir(alvo, dano * (D.num(t, "voador", 1.0) if alvo.ar else 1.0), false)
+					alvo = _alvo(p, D.num(t, "alcance"), true, ja) if D.num(t, "alvos", 1) > 1 else null
 			_:
-				ferir(alvo, dano, d.fura)
+				if D.num(t, "linha") > 0.0:
+					# A lança segue reto até o fim do alcance e fere todos no caminho
+					var ate: Vector2 = p + (alvo.pos - p).normalized() * D.num(t, "alcance")
+					tiro.pontos = [ate]
+					for e in inimigos:
+						if not e.morto and Geometry2D.get_closest_point_to_segment(e.pos, p, ate).distance_to(e.pos) <= D.num(t, "linha"):
+							ferir(e, dano, d.fura)
+				else:
+					ferir(alvo, dano * (D.num(t, "chefe", 1.0) if D.CHEFES.has(alvo.tipo) else 1.0), d.fura)
 
 
 func _heroi(dt: float) -> void:
@@ -548,6 +608,10 @@ func anda(dt: float) -> void:
 		if v.t <= 0.0:
 			_sofre_poder(v.id, v.dono.get_ref())
 	poder_vem = poder_vem.filter(func(v): return v.t > 0.0)
+	for k in brasas.keys():
+		brasas[k].t -= dt
+		if brasas[k].t <= 0.0:
+			brasas.erase(k)
 	var i := 0
 	while i < fila.size():
 		if fila[i].t <= tempo:

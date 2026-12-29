@@ -75,7 +75,8 @@ static func escreve(ordens: Array, qual_lado: int) -> String:
 		var k := [x.passo, TIPOS.find(o.o)]
 		match o.o:
 			"construir": k.append_array([o.lugar, D.ORDEM_TORRES.find(o.tipo)])
-			"melhorar", "vender": k.append(o.lugar)
+			"melhorar": k.append_array([o.lugar, o.get("caminho", 0)])
+			"vender": k.append(o.lugar)
 			"mover", "muralha": k.append_array([roundi(o.p.x), roundi(o.p.y)])
 			"enviar": k.append(o.qual)
 		l.append(k)
@@ -98,7 +99,7 @@ static func le(texto: String, mapa: int) -> Array:
 			return []
 		var passo := int(k[0])
 		var tipo := int(k[1])
-		if passo < antes or tipo < 0 or tipo >= TIPOS.size() or k.size() != [4, 3, 3, 4, 2, 4, 3][tipo]:
+		if passo < antes or tipo < 0 or tipo >= TIPOS.size() or k.size() != [4, 4, 3, 4, 2, 4, 3][tipo]:
 			return []
 		antes = passo
 		var o := {"o": TIPOS[tipo]}
@@ -107,6 +108,10 @@ static func le(texto: String, mapa: int) -> Array:
 				if int(k[3]) < 0 or int(k[3]) >= D.ORDEM_TORRES.size():
 					return []
 				o.tipo = D.ORDEM_TORRES[int(k[3])]
+			"melhorar":
+				o.caminho = int(k[3])
+				if o.caminho < 0 or o.caminho > 1:
+					return []
 			"mover", "muralha":
 				o.p = Vector2(clampf(k[2], 0, 1280), clampf(k[3], 0, 720))
 			"enviar":

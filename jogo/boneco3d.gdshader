@@ -24,6 +24,8 @@ uniform float troca_neve = 0.0;
 uniform vec3 tinta_geral = vec3(1.0);
 // Árvores: a copa balança devagar
 uniform float vento = 0.0;
+// Ouro Podre: o caldo verde que brilha vira ouro
+uniform float dourado = 0.0;
 varying float cima_local;
 
 varying vec3 local;
@@ -51,6 +53,9 @@ void fragment() {
 		cor = mix(cor, copa.rgb * (0.35 + 2.6 * min(forca, 0.5)), copa.a);
 	}
 	cor *= tinta_geral;
+	if (dourado > 0.0 && COLOR.g > COLOR.r + 0.02 && UV.y >= 0.1) {
+		cor = mix(cor, vec3(1.0, 0.55, 0.06) * (0.25 + max(cor.g, cor.r)), dourado);
+	}
 	float metal = UV.x;
 	float luz = UV.y;
 	if (troca_neve > 0.0) {
@@ -104,7 +109,11 @@ void fragment() {
 		BACKLIGHT = cor * 0.35 * (1.0 - metal);
 	}
 	if (camada >= 9) {
-		EMISSION += pow(COLOR.rgb, vec3(2.2)) * luz * 2.4;
+		vec3 brasa = pow(COLOR.rgb, vec3(2.2));
+		if (dourado > 0.0 && COLOR.g > COLOR.r + 0.02) {
+			brasa = vec3(1.0, 0.55, 0.06) * max(brasa.g, brasa.r);
+		}
+		EMISSION += brasa * luz * 2.4;
 	}
 	if (neve > 0.0) {
 		float q = smoothstep(0.93, 1.03, cima_local + (extra.y - 0.5) * 0.7 + (fino - 0.5) * 0.25) * neve * (1.0 - clamp(luz * 20.0, 0.0, 1.0)) * smoothstep(0.35, 0.7, ao);

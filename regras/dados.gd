@@ -5,7 +5,7 @@ extends RefCounted
 const PASSO := 1.0 / 30.0
 
 ## Mudou algum número ou mapa? Some 1: as partidas gravadas na regra antiga deixam de aparecer no online.
-const VERSAO := 2
+const VERSAO := 3
 
 const MAPAS := preload("res://regras/mapas.gd").MAPAS
 
@@ -56,6 +56,43 @@ const TORRES := {
 		"alcance": [140.0, 150.0, 162.0], "espera": [1.8, 1.7, 1.6],
 	},
 }
+## A última melhoria é uma escolha: estes números tomam o lugar dos do nível 3.
+const CAMINHOS := {
+	"arqueiros": [
+		{"nome": "Chuva", "dica": "Três alvos", "dano": 17.0, "alvos": 3},
+		{"nome": "Águia", "dica": "Caça voador", "dano": 60.0, "espera": 0.75, "alcance": 265.0, "voador": 2.0},
+	],
+	"braseiro": [
+		{"nome": "Inferno", "dica": "Fogo bem maior", "raio": 92.0, "dano": 36.0},
+		{"nome": "Brasas", "dica": "Chão em chamas", "dano": 26.0, "chao": 26.0, "chao_raio": 46.0, "chao_tempo": 3.0},
+	],
+	"sino": [
+		{"nome": "Fúnebre", "dica": "Fere todos", "dano": 46.0, "lento": 0.48},
+		{"nome": "Silêncio", "dica": "Paralisa", "dano": 30.0, "lento": 0.6, "espera": 2.1, "para": 1.0},
+	],
+	"balista": [
+		{"nome": "Lança", "dica": "Atravessa a fila", "dano": 130.0, "linha": 24.0},
+		{"nome": "Matadora", "dica": "Dobro em chefe", "dano": 190.0, "chefe": 2.0},
+	],
+	"obelisco": [
+		{"nome": "Tempestade", "dica": "Salta em nove", "dano": 42.0, "saltos": 9, "perde": 0.86},
+		{"nome": "Fulminante", "dica": "Um raio enorme", "dano": 140.0, "saltos": 1},
+	],
+	"caldeirao": [
+		{"nome": "Praga", "dica": "Veneno forte", "veneno": 15.0, "acido_tempo": 5.0},
+		{"nome": "Ouro Podre", "dica": "Morto paga mais", "dano": 30.0, "cobica": 0.5},
+	],
+}
+
+
+## O número que vale para esta torre agora: o do caminho, ou o do nível dela.
+static func num(torre, chave: String, falta: Variant = 0.0) -> Variant:
+	if torre.nivel == 2 and torre.caminho >= 0 and CAMINHOS[torre.tipo][torre.caminho].has(chave):
+		return CAMINHOS[torre.tipo][torre.caminho][chave]
+	var v = TORRES[torre.tipo].get(chave, falta)
+	return v[torre.nivel] if v is Array else v
+
+
 ## Quanto o ácido mais forte aumenta o dano recebido
 const ACIDO_DANO := 0.35
 
