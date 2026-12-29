@@ -27,6 +27,8 @@ var vida_antes := {}
 var clarao := {}
 ## Quanto cada fantasma já virou névoa, e as torres que estão no gelo da Rainha
 var nevoa := {}
+## Quanto cada monstro anda fora do meio da estrada, na medida das regras (só no desenho)
+var desvio := {}
 var gelada := {}
 var feitico := {}
 var nasce: Array = []
@@ -40,8 +42,8 @@ func _ready() -> void:
 	super()
 	_deitado = Basis(Vector3.RIGHT, -PI / 2.0)
 	m_gente = B.material()
-	m_gente.set_shader_parameter("claro", 0.55)
-	m_gente.set_shader_parameter("forca_contorno", 1.6)
+	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55][mapa])
+	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6][mapa])  # mapa escuro: mais luz na beirada
 	m_gente.next_pass = B.contorno()
 	m_torre = B.torre_material()
 	m_torre.set_shader_parameter("claro", 0.95)
@@ -89,7 +91,8 @@ func _ready() -> void:
 	var frente := DirectionalLight3D.new()
 	frente.rotation_degrees = Vector3(-50, 25, 0)
 	frente.light_color = clima.frente
-	frente.light_energy = 1.05
+	# Mapa escuro pede mais luz nos bonecos
+	frente.light_energy = [1.05, 1.75, 1.5, 1.1][mapa]
 	frente.light_specular = 0.3
 	frente.light_cull_mask = 8
 	frente.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -187,8 +190,8 @@ func _process(dt: float) -> void:
 func alivia(n: int) -> void:
 	leveza = n
 	get_viewport().msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
-	get_viewport().scaling_3d_scale = [1.0, 0.8, 0.65, 0.5][n]
-	ambiente.glow_enabled = n < 1
+	get_viewport().scaling_3d_scale = [1.0, 0.85, 0.65, 0.5][n]
+	ambiente.glow_enabled = n < 2
 	particulas[0].visible = n < 2
 	for f in fachos:
 		f.visible = n < 2
@@ -197,7 +200,8 @@ func alivia(n: int) -> void:
 	m_torre.next_pass = m_gente.next_pass
 	m_peca.next_pass = m_gente.next_pass
 	m_forte.next_pass = m_gente.next_pass
-	m_solto.next_pass = m_gente.next_pass
+	m_solto.next_pass = m_gente.next_pass if n < 1 else null
+	cenario_leve(n >= 1)
 	torre_qual.fill("")
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:
@@ -235,6 +239,7 @@ func limpa() -> void:
 	vida_antes.clear()
 	clarao.clear()
 	nevoa.clear()
+	desvio.clear()
 	gelada.clear()
 	ferida = 0.0
 
@@ -437,7 +442,12 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		clarao[e.id] = cl - dt * 6.0
 		cor = cor.lerp(Color(3.2, 2.8, 2.4), clampf(cl, 0.0, 1.0) * 0.8)
 	# Quem anda junto não pisa no mesmo lugar
-	p += Vector3(sin(e.id * 2.4), 0, cos(e.id * 1.7)) * (0.0 if D.CHEFES.has(e.tipo) else 0.15)
+	if not D.CHEFES.has(e.tipo):
+		# Cada um na sua fila, da esquerda para a direita da estrada: o bando não vira um bolo
+		var fila := fposmod(e.id * 0.618, 1.0) - 0.5
+		var fora := Basis(Vector3.UP, g).x * fila * (1.5 if e.ar else 0.95) + Vector3(0, 0, sin(e.id * 1.7) * 0.10)
+		p += fora
+		desvio[e.id] = Vector2(fora.x, fora.z) * 50.0
 	# Quem apanha é jogado para trás, no corpo inteiro
 	var tranco := clampf(cl, 0.0, 1.0) * (0.15 if D.CHEFES.has(e.tipo) else 0.45)
 	var gira := Basis(Vector3.UP, g)

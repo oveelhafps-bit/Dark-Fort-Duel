@@ -50,6 +50,9 @@ func adianta(segundos: float) -> void:
 			cena._ouve(cena.duelo.campos[0], 0)
 			cena.efeitos.clear()
 	cena.duelo.campos[0].eventos.clear()
+	# O tempo adiantado empilharia corpos e moedas que na tela já teriam sumido
+	cena.cena.mortos.clear()
+	cena.numeros.clear()
 	for i in 12:
 		await process_frame
 
@@ -206,6 +209,8 @@ func _roda() -> void:
 	await foto("7c_pausa")
 	await toca(cena._r_final(2).get_center())
 	confere("desiste e volta", cena.estado == "menu")
+	# Todo monstro com apresentação existe, e cada um só é apresentado uma vez
+	confere("apresentações certas", cena.APRESENTA.keys().all(func(q): return D.INIMIGOS.has(q)) and cena.progresso.vistos.size() > 0)
 	# Missões do dia
 	var tres: Array = cena.progresso.missoes()
 	confere("partidas contaram nas missões", not cena.progresso.feito.is_empty())

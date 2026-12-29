@@ -17,6 +17,8 @@ const LONGE := 31.5
 
 ## Qual campo de batalha. Escolha antes de pôr na árvore.
 var mapa := 0
+## Cenário em grupos: [nó, nome da peça, já é a leve, tem sombra]
+var plantados := []
 var M: Dictionary
 var clima: Dictionary
 var camada := 12
@@ -335,6 +337,17 @@ func _planta(grupos: Dictionary, mat: Material, camadas: int, sombra := true) ->
 		if not sombra:
 			no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(no)
+		plantados.append([no, nome, nome.ends_with("_l"), sombra])
+
+
+## Celular: árvores e pedras usam a malha leve, e a mata do fundo não faz sombra.
+func cenario_leve(sim: bool) -> void:
+	for x in plantados:
+		if x[2]:
+			if x[3]:
+				x[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sim else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		elif ResourceLoader.exists(B3.PASTA + x[1] + "_l.res"):
+			x[0].multimesh.mesh = B3.malha(x[1] + ("_l" if sim else ""))
 
 
 ## Lápides, cruzes e pedras: nome da peça e lugar. O sorteio é sempre o mesmo.

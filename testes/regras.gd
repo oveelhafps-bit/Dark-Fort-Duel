@@ -156,6 +156,16 @@ func _missoes() -> void:
 	p.dia = "2099-01-01"
 	m = p.missoes()[0]
 	p.feito[m.id] = m.meta
+	var artes := {}
+	for i in 60:
+		var tres := X.do_dia(Time.get_date_string_from_unix_time(1798000000 + i * 86400))
+		var usadas := {}
+		for q in tres:
+			usadas[q.arte] = true
+			artes[q.arte] = ResourceLoader.exists("res://arte/menu/carta_%s.jpg" % q.arte)
+		if usadas.size() < 3:
+			confere("três pinturas diferentes no dia: " + str(tres.map(func(q): return q.id)), false)
+	confere("toda missão tem pintura", not artes.values().has(false))
 	confere("missão paga uma vez só", p.recebe(m) and not p.recebe(m) and p.cinzas == m.cinzas)
 	p = P.new()
 	confere("missão paga fica guardada", p.dia == "2099-01-01" and p.pagas == [m.id] and not p.missao_pronta(m) and p.cinzas == m.cinzas)

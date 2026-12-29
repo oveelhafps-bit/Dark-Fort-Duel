@@ -18,6 +18,8 @@ var conta := {}
 var dia := ""
 var feito := {}
 var pagas: Array = []
+## Monstros que já foram apresentados
+var vistos: Array = []
 
 
 func _init() -> void:
@@ -34,6 +36,8 @@ func _init() -> void:
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
+	if d.get("vistos") is Array:
+		vistos = d.vistos
 	var m = d.get("missoes", {})
 	if m is Dictionary and m.get("dia") is String:
 		dia = m.dia
@@ -53,7 +57,7 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 

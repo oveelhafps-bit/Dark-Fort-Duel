@@ -4,8 +4,8 @@ extends RefCounted
 const GRUPOS := [
 	# O que se faz em qualquer partida
 	[
-		{"id": "construir", "texto": "Construa 12 torres", "meta": 12, "cinzas": 40, "arte": "forte"},
-		{"id": "melhorar", "texto": "Melhore torres 10 vezes", "meta": 10, "cinzas": 45, "arte": "cofre"},
+		{"id": "construir", "texto": "Construa 12 torres", "meta": 12, "cinzas": 40, "arte": "balista"},
+		{"id": "melhorar", "texto": "Melhore torres 10 vezes", "meta": 10, "cinzas": 45, "arte": "arqueiros"},
 		{"id": "obelisco", "texto": "Construa 3 Obeliscos", "meta": 3, "cinzas": 45, "arte": "obelisco"},
 		{"id": "caldeirao", "texto": "Construa 3 Caldeirões", "meta": 3, "cinzas": 45, "arte": "caldeirao"},
 		{"id": "golpe", "texto": "Use o Golpe 10 vezes", "meta": 10, "cinzas": 40, "arte": "guardiao"},
@@ -20,8 +20,8 @@ const GRUPOS := [
 	],
 	# Vitória
 	[
-		{"id": "vencer", "texto": "Vença 2 duelos", "meta": 2, "cinzas": 90, "arte": "guardiao"},
-		{"id": "intacto", "texto": "Vença com 15 de chama ou mais", "meta": 1, "cinzas": 80, "arte": "braseiro"},
+		{"id": "vencer", "texto": "Vença 2 duelos", "meta": 2, "cinzas": 90, "arte": "cofre"},
+		{"id": "intacto", "texto": "Vença com 15 de chama ou mais", "meta": 1, "cinzas": 80, "arte": "forte"},
 		{"id": "sem_sino", "texto": "Vença sem construir o Sino", "meta": 1, "cinzas": 80, "arte": "sino"},
 	],
 ]
