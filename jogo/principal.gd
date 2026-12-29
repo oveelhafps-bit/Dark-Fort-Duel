@@ -11,7 +11,6 @@ const Palco = preload("res://jogo/palco.gd")
 const Som = preload("res://jogo/som.gd")
 const Progresso = preload("res://jogo/progresso.gd")
 
-const PLACA_CANTO := 40.0
 const PAPEL := Color("e9dfc8")
 const APAGADO := Color("a39d92")
 const PAINEL := Color(0.075, 0.08, 0.105, 0.94)
@@ -458,23 +457,6 @@ func _meio(p: Vector2, s: String, tam: int, cor := PAPEL, fonte: Font = null) ->
 	_texto(p - Vector2(500, 0), s, tam, cor, fonte, 1000, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-var _estilos := {}
-
-func _caixa(r: Rect2, cor := PAINEL, borda := BORDA) -> void:
-	var k := [cor, borda]
-	if not _estilos.has(k):
-		var e := StyleBoxFlat.new()
-		e.bg_color = cor
-		e.border_color = borda
-		e.set_border_width_all(2)
-		e.set_corner_radius_all(9)
-		e.shadow_color = Color(0, 0, 0, 0.35)
-		e.shadow_size = 5
-		_estilos[k] = e
-	hud.draw_style_box(_estilos[k], r)
-	hud.draw_line(r.position + Vector2(10, 3), Vector2(r.end.x - 10, r.position.y + 3), Color(1, 1, 1, 0.08), 2)
-
-
 ## Número do topo: dá um pulo quando muda.
 func _conta(qual: String, p: Vector2, v: int, cor := PAPEL) -> void:
 	if not contas.has(qual):
@@ -736,8 +718,10 @@ const R_SOM := Rect2(844, 556, 124, 140)
 
 
 func _r_forja(i: int) -> Rect2:
-	var r := Rect2(48 + (i % 4) * 298, 138 + int(i / 4.0) * 284, 290, 278)
-	return r.grow_individual(-14, -88, -14, -88) if i == 7 else r
+	if i == 7:
+		return Rect2(esquerda + 16, topo + 16, 150, 54)
+	# Quatro em cima, três embaixo no meio
+	return Rect2(110 + i * 270 if i < 4 else 245 + (i - 4) * 270, 126 if i < 4 else 424, 250, 262)
 
 
 func _r_final(i: int) -> Rect2:
@@ -897,43 +881,43 @@ func _cinzas(p: Vector2, n: int, tam := 28) -> void:
 func _desenha_forja() -> void:
 	_desenha_pintura(0.62)
 	_desenha_brasas()
-	_titulo(Vector2(640, 78), "Forja", 78, A.FOGO_CLARO, f_titulo)
-	_cinzas(Vector2(640, 122), progresso.cinzas)
+	_titulo(Vector2(640, 74), "Forja", 72, A.FOGO_CLARO, f_titulo)
+	var volta := _r_forja(7)
+	_vidro(volta, 27)
+	var seta := volta.position + Vector2(26, 27)
+	hud.draw_polyline(PackedVector2Array([seta + Vector2(9, -10), seta, seta + Vector2(9, 10)]), PAPEL, 4, true)
+	_texto(volta.position + Vector2(50, 35), "Voltar", 25, PAPEL, f_forte)
+	var larg := 84.0 + 15.0 * str(progresso.cinzas).length()
+	var bolso := Rect2(1264 + lado - larg, topo + 16, larg, 54)
+	_vidro(bolso, 27)
+	_cinzas(bolso.get_center() + Vector2(0, 10), progresso.cinzas, 29)
 	for i in D.FORJA.size():
 		var f: Dictionary = D.FORJA[i]
 		var r := _r_forja(i)
 		var n := progresso.nivel(f.id)
 		var pode := progresso.pode_forjar(f.id)
+		var cheia := n >= D.FORJA_MAX
 		var m := r.get_center().x
 		if pode:
-			A.brilho(hud, r.get_center(), 210, Color(1, 0.42, 0.1, 0.32))
-		_moldura(r, Color.WHITE if pode else Color(0.62, 0.60, 0.62))
+			A.brilho(hud, r.get_center(), 200, Color(1, 0.42, 0.1, 0.34))
+		_vidro(r, 18, A.FOGO if pode else (Color(A.FOGO_CLARO, 0.6) if cheia else LINHA), 1.0, Color(0.17, 0.085, 0.055, 0.90) if pode else Color(0.055, 0.05, 0.085, 0.82))
+		# O desenho passa um pouco da borda de cima, como nas cartas da partida
+		var p := Vector2(m, r.position.y + 58)
+		A.brilho(hud, p + Vector2(0, 8), 84, Color(1, 0.55, 0.2, 0.26 if pode else 0.12))
 		if f.id == "cofre":
-			A.moeda(hud, Vector2(m, r.position.y + 76), 3.0)
+			_arte("ouro", Rect2(p - Vector2(56, 60), Vector2(112, 112)))
 		else:
-			_icone(f.id, Vector2(m, r.position.y + 76), 98, true)
-		_meio(Vector2(m, r.position.y + 154), f.nome, 30, PAPEL, f_forte)
-		_meio(Vector2(m, r.position.y + 181), f.dica, 23, APAGADO)
+			_icone(f.id, p, 148, true)
+		_meio_contornado(Vector2(m, r.position.y + 150), f.nome, 28, PAPEL)
+		_meio(Vector2(m, r.position.y + 176), f.dica, 22, PAPEL.darkened(0.18))
 		for k in D.FORJA_MAX:
-			hud.draw_rect(Rect2(r.position + Vector2(46 + k * 19.9, 193), Vector2(17, 9)), A.FOGO if k < n else Color("3a3632"))
-		if n >= D.FORJA_MAX:
-			_meio(Vector2(m, r.position.y + 234), "No máximo", 26, A.FOGO_CLARO, f_forte)
+			hud.draw_rect(Rect2(r.position + Vector2(25 + k * 20.2, 189), Vector2(17, 7)), A.FOGO if k < n else Color(1, 1, 1, 0.14))
+		if cheia:
+			_meio(Vector2(m, r.position.y + 238), "No máximo", 25, A.FOGO_CLARO, f_forte)
 		else:
-			_cinzas(Vector2(m, r.position.y + 236), D.forja_custo(n), 28)
-	_botao(_r_forja(7), "Voltar")
-
-
-## Moldura pintada: os cantos não esticam, só o meio.
-var _placa: StyleBoxTexture
-
-func _moldura(r: Rect2, cor := Color.WHITE, vazada := false) -> void:
-	if _placa == null:
-		_placa = StyleBoxTexture.new()
-		_placa.texture = load("res://arte/menu/placa.png")
-		_placa.set_texture_margin_all(PLACA_CANTO)
-	_placa.modulate_color = cor
-	_placa.draw_center = not vazada
-	hud.draw_style_box(_placa, r)
+			var preco := Rect2(m - 66, r.position.y + 206, 132, 46)
+			_vidro(preco, 23, Color(A.FOGO_CLARO, 0.7) if pode else LINHA, 1.0, Color(0.55, 0.20, 0.06, 0.95) if pode else Color(0.03, 0.03, 0.05, 0.6))
+			_cinzas(preco.get_center() + Vector2(0, 9), D.forja_custo(n), 27)
 
 
 ## Anel que se abre onde o dedo tocou.

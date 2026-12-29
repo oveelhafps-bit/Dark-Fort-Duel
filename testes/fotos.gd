@@ -221,6 +221,19 @@ func _roda() -> void:
 	await adianta(20)
 	await toca(cena._p_lugar(4))
 	await foto("10_iphone")
+	# A Forja nos mesmos tamanhos, com um pouco de tudo: subindo, no máximo e sem cinzas
+	cena.progresso.cinzas = 60
+	cena.progresso.forja.sino = 10
+	cena.progresso.forja.balista = 6
+	cena.estado = "forja"
+	await foto("12_forja_iphone")
+	root.size = Vector2i(1024, 768)
+	for i in 5:
+		await process_frame
+	await foto("13_forja_tablet")
+	await toca(cena._r_forja(7).get_center())
+	confere("Voltar da Forja no tablet", cena.estado == "menu")
+	cena.estado = "jogo"
 	root.size = Vector2i(390, 844)
 	for i in 8:
 		await process_frame
