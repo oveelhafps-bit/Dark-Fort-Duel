@@ -8,7 +8,9 @@ const PASTA := "res://arte/cena/bonecos/"
 const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_braco": 380, "esqueleto_bracoe": 420, "esqueleto_coxa": 110, "esqueleto_canela": 160,
 	"cavaleiro_corpo": 1900, "cavaleiro_cabeca": 750, "cavaleiro_braco": 450, "cavaleiro_bracoe": 450, "cavaleiro_coxa": 150, "cavaleiro_canela": 200,
 	"coveiro_corpo": 1500, "coveiro_cabeca": 900, "coveiro_braco": 500, "coveiro_bracoe": 600,
-	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500}
+	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500, "esqueleto_cabeca2": 700, "esqueleto_cabeca3": 750, "esqueleto_braco2": 420, "esqueleto_bracoe2": 380, "cavaleiro_cabeca2": 750}
+## Estes aparecem grandes no menu: levam também a versão "_m"
+const NO_MENU := ["heroi", "esqueleto", "cavaleiro", "coveiro", "rei"]
 
 
 func _init() -> void:
@@ -41,12 +43,14 @@ func _init() -> void:
 				cus.append(clampi(int(x * 255.0), 0, 255))
 		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
 		_grava(cheia, nome + "_p")
-		var alvo: int = ALVO.get(nome, ni / 3 / 3)
+		var alvo: int = ALVO.get(nome, mini(ni / 3 / 5, 5200))
 		var magra := _enxuga(v, n, c, uv, uv2, cus, idx, alvo)
 		total += magra.surface_get_array_index_len(0) / 3
 		print("%-20s %6d -> %5d" % [nome, ni / 3, magra.surface_get_array_index_len(0) / 3])
 		_grava(magra, nome)
 		_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), nome + "_l")
+		if nome.get_slice("_", 0) in NO_MENU and not nome.right(1).is_valid_int():
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, clampi(ni / 3 / 4, 900, 14000)), nome + "_m")
 		if nome == "corvo_asa":
 			# A outra asa é um espelho de verdade (escala negativa viraria a malha do avesso)
 			for i in nv:

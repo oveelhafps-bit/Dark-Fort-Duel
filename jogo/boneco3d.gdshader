@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://jogo/balanca.gdshaderinc"
 // Material dos personagens. "camada" liga as técnicas uma a uma, como no cenário:
 // 1 forma, 2 cor, 3 ruído, 4 relevo, 5 metal e rugosidade, 6 sombra nas dobras,
 // 7 desgaste nas quinas, 8 luz de contorno e luz que atravessa, 9 luz própria.
@@ -21,12 +22,7 @@ varying vec3 tinta;
 void vertex() {
 	extra = CUSTOM0;
 	extra.x = extra.x * 2.0 - 1.0;
-	// Pano solto: onda que desce, mais forte na ponta
-	float s = UV2.x;
-	float f = TIME * 4.2 + MODEL_MATRIX[3].x * 3.0 + MODEL_MATRIX[3].z * 2.0;
-	float baixo = clamp(0.95 - VERTEX.y, 0.0, 1.0);
-	VERTEX.z -= s * baixo * (0.05 + 0.05 * sin(f + VERTEX.y * 5.0 + VERTEX.x * 3.0));
-	VERTEX.x += s * baixo * 0.025 * sin(f * 0.8 + VERTEX.y * 6.0);
+	VERTEX = balanca(VERTEX, UV2.x, MODEL_MATRIX[3].xyz, TIME);
 	local = VERTEX;
 }
 

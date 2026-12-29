@@ -15,13 +15,19 @@ const CORPOS := {
 	"heroi": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.235, 0.83, 0.02), "quadril": Vector3(0.09, 0.44, 0), "joelho": 0.20, "passo": 0.6},
 }
 const PECAS := {
-	"esqueleto": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
-	"cavaleiro": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"esqueleto": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela", "cabeca2", "cabeca3", "braco2", "bracoe2"],
+	"cavaleiro": ["corpo", "cabeca", "cabeca2", "braco", "bracoe", "coxa", "canela"],
 	"coveiro": ["corpo", "cabeca", "braco", "bracoe"],
 	"rei": ["corpo", "cabeca", "braco", "bracoe"],
 	"cao": ["corpo", "pata", "patat"],
 	"corvo": ["corpo", "asa", "asae"],
 	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+}
+
+## Peças que mudam de um monstro para o outro: nem todos são iguais
+const VARIA := {
+	"esqueleto": [{}, {"cabeca": "cabeca2", "braco": "braco2"}, {"cabeca": "cabeca3", "bracoe": "bracoe2"}, {"cabeca": "cabeca3", "braco": "braco2"}],
+	"cavaleiro": [{}, {"cabeca": "cabeca2"}],
 }
 
 static var _malhas := {}
@@ -39,6 +45,20 @@ static func material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://jogo/boneco3d.gdshader")
 	m.set_shader_parameter("grao", load("res://arte/cena/ruido.png"))
+	return m
+
+
+## Nome da peça para o monstro de número "id".
+static func qual(tipo: String, peca: String, id: int) -> String:
+	if not VARIA.has(tipo):
+		return peca
+	var v: Array = VARIA[tipo]
+	return v[posmod(id, v.size())].get(peca, peca)
+
+
+static func contorno() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://jogo/contorno3d.gdshader")
 	return m
 
 

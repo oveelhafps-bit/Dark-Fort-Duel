@@ -7,6 +7,7 @@ const Campo = preload("res://regras/campo.gd")
 const A = preload("res://jogo/desenho.gd")
 const Partida3D = preload("res://jogo/partida3d.gd")
 
+const Palco = preload("res://jogo/palco.gd")
 const Som = preload("res://jogo/som.gd")
 const Progresso = preload("res://jogo/progresso.gd")
 
@@ -52,6 +53,7 @@ var heroi_lado := 1.0
 var em_pe := false
 
 var cena: Partida3D
+var palco: Palco
 var mundo: Node2D
 var hud: Node2D
 var f_titulo: Font
@@ -69,6 +71,8 @@ func _ready() -> void:
 	add_child(som)
 	som.liga(progresso.som)
 	cena = Partida3D.new()
+	palco = Palco.new()
+	add_child(palco)
 	mundo = Node2D.new()
 	hud = Node2D.new()
 	for n in [cena, mundo, hud]:
@@ -191,6 +195,13 @@ func _process(dt: float) -> void:
 		_ensina()
 	if not em_pe:
 		_mostra(dt)
+	if not em_pe and (estado == "menu" or estado == "fim"):
+		var campeao: String = Palco.CAMPEOES[(numero - 1) % Palco.CAMPEOES.size()]
+		var perdeu: bool = estado == "fim" and duelo.vencedor == 1
+		var ganhou: bool = estado == "fim" and duelo.vencedor == 0
+		palco.poe(0, "" if perdeu else "heroi")
+		palco.poe(1, "" if ganhou else campeao)
+		palco.mostra(get_viewport_rect().size, dt)
 	mundo.queue_redraw()
 	hud.queue_redraw()
 
@@ -253,7 +264,15 @@ func _ouve(c: Campo) -> void:
 				_efeito(ev.tipo, ev.p, 0.5 if ev.tipo != "arqueiros" else 0.16, {"de": ev.de, "lugar": ev.lugar})
 			"morreu":
 				if ev.ouro > 0:
-					numeros.append({"p": ev.p, "t": 0.0, "s": "+%d" % ev.ouro})
+					var junto := false
+					for x in numeros:
+						if x.t < 0.45 and x.p.distance_to(ev.p) < 85.0:
+							x.n += ev.ouro
+							x.t = minf(x.t, 0.12)
+							junto = true
+							break
+					if not junto:
+						numeros.append({"p": ev.p, "t": 0.0, "n": ev.ouro})
 			"espada":
 				espada_t = 1.0
 				heroi_lado = 1.0 if ev.p.x >= ev.de.x else -1.0
@@ -315,8 +334,8 @@ func _desenha_mundo() -> void:
 	for x in numeros:
 		var p := _p_px(x.p, 1.4 + x.t * 1.1)
 		var a := clampf((0.9 - x.t) * 3.0, 0.0, 1.0)
-		mundo.draw_string_outline(f_forte, p - Vector2(40, 0), x.s, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, 7, Color(0.12, 0.06, 0.02, a))
-		mundo.draw_string(f_forte, p - Vector2(40, 0), x.s, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, Color(1.0, 0.82, 0.35, a))
+		mundo.draw_string_outline(f_forte, p - Vector2(40, 0), "+%d" % x.n, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, 7, Color(0.12, 0.06, 0.02, a))
+		mundo.draw_string(f_forte, p - Vector2(40, 0), "+%d" % x.n, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, Color(1.0, 0.82, 0.35, a))
 	# Clarão vermelho nas bordas quando a chama perde vida
 	if ferida > 0.0:
 		var v := Rect2(-position, get_viewport_rect().size)
@@ -586,8 +605,13 @@ func _veu(a: float) -> void:
 	hud.draw_rect(Rect2(-800, -600, 2900, 2000), Color(0.03, 0.03, 0.05, a))
 
 
+func _desenha_palco() -> void:
+	hud.draw_texture_rect(palco.get_texture(), Rect2(-position, get_viewport_rect().size), false)
+
+
 func _desenha_menu() -> void:
-	_veu(0.5)
+	_veu(0.62)
+	_desenha_palco()
 	A.brilho(hud, Vector2(640, 190), 380, Color(1, 0.45, 0.12, 0.3))
 	A.chama(hud, Vector2(640, 122), 54, t)
 	hud.draw_string_outline(f_titulo, Vector2(140, 250), "Dark Fort Duel", HORIZONTAL_ALIGNMENT_CENTER, 1000, 122, 16, Color(0.04, 0.02, 0.03, 0.8))
@@ -670,6 +694,7 @@ func _desenha_pausa() -> void:
 
 func _desenha_fim() -> void:
 	_veu(0.74)
+	_desenha_palco()
 	var v := duelo.vencedor
 	var titulo: String = ["Vitória", "Derrota", "Empate"][v]
 	A.brilho(hud, Vector2(640, 220), 360, Color(1, 0.5, 0.15, 0.4) if v == 0 else Color(0.4, 0.25, 0.7, 0.35))

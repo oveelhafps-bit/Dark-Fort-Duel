@@ -40,3 +40,6 @@ esculpe, grava em `arte/cena/bonecos/` e fotografa de perto, inclusive as nove t
 Versões de cada peça: normal (partida), `_l` (celular fraco) e `_p` (perto, só para ícones; não vai no jogo).
 Juntas e movimento ficam em `jogo/boneco3d.gd`; o material, em `jogo/boneco3d.gdshader`.
 Depois de mudar um personagem, rode também `testes/faz_icones3d.gd` e `--import`.
+Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA`). O traço escuro em volta é
+`contorno3d.gdshader`. Versão `_m`: menu e fim de duelo, desenhados por `jogo/palco.gd`.
+As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
