@@ -12,12 +12,15 @@ var relogio := 1.0
 var plano := {}
 var envio := -1
 var preferidos: Array
+## 0 a 1: quantas vezes ele pensa como quem joga bem
+var mira := 0.0
 
 
 func _init(duelo, qual_lado: int, quem: Dictionary, semente: int) -> void:
 	duelo_ref = weakref(duelo)
 	lado = qual_lado
 	perfil = quem
+	mira = quem.get("mira", 0.0)
 	rng.seed = semente
 	var m: Dictionary = D.MAPAS[duelo.mapa]
 	preferidos = m.get("preferidos", [])
@@ -60,6 +63,8 @@ func _conta(c, tipos: Array) -> int:
 
 
 func _novo_plano(duelo, c) -> Dictionary:
+	if mira > 0.0 and rng.randf() < mira:
+		return _plano_bom(duelo, c)
 	var livres: Array = preferidos.filter(func(l): return c.torres[l] == null)
 	var melhoraveis: Array = preferidos.filter(func(l): return c.torres[l] != null and c.torres[l].nivel < 2)
 	var feitas: int = c.lugares.size() - livres.size()
@@ -79,6 +84,34 @@ func _novo_plano(duelo, c) -> Dictionary:
 	else:
 		tipo = ["arqueiros", "braseiro", "balista", "balista"][rng.randi_range(0, 3)]
 	return {"o": "construir", "lugar": livres[0], "tipo": tipo}
+
+
+## O plano de quem joga bem: um pouco de cada torre e o ouro na melhoria que mais rende.
+func _plano_bom(duelo, c) -> Dictionary:
+	var livres: Array = preferidos.filter(func(l): return c.torres[l] == null)
+	var feitas: int = c.lugares.size() - livres.size()
+	var tipo := ""
+	if feitas < 6 and not livres.is_empty():
+		# Um de cada, voadores antes da onda 5, e balistas para cavaleiros e o Rei
+		tipo = ["arqueiros", "braseiro", "arqueiros", "balista", "sino", "balista"][feitas]
+	var melhor := {}
+	var valor := 0.0
+	for l in preferidos:
+		var t = c.torres[l]
+		if t == null or t.nivel >= 2:
+			continue
+		var d: Dictionary = D.TORRES[t.tipo]
+		var v: float = (d.dano[t.nivel + 1] / d.espera[t.nivel + 1] - d.dano[t.nivel] / d.espera[t.nivel]) / d.custo[t.nivel + 1]
+		if t.tipo == "braseiro":
+			v *= 2.2
+		if v > valor:
+			valor = v
+			melhor = {"o": "melhorar", "lugar": l}
+	if tipo != "" and (feitas < 4 or melhor.is_empty() or rng.randf() < 0.5):
+		return {"o": "construir", "lugar": livres[0], "tipo": tipo}
+	if melhor.is_empty() and not livres.is_empty():
+		return {"o": "construir", "lugar": livres[0], "tipo": "balista"}
+	return melhor
 
 
 func _constroi(duelo, c) -> void:
@@ -120,5 +153,8 @@ func _ataca(duelo, c) -> void:
 		if rng.randf() > perfil.envia * 0.5:
 			return
 		envio = rng.randi_range(0, D.ENVIOS.size() - 1)
+		# Quem joga bem junta almas para os ataques caros
+		if mira > 0.0 and rng.randf() < mira:
+			envio = 2 if duelo.onda < 5 else 3 - rng.randi_range(0, 1)
 	if duelo.manda(lado, {"o": "enviar", "qual": envio}):
 		envio = -1

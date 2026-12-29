@@ -104,21 +104,41 @@ const NOMES_RIVAIS := ["Escudeiro", "Monge Cego", "Barão Negro", "Irmãs do Po�
 	"Bispo de Ferro", "Senhor dos Cães", "Viúva Cinzenta", "Rei Afogado"]
 
 
+## Um rival por linha, medido com testes/roda_carreira.sh.
+## pensa: segundos entre uma decisão e outra; ouro: quanto ele ganha; envia: vontade de atacar;
+## mira: quantas vezes constrói e ataca como quem joga bem; forja: níveis espalhados pelas melhorias
+const ESCADA := [
+	{"pensa": 4.0, "ouro": 0.48, "envia": 0.10, "mira": 0.00, "forja": 0},
+	{"pensa": 3.6, "ouro": 0.58, "envia": 0.20, "mira": 0.00, "forja": 0},
+	{"pensa": 3.3, "ouro": 0.70, "envia": 0.30, "mira": 0.00, "forja": 0},
+	{"pensa": 3.0, "ouro": 0.74, "envia": 0.40, "mira": 0.10, "forja": 0},
+	{"pensa": 2.7, "ouro": 0.74, "envia": 0.50, "mira": 0.20, "forja": 1},
+	{"pensa": 2.5, "ouro": 0.75, "envia": 0.50, "mira": 0.30, "forja": 3},
+	{"pensa": 2.2, "ouro": 0.84, "envia": 0.60, "mira": 0.45, "forja": 5},
+	{"pensa": 2.0, "ouro": 0.82, "envia": 0.65, "mira": 0.50, "forja": 7},
+	{"pensa": 1.8, "ouro": 0.84, "envia": 0.70, "mira": 0.50, "forja": 8},
+	{"pensa": 1.6, "ouro": 0.85, "envia": 0.80, "mira": 0.55, "forja": 9},
+]
+
+
 static func forja_custo(nivel: int) -> int:
 	return int(round(40.0 * pow(1.32, nivel) / 5.0)) * 5
 
 
 static func rival_do_duelo(n: int) -> Dictionary:
-	var f := clampf((n - 1) / 13.0, 0.0, 1.0)
+	var e: Dictionary = ESCADA[mini(n, ESCADA.size()) - 1]
+	# Depois do último, os nomes voltam e cada duelo fica um pouco mais forte
+	var alem := maxi(n - ESCADA.size(), 0)
 	var nomes := NOMES_RIVAIS.size()
 	var volta := int((n - 1) / float(nomes))
 	var forja := {}
-	var pontos := maxi(n - 4, 0) * 2
+	var pontos: int = e.forja + alem * 2
 	for i in mini(pontos, FORJA.size() * FORJA_MAX):
 		var id: String = FORJA[i % FORJA.size()].id
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
-		"pensa": lerpf(3.6, 0.8, f), "ouro": lerpf(0.72, 1.2, f), "envia": lerpf(0.25, 1.0, f), "forja": forja}
+		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja}
 
 
 ## Cada duelo é num campo; depois do último, começa de novo.

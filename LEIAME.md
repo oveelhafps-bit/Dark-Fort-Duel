@@ -14,7 +14,7 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 - `regras/`: a partida, sem nada de tela. Todos os números estão em `dados.gd`.
 - `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
 - `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd` e `faz_sons.js`. Mudou um desses, rode de novo. As pinturas do chão (`arte/cena/pinta_*.jpg`) vêm do gerador local, como as do menu, emendadas para repetir sem marca; quem usa cada uma está em `jogo/climas.gd`.
-- `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` (ritmo da escada de duelos e da forja) e `fotos.gd` (joga pela tela e tira fotos).
+- `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` com `pessoa.gd` (dificuldade da escada para novato, médio e bom; rode `bash testes/roda_carreira.sh`, cerca de 1 minuto; os números de cada rival estão em `ESCADA`, em `regras/dados.gd`) e `fotos.gd` (joga pela tela e tira fotos).
 - `fontes/`: Grenze Gotisch e Alegreya Sans, grátis pela licença SIL OFL (textos na pasta).
 
 ## Base para o online
