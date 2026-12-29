@@ -37,7 +37,7 @@ var espada_t := 0.0
 var heroi_lado := 1.0
 var em_pe := false
 
-var fundo: Node2D
+var fundo: Sprite2D
 var mundo: Node2D
 var hud: Node2D
 var f_titulo: Font
@@ -49,17 +49,37 @@ func _ready() -> void:
 	f_titulo = _fonte("GrenzeGotisch")
 	f_texto = _fonte("AlegreyaSans-Bold")
 	f_forte = _fonte("AlegreyaSans-ExtraBold")
-	fundo = Node2D.new()
+	fundo = _pinta_fundo()
 	mundo = Node2D.new()
 	hud = Node2D.new()
 	for n in [fundo, mundo, hud]:
 		add_child(n)
-	fundo.draw.connect(func(): A.chao(fundo))
 	mundo.draw.connect(_desenha_mundo)
 	hud.draw.connect(_desenha_hud)
 	get_viewport().size_changed.connect(_ajusta)
 	_ajusta()
 	_prepara_demo()
+
+
+## O chão tem milhares de traços: é desenhado uma vez só e vira imagem.
+func _pinta_fundo() -> Sprite2D:
+	var nitidez := 1.4
+	var v := SubViewport.new()
+	v.size = Vector2i(Vector2(2900, 1200) * nitidez)
+	v.disable_3d = true
+	v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var n := Node2D.new()
+	n.scale = Vector2(nitidez, nitidez)
+	n.position = Vector2(800, 200) * nitidez
+	n.draw.connect(func(): A.chao(n))
+	v.add_child(n)
+	add_child(v)
+	var s := Sprite2D.new()
+	s.texture = v.get_texture()
+	s.centered = false
+	s.position = Vector2(-800, -200)
+	s.scale = Vector2.ONE / nitidez
+	return s
 
 
 func _fonte(parte: String) -> Font:
