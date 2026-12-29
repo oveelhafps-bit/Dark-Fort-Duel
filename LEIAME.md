@@ -41,7 +41,7 @@ Versões de cada peça: normal (partida), `_l` (celular fraco) e `_p` (perto, s�
 Juntas e movimento ficam em `jogo/boneco3d.gd`; o material, em `jogo/boneco3d.gdshader`.
 Depois de mudar um personagem, rode também `testes/faz_icones3d.gd` e `--import`.
 Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA`). O traço escuro em volta é
-`contorno3d.gdshader`. Versão `_m`: menu e fim de duelo, desenhados por `jogo/palco.gd`.
+`contorno3d.gdshader`. Versão `_m`: mais detalhada, hoje sem uso na tela (menu e fim usam pinturas).
 As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<nível>` é o corpo e
 `<torre>_peca_<nível>` é o que se mexe (arqueiro, sino, balista); `testes/torres.gd` fotografa todas.
 O castelo (`forte_0` torre da chama, `forte_1` torre da frente, `forte_2` muralha) e o `circulo` também; são postos em
@@ -52,7 +52,7 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 
 ## Menu
 
-`arte/menu/` (também usado no painel da partida): pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
+`arte/menu/` (também usado no painel da partida): `tela_r1` a `tela_r10` são os dez rivais, `tela_heroi` a vitória e `tela_forja` a Forja; pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
 `testes/faz_logo.gd` e o fogo do nome é `jogo/logo.gdshader`.
 
 ## Mapas

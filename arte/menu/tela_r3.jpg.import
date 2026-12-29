@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b33nsrxsh1dqo"
-path="res://.godot/imported/fundo_1.jpg-415c2798556d40d7e1b9f9bb737f8d9c.ctex"
+uid="uid://ckbbl7okryqf0"
+path="res://.godot/imported/tela_r3.jpg-230b02bd2c1e6ffb419488f88a80ac8d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/fundo_1.jpg"
-dest_files=["res://.godot/imported/fundo_1.jpg-415c2798556d40d7e1b9f9bb737f8d9c.ctex"]
+source_file="res://arte/menu/tela_r3.jpg"
+dest_files=["res://.godot/imported/tela_r3.jpg-230b02bd2c1e6ffb419488f88a80ac8d.ctex"]
 
 [params]
 
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.8
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

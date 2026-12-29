@@ -3,7 +3,7 @@ extends SceneTree
 ## O fogo e o metal são feitos na hora por jogo/logo.gdshader.
 ## Rodar: godot --path . --position 6000,6000 -s res://testes/faz_logo.gd
 
-const T := Vector2i(1200, 360)
+const T := Vector2i(960, 560)
 
 
 func _init() -> void:
@@ -22,16 +22,15 @@ func _roda() -> void:
 	v.add_child(fundo)
 	var f := FontVariation.new()
 	f.base_font = load("res://fontes/GrenzeGotisch.ttf")
-	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
-	var l := Label.new()
-	l.text = "Dark Fort Duel"
-	l.add_theme_font_override("font", f)
-	l.add_theme_font_size_override("font_size", 200)
-	l.size = Vector2(T.x, 230)
-	l.position = Vector2(0, 118)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	v.add_child(l)
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 800}
+	# Duas linhas encostadas à esquerda; a de baixo é maior
+	for par in [["Dark Fort", 196, 96], ["Duel", 270, 236]]:
+		var l := Label.new()
+		l.text = par[0]
+		l.add_theme_font_override("font", f)
+		l.add_theme_font_size_override("font_size", par[1])
+		l.position = Vector2(44, par[2])
+		v.add_child(l)
 	for i in 4:
 		await process_frame
 	await RenderingServer.frame_post_draw
@@ -44,7 +43,7 @@ func _roda() -> void:
 		for x in T.x:
 			fora.set_pixel(x, y, Color(im.get_pixel(x, y).r, relevo.get_pixel(x, y).r, minf(calor.get_pixel(x, y).r * 1.6, 1.0)))
 	fora.save_png("res://arte/menu/logo.png")
-	print("LOGO pronto ", l.get_minimum_size())
+	print("LOGO pronto ", im.get_used_rect())
 	quit()
 
 

@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c13ln8nrtpw6q"
-path="res://.godot/imported/botao.png-dbc38a6e716737c56958a9d06d18d5c5.ctex"
+uid="uid://dph4apwstsgwl"
+path="res://.godot/imported/tela_forja.jpg-c6877e87882e030fc4f7322cc96c2725.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/botao.png"
-dest_files=["res://.godot/imported/botao.png-dbc38a6e716737c56958a9d06d18d5c5.ctex"]
+source_file="res://arte/menu/tela_forja.jpg"
+dest_files=["res://.godot/imported/tela_forja.jpg-c6877e87882e030fc4f7322cc96c2725.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

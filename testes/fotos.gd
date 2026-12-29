@@ -37,6 +37,7 @@ func toca(p: Vector2) -> void:
 
 
 func foto(nome: String) -> void:
+	cena.pintura_t = 1.0  # sem esperar a troca de pintura
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(pasta.path_join(nome + ".png"))
 

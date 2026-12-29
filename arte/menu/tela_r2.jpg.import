@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cm6182evpuodx"
-path="res://.godot/imported/medalha.png-058a44f1679c0c5da0f3311d0c6036e4.ctex"
+uid="uid://b7c138mtqdy3r"
+path="res://.godot/imported/tela_r2.jpg-fb525f0a98958fc6ca4bac0761f4ee67.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/medalha.png"
-dest_files=["res://.godot/imported/medalha.png-058a44f1679c0c5da0f3311d0c6036e4.ctex"]
+source_file="res://arte/menu/tela_r2.jpg"
+dest_files=["res://.godot/imported/tela_r2.jpg-fb525f0a98958fc6ca4bac0761f4ee67.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

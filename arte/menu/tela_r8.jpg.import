@@ -2,23 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bswm24gbisum5"
-path="res://.godot/imported/cadeado.png-80dc7eac0153ef3a3c45d57995b17a0c.ctex"
+uid="uid://drkuq1vo04eqi"
+path="res://.godot/imported/tela_r8.jpg-46f4328abcdce8ffc23ffde46636bfac.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/cadeado.png"
-dest_files=["res://.godot/imported/cadeado.png-80dc7eac0153ef3a3c45d57995b17a0c.ctex"]
+source_file="res://arte/menu/tela_r8.jpg"
+dest_files=["res://.godot/imported/tela_r8.jpg-46f4328abcdce8ffc23ffde46636bfac.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
