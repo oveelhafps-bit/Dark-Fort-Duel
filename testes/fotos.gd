@@ -46,6 +46,7 @@ func adianta(segundos: float) -> void:
 		cena.duelo.anda()
 		if i % 30 == 0:
 			cena._ouve(cena.duelo.campos[0])
+			cena.efeitos.clear()
 	cena.duelo.campos[0].eventos.clear()
 	for i in 12:
 		await process_frame
@@ -56,6 +57,10 @@ func _roda() -> void:
 	cena = load("res://jogo/principal.tscn").instantiate()
 	root.add_child(cena)
 	await process_frame
+	if not cena.has_method("_p_lugar"):
+		print("ERRO: a tela não carregou")
+		quit(1)
+		return
 	for i in 40:
 		cena.duelo.anda()
 	await adianta(50)
@@ -63,28 +68,28 @@ func _roda() -> void:
 	await toca(cena._r_nivel(1).get_center())
 	confere("começa contra o rival normal", cena.estado == "jogo" and cena.nivel == "normal")
 	var c = cena.duelo.campos[0]
-	await toca(D.LUGARES[4])
+	await toca(cena._p_lugar(4))
 	confere("abre o menu de construir", cena.menu_lugar == 4)
 	await foto("2_construir")
 	await toca(cena._r_opcao(0, 4).get_center())
 	confere("constrói arqueiros", c.torres[4] != null and c.torres[4].tipo == "arqueiros" and cena.menu_lugar == -1)
-	await toca(D.LUGARES[2])
+	await toca(cena._p_lugar(2))
 	await toca(cena._r_opcao(1, 4).get_center())
 	confere("constrói braseiro", c.torres[2] != null and c.torres[2].tipo == "braseiro")
-	await toca(Vector2(500, 330))
+	await toca(cena._p_px(Vector2(500, 330)))
 	confere("herói anda", c.heroi.destino.distance_to(Vector2(500, 330)) < 2.0)
 	await adianta(24)
 	await foto("3_onda1")
 	c.ouro += 2000
 	c.almas += 200
-	await toca(D.LUGARES[1])
+	await toca(cena._p_lugar(1))
 	await toca(cena._r_opcao(2, 4).get_center())
-	await toca(D.LUGARES[5])
+	await toca(cena._p_lugar(5))
 	await toca(cena._r_opcao(3, 4).get_center())
-	await toca(D.LUGARES[6])
+	await toca(cena._p_lugar(6))
 	await toca(cena._r_opcao(3, 4).get_center())
 	confere("constrói sino e balistas", c.torres[1].tipo == "sino" and c.torres[5].tipo == "balista" and c.torres[6].tipo == "balista")
-	await toca(D.LUGARES[4])
+	await toca(cena._p_lugar(4))
 	await foto("4_melhorar")
 	await toca(cena._r_opcao(0, 2).get_center())
 	confere("melhora", c.torres[4].nivel == 1)
@@ -94,9 +99,13 @@ func _roda() -> void:
 	cena.efeitos.clear()
 	for i in 60:
 		await process_frame
+	# O rival é sorteado: às vezes o herói está caído nesta hora
+	print("herói caído antes dos poderes: ", c.heroi.volta > 0.0)
+	c.heroi.volta = 0.0
+	c.heroi.vida = D.HEROI.vida
 	await toca(cena.R_MURALHA)
 	confere("mira a muralha", cena.mirando)
-	await toca(Vector2(480, 300))
+	await toca(cena._p_px(Vector2(480, 300)))
 	confere("ergue a muralha", c.muralhas.size() == 1 and not cena.mirando)
 	await toca(cena.R_GOLPE)
 	confere("golpe", c.heroi.golpe > 0.0)
@@ -122,6 +131,12 @@ func _roda() -> void:
 	for i in 120:
 		await process_frame
 	print("quadro médio: %.1f ms" % ((Time.get_ticks_usec() - ini) / 120000.0))
+	# A versão mais leve, para aparelho fraco
+	cena.cena.alivia(3)
+	for i in 8:
+		await process_frame
+	await foto("6b_leve")
+	cena.cena.alivia(0)
 	while cena.duelo.vencedor == -1:
 		cena.duelo.anda()
 	for i in 5:
@@ -147,7 +162,7 @@ func _roda() -> void:
 	await toca(cena._r_nivel(0).get_center())
 	confere("toque certo no iPhone deitado", cena.estado == "jogo")
 	await adianta(20)
-	await toca(D.LUGARES[4])
+	await toca(cena._p_lugar(4))
 	await foto("10_iphone")
 	root.size = Vector2i(390, 844)
 	for i in 8:

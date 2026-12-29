@@ -193,7 +193,7 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 		return
 	e.morto = true
 	mortes += 1
-	eventos.append({"e": "morreu", "p": e.pos, "tipo": e.tipo})
+	eventos.append({"e": "morreu", "p": e.pos, "tipo": e.tipo, "id": e.id})
 	# Morto que o coveiro ergueu não paga de novo; enviado pelo rival paga metade e não dá almas.
 	if e.erguido:
 		return

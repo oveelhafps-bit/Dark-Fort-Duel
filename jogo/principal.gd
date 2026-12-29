@@ -5,6 +5,7 @@ const D = preload("res://regras/dados.gd")
 const Duelo = preload("res://regras/duelo.gd")
 const Campo = preload("res://regras/campo.gd")
 const A = preload("res://jogo/desenho.gd")
+const Partida3D = preload("res://jogo/partida3d.gd")
 
 const PAPEL := Color("e9dfc8")
 const APAGADO := Color("8f8a80")
@@ -37,7 +38,7 @@ var espada_t := 0.0
 var heroi_lado := 1.0
 var em_pe := false
 
-var fundo: Sprite2D
+var cena: Partida3D
 var mundo: Node2D
 var hud: Node2D
 var f_titulo: Font
@@ -49,37 +50,16 @@ func _ready() -> void:
 	f_titulo = _fonte("GrenzeGotisch")
 	f_texto = _fonte("AlegreyaSans-Bold")
 	f_forte = _fonte("AlegreyaSans-ExtraBold")
-	fundo = _pinta_fundo()
+	cena = Partida3D.new()
 	mundo = Node2D.new()
 	hud = Node2D.new()
-	for n in [fundo, mundo, hud]:
+	for n in [cena, mundo, hud]:
 		add_child(n)
 	mundo.draw.connect(_desenha_mundo)
 	hud.draw.connect(_desenha_hud)
 	get_viewport().size_changed.connect(_ajusta)
 	_ajusta()
 	_prepara_demo()
-
-
-## O chão tem milhares de traços: é desenhado uma vez só e vira imagem.
-func _pinta_fundo() -> Sprite2D:
-	var nitidez := 1.4
-	var v := SubViewport.new()
-	v.size = Vector2i(Vector2(2900, 1200) * nitidez)
-	v.disable_3d = true
-	v.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var n := Node2D.new()
-	n.scale = Vector2(nitidez, nitidez)
-	n.position = Vector2(800, 200) * nitidez
-	n.draw.connect(func(): A.chao(n))
-	v.add_child(n)
-	add_child(v)
-	var s := Sprite2D.new()
-	s.texture = v.get_texture()
-	s.centered = false
-	s.position = Vector2(-800, -200)
-	s.scale = Vector2.ONE / nitidez
-	return s
 
 
 func _fonte(parte: String) -> Font:
@@ -97,6 +77,8 @@ func _fonte(parte: String) -> Font:
 func _ajusta() -> void:
 	var v := get_viewport_rect().size
 	em_pe = v.y > v.x
+	cena.visible = not em_pe
+	cena.ajusta(v.y)
 	if em_pe and estado == "jogo":
 		estado = "pausa"
 	position = Vector2(maxf(v.x - 1280.0, 0) / 2.0, maxf(v.y - 720.0, 0) / 2.0).round()
@@ -116,7 +98,7 @@ func comeca(qual: String) -> void:
 	duelo.poe_rival(1, nivel, randi())
 	estado = "jogo"
 	_limpa()
-	_avisa("Toque num + e construa sua primeira torre", 5.0)
+	_avisa("Toque num círculo de pedra e construa uma torre", 5.0)
 
 
 func _limpa() -> void:
@@ -126,6 +108,7 @@ func _limpa() -> void:
 	mirando = false
 	recuos.clear()
 	efeitos.clear()
+	cena.limpa()
 	aviso = ""
 	aviso_t = 0.0
 
@@ -165,9 +148,28 @@ func _process(dt: float) -> void:
 				estado = "fim"
 				menu_lugar = -1
 				mirando = false
-	mundo.position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * tremor
+	if not em_pe:
+		_mostra(dt)
 	mundo.queue_redraw()
 	hud.queue_redraw()
+
+
+func _mostra(dt: float) -> void:
+	var c := duelo.campos[0]
+	var alcance := 0.0
+	if menu_lugar >= 0 and c.torres[menu_lugar] != null:
+		alcance = D.TORRES[c.torres[menu_lugar].tipo].alcance[c.torres[menu_lugar].nivel]
+	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
+		menu_lugar, alcance, estado != "menu", espada_t, tremor, dt if estado != "pausa" else 0.0)
+
+
+## Onde um ponto do campo aparece no painel (medida 1280 x 720).
+func _p_px(p: Vector2, altura := 0.0) -> Vector2:
+	return cena.tela(p, altura) - position
+
+
+func _p_lugar(i: int) -> Vector2:
+	return _p_px(D.LUGARES[i])
 
 
 func _efeito(tipo: String, p: Vector2, dura: float, mais := {}) -> void:
@@ -178,13 +180,11 @@ func _efeito(tipo: String, p: Vector2, dura: float, mais := {}) -> void:
 
 func _ouve(c: Campo) -> void:
 	for ev in c.eventos:
+		cena.ouve(ev)
 		match ev.e:
 			"tiro":
 				recuos[ev.lugar] = 1.0
-				var altura: float = {"arqueiros": 62.0, "braseiro": 56.0, "sino": 0.0, "balista": 70.0}[ev.tipo]
-				_efeito(ev.tipo, ev.p, 0.5 if ev.tipo != "arqueiros" else 0.16, {"de": ev.de + Vector2(0, -altura), "lugar": ev.lugar})
-			"morreu":
-				_efeito("morte", ev.p, 0.7, {"semente": randf() * 9.0})
+				_efeito(ev.tipo, ev.p, 0.5 if ev.tipo != "arqueiros" else 0.16, {"de": ev.de, "lugar": ev.lugar})
 			"espada":
 				espada_t = 1.0
 				heroi_lado = 1.0 if ev.p.x >= ev.de.x else -1.0
@@ -202,7 +202,6 @@ func _ouve(c: Campo) -> void:
 				if estado == "jogo":
 					_avisa("O Rei apagou suas torres!")
 			"chegou":
-				_efeito("chama_ferida", D.FORTE, 0.6)
 				tremor = 5.0
 			"heroi_caiu":
 				if estado == "jogo":
@@ -218,107 +217,19 @@ func _ouve(c: Campo) -> void:
 
 # ---------- mundo ----------
 
+## Por cima do 3D só vão as barras de vida.
 func _desenha_mundo() -> void:
+	if em_pe or estado == "menu":
+		return
 	var c := duelo.campos[0]
-	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0
-	A.brilho(mundo, D.FORTE + Vector2(0, -20), 330, Color(1, 0.5, 0.2, 0.13 * (0.4 + 0.6 * c.chama / D.CHAMA)))
-	for corpo in c.corpos:
-		mundo.draw_line(corpo.p + Vector2(-9, 2), corpo.p + Vector2(8, -2), Color(0.85, 0.82, 0.74, 0.45), 3)
-		mundo.draw_circle(corpo.p + Vector2(12, -2), 4, Color(0.85, 0.82, 0.74, 0.45))
-	for m in c.muralhas:
-		for k in 7:
-			var a := TAU * k / 7.0
-			A.chama(mundo, m.p + Vector2(cos(a) * 32, sin(a) * 18), 17.0 * minf(m.t, 1.0) + 3.0, t + k)
-		A.brilho(mundo, m.p, 90, Color(1, 0.45, 0.1, 0.4))
-	if menu_lugar >= 0:
-		var tr = c.torres[menu_lugar]
-		if tr != null:
-			_circulo(D.LUGARES[menu_lugar], D.TORRES[tr.tipo].alcance[tr.nivel])
-	# Quem está mais embaixo na tela é desenhado por último
-	var lista: Array = [[D.FORTE.y + 45, "forte", null]]
-	for i in D.LUGARES.size():
-		lista.append([D.LUGARES[i].y, "lugar", i])
+	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0)
 	for e in c.inimigos:
-		lista.append([e.pos.y + (300 if e.ar else 0), "inimigo", e])
-	if c.heroi.volta <= 0.0:
-		lista.append([c.heroi.pos.y + 0.5, "heroi", null])
-	lista.sort_custom(func(x, y): return x[0] < y[0])
-	for it in lista:
-		match it[1]:
-			"forte":
-				A.forte(mundo, float(c.chama) / D.CHAMA, t)
-			"lugar":
-				var tr = c.torres[it[2]]
-				if tr == null:
-					A.lugar(mundo, D.LUGARES[it[2]], menu_lugar == it[2], t)
-				else:
-					A.torre(mundo, D.LUGARES[it[2]], tr.tipo, tr.nivel, t, tr.apagada > 0.0, recuos.get(it[2], 0.0))
-			"inimigo":
-				var e = it[2]
-				var lado := -1.0 if e.pos.x < e.antes.x - 0.01 else 1.0
-				A.inimigo(mundo, e.antes.lerp(e.pos, meio), e, t, lado)
-			"heroi":
-				var h := c.heroi
-				var anda := h.pos.distance_to(h.destino) > 1.0
-				if anda:
-					heroi_lado = 1.0 if h.destino.x >= h.pos.x else -1.0
-					if estado != "menu":
-						mundo.draw_arc(h.destino, 12, 0, TAU, 20, Color(1, 0.7, 0.3, 0.7), 2)
-				A.heroi(mundo, h.antes.lerp(h.pos, meio), anda, espada_t, heroi_lado, t, h.vida / D.HEROI.vida)
-	for ef in efeitos:
-		_desenha_efeito(ef)
-
-
-func _circulo(p: Vector2, r: float) -> void:
-	mundo.draw_circle(p, r, Color(1, 0.75, 0.4, 0.07))
-	mundo.draw_arc(p, r, 0, TAU, 64, Color(1, 0.75, 0.4, 0.55), 2)
-
-
-func _desenha_efeito(ef: Dictionary) -> void:
-	var k: float = ef.t / ef.dura
-	var p: Vector2 = ef.p
-	match ef.tipo:
-		"arqueiros":
-			var a: Vector2 = ef.de.lerp(p + Vector2(0, -18), k)
-			mundo.draw_line(a, a + (p - ef.de).normalized() * 16.0, A.OSSO, 2.5)
-		"balista":
-			mundo.draw_line(ef.de, p + Vector2(0, -18), Color(1, 0.95, 0.8, (1 - k) * 0.8), 5.0 * (1 - k) + 1.0)
-			A.brilho(mundo, p + Vector2(0, -18), 34, Color(1, 0.9, 0.7, 0.7 * (1 - k)))
-		"braseiro":
-			if k < 0.3:
-				var b: Vector2 = ef.de.lerp(p, k / 0.3) + Vector2(0, -40.0 * sin(PI * k / 0.3))
-				A.brilho(mundo, b, 26, Color(1, 0.6, 0.2, 0.9))
-				mundo.draw_circle(b, 7, A.FOGO_CLARO)
-			else:
-				var q := (k - 0.3) / 0.7
-				A.brilho(mundo, p, 62.0 + 12.0 * q, Color(1, 0.45, 0.1, 0.5 * (1 - q)))
-				mundo.draw_arc(p, 62.0 * sqrt(q), 0, TAU, 32, Color(1, 0.7, 0.3, 0.7 * (1 - q)), 2.5)
-		"sino":
-			var tr = duelo.campos[0].torres[ef.lugar]
-			var r: float = D.TORRES.sino.alcance[tr.nivel if tr != null else 0]
-			mundo.draw_arc(ef.de, r * k, 0, TAU, 48, Color(0.7, 0.55, 1, (1 - k) * 0.8), 5)
-		"morte":
-			for i in 6:
-				var a: float = ef.semente + TAU * i / 6.0
-				mundo.draw_circle(p + Vector2(cos(a) * 26 * k, sin(a) * 14 * k - 14 - 20 * k), 5 * (1 - k), Color(0.7, 0.68, 0.62, 1 - k))
-			A.brilho(mundo, p + Vector2(0, -20 - 40 * k), 18, Color(0.4, 0.95, 0.8, 0.8 * (1 - k)))
-		"corte":
-			mundo.draw_arc(p + Vector2(0, -16), 18, -2.0 + k * 2, k * 3.0, 12, Color(1, 0.85, 0.5, 1 - k), 4)
-		"golpe":
-			A.brilho(mundo, p, D.GOLPE.raio * 1.2, Color(1, 0.5, 0.15, 0.9 * (1 - k)))
-			for i in 12:
-				var a := TAU * i / 12.0
-				A.chama(mundo, p + Vector2(cos(a), sin(a) * 0.7) * D.GOLPE.raio * sqrt(k), 22.0 * (1 - k) + 2.0, t + i)
-		"poeira":
-			for i in 8:
-				var a := TAU * i / 8.0
-				mundo.draw_circle(p + Vector2(cos(a) * 45 * k, sin(a) * 22 * k), 9 * (1 - k) + 1, Color(0.6, 0.55, 0.48, 0.6 * (1 - k)))
-		"ergue":
-			A.brilho(mundo, p + Vector2(0, -20), 50, Color(0.4, 1, 0.6, 0.8 * (1 - k)))
-		"grito":
-			mundo.draw_arc(p + Vector2(0, -40), D.REI_RAIO * k, 0, TAU, 56, Color(0.65, 0.35, 1, 1 - k), 9)
-		"chama_ferida":
-			A.brilho(mundo, p, 170, Color(1, 0.15, 0.1, 0.6 * (1 - k)))
+		if e.vida < e.vida_max:
+			var p := _p_px(e.antes.lerp(e.pos, meio), Partida3D.CORPOS[e.tipo].alto)
+			A.barra(mundo, p, 64.0 if e.tipo == "rei" else 30.0, e.vida / e.vida_max, Color("b06cff") if e.enviado else Color("e2523c"))
+	var h := c.heroi
+	if h.volta <= 0.0:
+		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 1.75), 42, h.vida / D.HEROI.vida, Color("66d17a"))
 
 
 # ---------- painel ----------
@@ -344,7 +255,7 @@ func _desenha_hud() -> void:
 		_desenha_menu()
 		return
 	var c := duelo.campos[0]
-	hud.draw_rect(Rect2(-800, -200, 2900, 264), PAINEL)
+	hud.draw_rect(Rect2(-800, -600, 2900, 664), PAINEL)
 	hud.draw_line(Vector2(-800, 64), Vector2(2100, 64), BORDA, 2)
 	hud.draw_rect(Rect2(1008, 66, 1100, 900), PAINEL)
 	hud.draw_line(Vector2(1008, 64), Vector2(1008, 960), BORDA, 2)
@@ -430,8 +341,8 @@ func _desenha_envios(c: Campo) -> void:
 		var pode: bool = c.almas >= d.custo and c.envio_espera <= 0.0 and duelo.onda > 0
 		_caixa(r, Color("1d3130") if pode else PAINEL, A.ALMA if pode else BORDA)
 		var m := r.get_center()
-		_modelo(d.tipo, m + Vector2(-14, 14))
-		_texto(m + Vector2(18, 0), "x%d" % d.quantos, 20, PAPEL if pode else APAGADO, f_forte)
+		_icone(d.tipo, m + Vector2(-18, -14), 80, pode)
+		_texto(m + Vector2(28, -4), "x%d" % d.quantos, 20, PAPEL if pode else APAGADO, f_forte)
 		_texto(r.position + Vector2(6, 104), d.nome, 20, PAPEL if pode else APAGADO)
 		A.alma(hud, r.position + Vector2(88, 98), t, 0.6)
 		_texto(r.position + Vector2(97, 104), str(d.custo), 21, PAPEL if pode else APAGADO, f_forte)
@@ -439,15 +350,12 @@ func _desenha_envios(c: Campo) -> void:
 			hud.draw_rect(Rect2(r.position, Vector2(r.size.x * c.envio_espera / D.ENVIO_ESPERA, 4)), A.ALMA)
 
 
-var _modelos := {}
+var _icones := {}
 
-func _modelo(tipo: String, p: Vector2) -> void:
-	if not _modelos.has(tipo):
-		var e := Campo.Inimigo.new()
-		e.tipo = tipo
-		e.preso = true
-		_modelos[tipo] = e
-	A.inimigo(hud, p, _modelos[tipo], t if tipo == "corvo" else 0.0, 1.0)
+func _icone(nome: String, meio: Vector2, lado: float, pode: bool) -> void:
+	if not _icones.has(nome):
+		_icones[nome] = load("res://arte/cena/icones/%s.png" % nome)
+	hud.draw_texture_rect(_icones[nome], Rect2(meio - Vector2(lado, lado) / 2.0, Vector2(lado, lado)), false, Color.WHITE if pode else Color(0.55, 0.55, 0.6))
 
 
 func _desenha_poderes(c: Campo) -> void:
@@ -481,7 +389,7 @@ func _desenha_poderes(c: Campo) -> void:
 # ---------- construir e melhorar ----------
 
 func _r_menu(quantos: int) -> Rect2:
-	var p: Vector2 = D.LUGARES[menu_lugar]
+	var p := _p_lugar(menu_lugar)
 	var w := quantos * 158.0 + 8.0
 	var y := maxf(p.y - 285.0, 72.0) if p.y > 330.0 else p.y + 40.0
 	return Rect2(clampf(p.x - w / 2.0, 8, 1000 - w), y, w, 172)
@@ -502,7 +410,7 @@ func _desenha_menu_torre(c: Campo) -> void:
 			var r := _r_opcao(i, 4)
 			var pode: bool = c.ouro >= d.custo[0]
 			_caixa(r, Color("2b2620") if pode else PAINEL)
-			A.torre(hud, r.position + Vector2(75, 74), tipo, 0, t, false, 0.0, 0.7)
+			_icone(tipo, r.position + Vector2(75, 44), 84, pode)
 			var x := r.position.x - 425
 			_meio(Vector2(x + 500, r.position.y + 104), d.nome, 24, PAPEL if pode else APAGADO, f_forte)
 			_meio(Vector2(x + 500, r.position.y + 123), d.dica, 17, APAGADO)
@@ -544,7 +452,7 @@ func _r_fim(i: int) -> Rect2:
 
 
 func _veu(a: float) -> void:
-	hud.draw_rect(Rect2(-800, -200, 2900, 1200), Color(0.03, 0.03, 0.05, a))
+	hud.draw_rect(Rect2(-800, -600, 2900, 2000), Color(0.03, 0.03, 0.05, a))
 
 
 func _desenha_menu() -> void:
@@ -562,7 +470,7 @@ func _desenha_menu() -> void:
 		_meio(r.get_center() + Vector2(0, -4), D.RIVAIS[k].nome, 30, PAPEL, f_forte)
 		_meio(r.get_center() + Vector2(0, 30), dicas[k], 22, A.FOGO)
 		i += 1
-	_meio(Vector2(640, 640), "Toque no chão: o Guardião anda. Toque no +: constrói. Almas mandam monstros ao rival.", 25, APAGADO)
+	_meio(Vector2(640, 640), "Toque no chão: o Guardião anda. Toque no círculo de pedra: constrói. Almas mandam monstros ao rival.", 25, APAGADO)
 
 
 func _botao(r: Rect2, s: String) -> void:
@@ -679,19 +587,19 @@ func _toca_jogo(p: Vector2) -> void:
 	if p.x > 1008 or p.y < 64:
 		return
 	if mirando:
-		duelo.manda(0, {"o": "muralha", "p": p})
+		duelo.manda(0, {"o": "muralha", "p": cena.chao_em(p + position)})
 		mirando = false
 		return
 	for i in D.LUGARES.size():
-		var l: Vector2 = D.LUGARES[i]
-		var alto := 80.0 if c.torres[i] != null else 26.0
+		var l := _p_lugar(i)
+		var alto := 84.0 if c.torres[i] != null else 26.0
 		if Rect2(l.x - 36, l.y - alto, 72, alto + 26).has_point(p):
 			menu_lugar = -1 if menu_lugar == i else i
 			return
 	if menu_lugar >= 0:
 		menu_lugar = -1
 		return
-	duelo.manda(0, {"o": "mover", "p": p})
+	duelo.manda(0, {"o": "mover", "p": cena.chao_em(p + position)})
 
 
 func _toca_menu_torre(p: Vector2, c: Campo) -> bool:
