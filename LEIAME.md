@@ -23,3 +23,8 @@ Antes do online, conferir se o celular e o PC dão o mesmo resultado, porque as 
 
 ## Falta
 Arte pintada, som, evolução entre partidas, gravação do progresso, versão Android e online.
+
+## Celular (Android)
+Cada envio para a `main` gera o APK no GitHub (`.github/workflows/construir.yml`) e o publica na página de versões:
+https://github.com/oveelhafps-bit/Dark-Fort-Duel/releases/latest
+A chave em `android/` serve só para esses APKs de teste. Para a Play Store, criar outra e guardar fora do repositório.
