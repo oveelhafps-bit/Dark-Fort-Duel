@@ -46,7 +46,7 @@ func adianta(segundos: float) -> void:
 	for i in int(segundos / D.PASSO):
 		cena.duelo.anda()
 		if i % 30 == 0:
-			cena._ouve(cena.duelo.campos[0])
+			cena._ouve(cena.duelo.campos[0], 0)
 			cena.efeitos.clear()
 	cena.duelo.campos[0].eventos.clear()
 	for i in 12:
@@ -116,6 +116,22 @@ func _roda() -> void:
 	confere("melhora", c.torres[4].nivel == 1)
 	await toca(cena._r_envio(0).get_center())
 	confere("envia a matilha", cena.duelo.campos[1].fila.any(func(f): return f.enviado))
+	confere("a tela vai junto para o campo do rival", cena.vendo == 1)
+	for i in 40:
+		cena._process(0.1)
+	await foto("4b_ataque")
+	confere("tropas enviadas aparecem em campo", cena.duelo.campos[1].inimigos.filter(func(e): return e.enviado).size() >= 3)
+	await toca(Vector2(500, 400))
+	confere("um toque volta para o seu campo", cena.vendo == 0 and c.heroi.destino.distance_to(cena.cena.chao_em(Vector2(500, 400) + cena.position)) > 1.0)
+	await toca(cena.MINI.get_center())
+	confere("mapa pequeno mostra o rival", cena.vendo == 1)
+	cena.duelo.campos[0].eventos.append({"e": "chegou", "p": cena.D.FORTE, "enviado": false, "dano": 1})
+	cena._process(0.06)
+	cena._process(0.06)
+	confere("volta sozinho se a sua chama é atacada", cena.vendo == 0)
+	cena._ve(0)
+	cena.ferida = 0.0
+	cena.cena.ferida = 0.0
 	await adianta(105)
 	cena.efeitos.clear()
 	for i in 60:

@@ -42,6 +42,9 @@ var acumulado := 0.0
 var velocidade := 1
 var t := 0.0
 var menu_lugar := -1
+## Que campo está na tela: 0 o seu, 1 o do rival. "vendo_t" é quanto falta para voltar sozinho.
+var vendo := 0
+var vendo_t := 0.0
 var mirando := false
 var recuos := {}
 var efeitos: Array[Dictionary] = []
@@ -127,6 +130,7 @@ func comeca(n: int) -> void:
 
 
 func _limpa() -> void:
+	_ve(0)
 	acumulado = 0.0
 	velocidade = 1
 	menu_lugar = -1
@@ -139,6 +143,22 @@ func _limpa() -> void:
 	cena.limpa()
 	aviso = ""
 	aviso_t = 0.0
+
+
+## Troca o campo na tela. Só muda o que se vê: os dois continuam lutando.
+func _ve(lado: int, tempo := 0.0) -> void:
+	vendo_t = tempo
+	if vendo == lado:
+		return
+	vendo = lado
+	menu_lugar = -1
+	mirando = false
+	recuos.clear()
+	efeitos.clear()
+	numeros.clear()
+	ferida = 0.0
+	cena.limpa()
+	cena.cor_enviado = A.ALMA if lado == 1 else Color(0.65, 0.3, 1.0)
 
 
 func _avisa(texto: String, tempo := 2.2) -> void:
@@ -180,18 +200,23 @@ func _process(dt: float) -> void:
 		while acumulado >= D.PASSO:
 			acumulado -= D.PASSO
 			duelo.anda()
-			_ouve(duelo.campos[0])
-			duelo.campos[1].eventos.clear()
+			for lado in 2:
+				_ouve(duelo.campos[lado], lado)
 		if duelo.vencedor != -1:
 			if estado != "jogo":
 				_prepara_demo()
 			else:
+				_ve(0)
 				estado = "fim"
 				ganho = progresso.fecha(numero, duelo.vencedor, duelo.onda)
 				som.toca("vitoria" if duelo.vencedor == 0 else "derrota", 0.0)
 				menu_lugar = -1
 				mirando = false
 	if estado == "jogo":
+		if vendo == 1:
+			vendo_t -= dt
+			if vendo_t <= 0.0:
+				_ve(0)
 		_ensina()
 	if not em_pe:
 		_mostra(dt)
@@ -212,11 +237,11 @@ func _no_menu() -> bool:
 
 ## Nos dois primeiros duelos, uma dica de cada vez, na hora em que ela serve.
 func _ensina() -> void:
-	if numero > 2 or aviso_t > 0.0:
+	if numero > 2 or aviso_t > 0.0 or vendo == 1:
 		return
 	var c := duelo.campos[0]
 	var dicas := [
-		["almas", c.almas >= D.ENVIOS[0].custo, "Você tem almas: toque em Matilha e ataque o rival"],
+		["almas", duelo.onda > 0 and c.almas >= D.ENVIOS[0].custo, "Você tem almas: toque em Matilha e veja o ataque ao rival"],
 		["golpe", c.heroi.segurando >= 2 and c.heroi.golpe <= 0.0, "Guardião cercado: toque em Golpe"],
 		["andar", duelo.onda >= 2, "Toque no chão para levar o Guardião até a briga"],
 		["melhora", duelo.onda >= 3 and c.ouro >= 110, "Toque numa torre para melhorar"],
@@ -230,12 +255,12 @@ func _ensina() -> void:
 
 
 func _mostra(dt: float) -> void:
-	var c := duelo.campos[0]
+	var c := duelo.campos[vendo]
 	var alcance := 0.0
 	if menu_lugar >= 0 and c.torres[menu_lugar] != null:
 		alcance = D.TORRES[c.torres[menu_lugar].tipo].alcance[c.torres[menu_lugar].nivel]
 	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
-		menu_lugar, alcance, not _no_menu(), espada_t, tremor, dt if estado != "pausa" else 0.0)
+		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor, dt if estado != "pausa" else 0.0)
 
 
 ## Onde um ponto do campo aparece no painel (medida 1280 x 720).
@@ -253,8 +278,12 @@ func _efeito(tipo: String, p: Vector2, dura: float, mais := {}) -> void:
 	efeitos.append(e)
 
 
-func _ouve(c: Campo) -> void:
+func _ouve(c: Campo, lado: int) -> void:
 	for ev in c.eventos:
+		if estado == "jogo" and _noticia(ev, lado):
+			continue
+		if lado != vendo:
+			continue
 		cena.ouve(ev)
 		if estado == "jogo":
 			_soa(ev)
@@ -287,21 +316,35 @@ func _ouve(c: Campo) -> void:
 			"rei":
 				_efeito("grito", ev.p, 1.0)
 				tremor = 7.0
-				if estado == "jogo":
-					_avisa("O Rei apagou suas torres!")
 			"chegou":
 				tremor = 5.0
-				ferida = 1.0
-			"heroi_caiu":
-				if estado == "jogo":
-					_avisa("O Guardião caiu! Volta em %d segundos" % int(D.HEROI.volta))
-			"invasao":
-				if estado == "jogo":
-					_avisa("O rival mandou: " + D.ENVIOS[ev.qual].nome)
-			"onda":
-				if estado == "jogo":
-					_avisa("Onda %d" % c.onda if c.onda < D.ONDAS.size() else "Última onda: o Rei Sem Rosto!", 2.5)
+				if lado == 0:
+					ferida = 1.0
 	c.eventos.clear()
+
+
+## O que precisa ser dito mesmo com a tela no outro campo. Devolve se o evento acaba aqui.
+func _noticia(ev: Dictionary, lado: int) -> bool:
+	if lado == 1:
+		if ev.e == "chegou" and ev.enviado:
+			_avisa("Suas tropas tiraram %d da chama do rival!" % ev.dano, 2.5)
+			som.toca("golpe")
+			contas["rival"] = {"v": duelo.campos[1].chama, "pulo": 1.0}
+		# A chegada das suas tropas já foi anunciada no toque do botão
+		return ev.e in ["invasao", "onda"]
+	match ev.e:
+		"chegou":
+			# Sua chama está sendo atacada: volta para casa na hora
+			_ve(0)
+		"rei":
+			_avisa("O Rei apagou suas torres!")
+		"heroi_caiu":
+			_avisa("O Guardião caiu! Volta em %d segundos" % int(D.HEROI.volta))
+		"invasao":
+			_avisa("O rival mandou: " + D.ENVIOS[ev.qual].nome)
+		"onda":
+			_avisa("Onda %d" % duelo.onda if duelo.onda < D.ONDAS.size() else "Última onda: o Rei Sem Rosto!", 2.5)
+	return false
 
 
 func _soa(ev: Dictionary) -> void:
@@ -322,12 +365,12 @@ func _soa(ev: Dictionary) -> void:
 func _desenha_mundo() -> void:
 	if em_pe or _no_menu():
 		return
-	var c := duelo.campos[0]
+	var c := duelo.campos[vendo]
 	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0)
 	for e in c.inimigos:
 		if e.vida < e.vida_max:
 			var p := _p_px(e.antes.lerp(e.pos, meio), Partida3D.B.CORPOS[e.tipo].alto)
-			A.barra(mundo, p, 64.0 if e.tipo == "rei" else 30.0, e.vida / e.vida_max, Color("b06cff") if e.enviado else Color("e2523c"))
+			A.barra(mundo, p, 64.0 if e.tipo == "rei" else 30.0, e.vida / e.vida_max, (cena.cor_enviado if vendo == 1 else Color("b06cff")) if e.enviado else Color("e2523c"))
 	var h := c.heroi
 	if h.volta <= 0.0:
 		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 2.15), 42, h.vida / c.heroi_max(), Color("66d17a"))
@@ -422,17 +465,20 @@ func _desenha_hud() -> void:
 	_caixa(R_PAUSA)
 	for x in [-9, 3]:
 		hud.draw_rect(Rect2(R_PAUSA.get_center() + Vector2(x, -10), Vector2(6, 20)), PAPEL)
+	if vendo == 1:
+		_desenha_visita()
 	_desenha_rival()
 	_desenha_envios(c)
 	_desenha_poderes(c)
 	if mirando:
 		_meio(Vector2(500, 110), "Toque na estrada para erguer a muralha", 26, A.FOGO_CLARO, f_forte)
 	elif aviso_t > 0.0:
+		var desce := 52.0 if vendo == 1 else 0.0
 		var cor := PAPEL
 		cor.a = minf(aviso_t * 2.0, 1.0)
 		var larg := f_forte.get_string_size(aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 40
-		hud.draw_rect(Rect2(500 - larg / 2, 78, larg, 42), Color(0.03, 0.03, 0.05, 0.75 * cor.a))
-		_meio(Vector2(500, 108), aviso, 26, cor, f_forte)
+		hud.draw_rect(Rect2(500 - larg / 2, 78 + desce, larg, 42), Color(0.03, 0.03, 0.05, 0.75 * cor.a))
+		_meio(Vector2(500, 108 + desce), aviso, 26, cor, f_forte)
 	if menu_lugar >= 0:
 		_desenha_menu_torre(c)
 	if estado == "pausa":
@@ -442,11 +488,24 @@ func _desenha_hud() -> void:
 	_desenha_toque()
 
 
+## Moldura e faixa enquanto a tela mostra o campo do rival.
+func _desenha_visita() -> void:
+	var esq := -position.x
+	var baixo := get_viewport_rect().size.y - position.y
+	hud.draw_rect(Rect2(esq + 3, 67, 1002 - esq, baixo - 70), A.ALMA, false, 6)
+	var s := "Campo do rival: toque para voltar"
+	var larg := f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 48
+	_caixa(Rect2(500 - larg / 2, 76, larg, 46), Color("173532"), A.ALMA)
+	_meio(Vector2(500, 108), s, 26, PAPEL, f_forte)
+
+
 func _desenha_rival() -> void:
-	var c := duelo.campos[1]
+	# O mapa pequeno mostra sempre o campo que não está na tela
+	var c := duelo.campos[1 - vendo]
+	var pulo: float = contas.rival.pulo if contas.has("rival") else 0.0
 	_texto(Vector2(1020, 42), rival.get("nome", ""), 24, PAPEL, f_forte, 175)
 	A.chama(hud, Vector2(1212, 42), 15, t + 3.0)
-	_texto(Vector2(1230, 43), str(c.chama), 28, PAPEL if c.chama > 6 else A.FOGO, f_forte)
+	_texto(Vector2(1230, 43 + 3.0 * pulo), str(duelo.campos[1].chama), 28 + int(12.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
 	hud.draw_rect(MINI, Color("14171b"))
 	var e := 0.25
 	var o := MINI.position - Vector2(0, 60) * e
@@ -465,10 +524,12 @@ func _desenha_rival() -> void:
 				hud.draw_circle(m + Vector2(-3 + k * 6, 8), 2, A.FOGO_CLARO)
 	for i in c.inimigos:
 		if i.pos.x > 0:
-			hud.draw_circle(o + i.pos * e, 6.0 if i.tipo == "rei" else 3.0, Color("b06cff") if i.enviado else VERMELHO)
+			hud.draw_circle(o + i.pos * e, 6.0 if i.tipo == "rei" else 3.0, (A.ALMA if vendo == 0 else Color("b06cff")) if i.enviado else VERMELHO)
 	if c.heroi.volta <= 0.0:
 		hud.draw_circle(o + c.heroi.pos * e, 4, Color("66d17a"))
 	hud.draw_rect(MINI, BORDA, false, 2)
+	hud.draw_rect(Rect2(MINI.position.x, MINI.end.y - 28, MINI.size.x, 28), Color(0.03, 0.03, 0.05, 0.75))
+	_texto(Vector2(MINI.position.x, MINI.end.y - 7), "Ver o rival" if vendo == 0 else "Voltar ao meu campo", 21, A.ALMA, f_forte, MINI.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _r_envio(i: int) -> Rect2:
@@ -476,7 +537,7 @@ func _r_envio(i: int) -> Rect2:
 
 
 func _desenha_envios(c: Campo) -> void:
-	_texto(Vector2(1020, 266), "Atacar o rival", 22, PAPEL, f_forte)
+	_texto(Vector2(1020, 266), "Atacar o rival" if duelo.onda > 0 else "Ataque: a partir da onda 1", 22 if duelo.onda > 0 else 20, PAPEL if duelo.onda > 0 else APAGADO, f_forte)
 	for i in D.ENVIOS.size():
 		var d: Dictionary = D.ENVIOS[i]
 		var r := _r_envio(i)
@@ -488,6 +549,8 @@ func _desenha_envios(c: Campo) -> void:
 		_texto(r.position + Vector2(6, 104), d.nome, 21, PAPEL if pode else APAGADO)
 		A.alma(hud, r.position + Vector2(88, 98), t, 0.6)
 		_texto(r.position + Vector2(97, 104), str(d.custo), 21, PAPEL if pode else APAGADO, f_forte)
+		if not pode and c.envio_espera <= 0.0:
+			hud.draw_rect(Rect2(r.position.x + 3, r.end.y - 6, (r.size.x - 6) * minf(c.almas / float(d.custo), 1.0), 4), A.ALMA)
 		if c.envio_espera > 0.0:
 			hud.draw_rect(Rect2(r.position, Vector2(r.size.x * c.envio_espera / D.ENVIO_ESPERA, 4)), A.ALMA)
 
@@ -818,6 +881,16 @@ func _toca_jogo(p: Vector2) -> void:
 	if R_VELOCIDADE.has_point(p):
 		velocidade = 3 - velocidade
 		return
+	if MINI.has_point(p):
+		_ve(1 - vendo, 20.0)
+		som.toca("toque")
+		return
+	if vendo == 1 and (p.x <= 1008 or p.y > 520) and p.y > 64:
+		# Tocar no campo só volta; os poderes voltam e já valem
+		_ve(0)
+		if p.x <= 1008:
+			som.toca("toque")
+			return
 	if p.distance_to(R_GOLPE) <= RAIO_PODER + 8:
 		mirando = false
 		duelo.manda(0, {"o": "golpe"})
@@ -829,10 +902,17 @@ func _toca_jogo(p: Vector2) -> void:
 	for i in D.ENVIOS.size():
 		if _r_envio(i).has_point(p):
 			if duelo.manda(0, {"o": "enviar", "qual": i}):
-				_avisa("%s a caminho do rival" % D.ENVIOS[i].nome)
+				_avisa("%s no campo do rival!" % D.ENVIOS[i].nome)
+				_ve(1, 9.0)
 				som.toca("onda", 0.2)
+			elif duelo.onda == 0:
+				_avisa("O ataque libera quando a onda 1 começar")
+				som.toca("nao")
+			elif c.envio_espera > 0.0:
+				_avisa("Espere %d s para atacar de novo" % ceili(c.envio_espera))
+				som.toca("nao")
 			elif c.almas < D.ENVIOS[i].custo:
-				_avisa("Faltam almas: mate mais monstros")
+				_avisa("Faltam %d almas: mate mais monstros" % (D.ENVIOS[i].custo - c.almas))
 				som.toca("nao")
 			return
 	if p.x > 1008 or p.y < 64:

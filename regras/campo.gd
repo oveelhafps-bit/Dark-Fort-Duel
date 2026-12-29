@@ -271,7 +271,7 @@ func _anda_inimigos(dt: float) -> void:
 		if fracao(e) >= 1.0:
 			e.morto = true
 			chama = maxi(chama - int(d.chama), 0)
-			eventos.append({"e": "chegou", "p": e.pos})
+			eventos.append({"e": "chegou", "p": e.pos, "enviado": e.enviado, "dano": int(d.chama)})
 
 
 func _coveiro(e: Inimigo, dt: float) -> void:

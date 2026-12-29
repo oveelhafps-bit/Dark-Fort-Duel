@@ -19,6 +19,8 @@ var rumo := {}
 var mortos: Array[Dictionary] = []
 var luz_heroi: OmniLight3D
 var ferida := 0.0
+## Cor do anel de quem foi enviado: roxo é ataque contra você, verde é tropa sua
+var cor_enviado := Color(0.65, 0.3, 1.0)
 var vida_antes := {}
 var clarao := {}
 var nasce: Array = []
@@ -372,7 +374,7 @@ func _inimigo(e, passo: float, dt: float) -> void:
 	if e.queima_tempo > 0.0:
 		_chama3(p + Vector3(0, 0.35 * esc, 0.1), 0.42)
 	if e.enviado:
-		_anel(Vector3(p.x, 0, p.z), 0.36 * esc, Color(0.65, 0.3, 1.0, 1.0))
+		_anel(Vector3(p.x, 0, p.z), 0.36 * esc, cor_enviado)
 
 
 func _morto(m: Dictionary) -> void:
