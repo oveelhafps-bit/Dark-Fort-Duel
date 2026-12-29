@@ -7,7 +7,7 @@ const PASTA := "res://arte/cena/malhas/"
 
 
 const NOMES := [
-	"forte", "bases", "pinheiro",
+	"bases", "pinheiro",
 ]
 
 static var _prontas := {}
@@ -26,6 +26,5 @@ static func faz(nome: String) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match nome:
-		"forte": Cena.faz_forte(st)
 		"bases": Cena.faz_bases(st)
 	return st.commit()

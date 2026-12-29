@@ -4,6 +4,11 @@ extends Node3D
 
 const D = preload("res://regras/dados.gd")
 
+const B3 = preload("res://jogo/boneco3d.gd")
+
+## Peças do castelo e onde ficam, contando do meio dele
+const PARTES_FORTE := [["forte_0", Vector3(0, 0, -0.75)], ["forte_1", Vector3(-1.12, 0, 0.55)], ["forte_1", Vector3(1.12, 0, 0.55)], ["forte_2", Vector3.ZERO]]
+
 const CHAO := Rect2(-20, -15, 44, 26)
 const LAGO := Vector2(-6.4, 5.2)
 const LAGO_RAIO := Vector2(3.3, 1.55)
@@ -18,6 +23,7 @@ var fogo: OmniLight3D
 var ambiente: Environment
 var m_chao: ShaderMaterial
 var m_pedra: StandardMaterial3D
+var m_forte: ShaderMaterial
 var m_mata: StandardMaterial3D
 var m_chama: StandardMaterial3D
 var ceu: Sky
@@ -121,53 +127,6 @@ static func bloco(st: SurfaceTool, x: Transform3D, tam: Vector3, cor: Color, cha
 
 
 ## Torre redonda feita de fiadas de pedra, cada pedra um pouco diferente.
-static func torre_pedra(st: SurfaceTool, base: Vector3, raio: float, altura: float, r: RandomNumberGenerator, topo := 1.0, cor := Color("6d6a6b")) -> void:
-	var fiada := 0.2
-	var n := int(altura / fiada)
-	var quantas := maxi(8, int(raio * TAU / 0.34))
-	for k in n:
-		var rr := raio * lerpf(1.0, topo, float(k) / n)
-		for i in quantas:
-			var a := TAU * (i + (0.5 if k % 2 == 1 else 0.0)) / quantas
-			var c := cor.lightened(r.randf() * 0.16).darkened(r.randf() * 0.22)
-			c = c.darkened(0.4 * (1.0 - clampf((k + 1) / 4.0, 0, 1)))
-			var x := Transform3D(Basis(Vector3.UP, -a), base + Vector3(cos(a) * rr, (k + 0.5) * fiada, sin(a) * rr))
-			bloco(st, x, Vector3(0.24 + r.randf() * 0.05, fiada * 0.97, TAU * rr / quantas * 0.97), c, 0.028)
-	bloco(st, Transform3D(Basis(), base + Vector3(0, altura / 2, 0)), Vector3(raio * 1.35 * topo, altura, raio * 1.35 * topo), cor.darkened(0.6), 0.01)
-	for i in quantas:
-		if i % 2 == 0:
-			var a := TAU * i / quantas
-			var rr := raio * topo * 1.12
-			bloco(st, Transform3D(Basis(Vector3.UP, -a), base + Vector3(cos(a) * rr, altura + 0.14, sin(a) * rr)), Vector3(0.24, 0.32, 0.28), cor.lightened(0.05))
-			# Neve acumulada em cima
-			bloco(st, Transform3D(Basis(Vector3.UP, -a), base + Vector3(cos(a) * rr, altura + 0.325, sin(a) * rr)), Vector3(0.25, 0.07, 0.29), Color(0.9, 0.93, 0.98), 0.03)
-
-
-static func _muro(st: SurfaceTool, a: Vector3, b: Vector3, alto: float, r: RandomNumberGenerator, porta := 0.0) -> void:
-	var dir := (b - a).normalized()
-	var compr := a.distance_to(b)
-	var giro := Basis(Vector3.UP, atan2(-dir.z, dir.x))
-	var n := int(alto / 0.2)
-	for k in n:
-		var x := -0.17 if k % 2 == 1 else 0.0
-		while x < compr:
-			var larg := 0.34
-			var y := (k + 0.5) * 0.2
-			var meio := absf(x + larg / 2 - compr / 2)
-			if porta <= 0.0 or meio > porta or y > porta * 1.7 + sqrt(maxf(porta * porta - meio * meio, 0.0)):
-				var c := Color("6d6a6b").lightened(r.randf() * 0.16).darkened(r.randf() * 0.22).darkened(0.4 * (1.0 - clampf((k + 1) / 4.0, 0, 1)))
-				bloco(st, Transform3D(giro, a + dir * (x + larg / 2) + Vector3(0, y, 0)), Vector3(larg * 0.97, 0.194, 0.42 + r.randf() * 0.05), c, 0.028)
-			x += larg
-	var i := 0
-	var m := 0.15
-	while m < compr:
-		if i % 2 == 0:
-			bloco(st, Transform3D(giro, a + dir * m + Vector3(0, alto + 0.13, 0.1)), Vector3(0.28, 0.3, 0.2), Color("757172"))
-			bloco(st, Transform3D(giro, a + dir * m + Vector3(0, alto + 0.3, 0.1)), Vector3(0.29, 0.07, 0.21), Color(0.9, 0.93, 0.98))
-		m += 0.27
-		i += 1
-
-
 ## Pinheiro: tronco e camadas de galhos caídos, com neve nas pontas.
 static func _pinheiro() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -253,6 +212,10 @@ func _materiais() -> void:
 	for n in ["ruido", "neve_n", "pedra_n", "grao_n"]:
 		m_chao.set_shader_parameter(n, load("res://arte/cena/%s.png" % n))
 	m_chao.set_shader_parameter("mascara", load("res://arte/cena/chao.png"))
+	m_forte = B3.torre_material()
+	m_forte.set_shader_parameter("claro", 0.55)
+	m_forte.set_shader_parameter("forca_contorno", 1.4)
+	m_forte.next_pass = B3.contorno()
 	m_pedra = StandardMaterial3D.new()
 	m_pedra.vertex_color_use_as_albedo = true
 	m_pedra.vertex_color_is_srgb = true
@@ -335,12 +298,15 @@ func _cenario() -> void:
 	mi.material_override = m_mata
 	add_child(mi)
 	var f := lugar3(D.FORTE)
-	for n in ["forte", "bases"]:
-		var i := MeshInstance3D.new()
-		i.mesh = load("res://jogo/malhas3d.gd").pega(n)
-		i.material_override = m_pedra
-		add_child(i)
-	poe_chama(f + Vector3(0, 2.62, -0.75), 1.25)
+	var solto := MeshInstance3D.new()
+	solto.mesh = load("res://jogo/malhas3d.gd").pega("bases")
+	solto.material_override = m_pedra
+	add_child(solto)
+	for q in PARTES_FORTE:
+		_esculpido(q[0], f + q[1], 0.0)
+	for i in D.LUGARES.size():
+		_esculpido("circulo", lugar3(D.LUGARES[i]), i * 2.1)
+	poe_chama(f + Vector3(0, 2.72, -0.75), 1.35)
 	poe_chama(f + Vector3(-0.62, 0.95, 0.95), 0.3)
 	poe_chama(f + Vector3(0.62, 0.95, 0.95), 0.3)
 	# Espelho do lago: a mesma câmera, de cabeça para baixo e embaixo do chão
@@ -359,26 +325,22 @@ func _cenario() -> void:
 	m_chao.set_shader_parameter("espelho", espelho.get_texture())
 
 
-static func faz_forte(st: SurfaceTool) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 8
-	var f := lugar3(D.FORTE)
-	torre_pedra(st, f + Vector3(-1.12, 0, 0.55), 0.46, 2.2, r, 0.92)
-	torre_pedra(st, f + Vector3(1.12, 0, 0.55), 0.46, 2.2, r, 0.92)
-	torre_pedra(st, f + Vector3(0, 0, -0.75), 0.72, 2.6, r, 0.94)
-	_muro(st, f + Vector3(-0.95, 0, 0.62), f + Vector3(0.95, 0, 0.62), 1.4, r, 0.36)
+func _esculpido(nome: String, p: Vector3, giro: float) -> void:
+	var i := MeshInstance3D.new()
+	i.mesh = B3.malha(nome)
+	i.material_override = m_forte
+	i.position = p
+	i.rotation.y = giro
+	i.layers = 9
+	add_child(i)
 
 
 static func faz_bases(st: SurfaceTool) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 12
-	# Bases das torres
-	for l in D.LUGARES:
-		var c := lugar3(l)
-		for i in 14:
-			var a := TAU * i / 14.0
-			bloco(st, Transform3D(Basis(Vector3.UP, -a), c + Vector3(cos(a) * 0.52, 0.07, sin(a) * 0.52)), Vector3(0.22, 0.2 + r.randf() * 0.05, 0.22),
-				Color("6d6a6b").lightened(r.randf() * 0.2).darkened(r.randf() * 0.2))
+	# Gasta os sorteios dos círculos antigos, para as lápides ficarem onde sempre estiveram
+	for i in D.LUGARES.size() * 14 * 3:
+		r.randf()
 	# Pedras soltas, lápides e cruzes
 	var postas := 0
 	while postas < 46:
@@ -484,6 +446,7 @@ func _particula(tx: Texture2D, n: int, vida: float, p: Vector3, area: Vector3, d
 func aplica(n: int) -> void:
 	camada = n
 	m_chao.set_shader_parameter("camada", n)
+	m_forte.set_shader_parameter("camada", n + 1)
 	m_pedra.normal_enabled = n >= 2
 	m_pedra.normal_scale = 0.9
 	m_pedra.roughness = 1.0

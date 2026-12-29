@@ -44,4 +44,6 @@ Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA
 `contorno3d.gdshader`. Versão `_m`: menu e fim de duelo, desenhados por `jogo/palco.gd`.
 As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<nível>` é o corpo e
 `<torre>_peca_<nível>` é o que se mexe (arqueiro, sino, balista); `testes/torres.gd` fotografa todas.
+O castelo (`forte_0` torre da chama, `forte_1` torre da frente, `forte_2` muralha) e o `circulo` também; são postos em
+campo por `cena3d.gd` (`PARTES_FORTE`) e não têm versão `_l`.
 As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.

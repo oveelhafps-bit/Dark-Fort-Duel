@@ -52,8 +52,9 @@ func _roda() -> void:
 		if B.CORPOS.has(nome):
 			g.add_child(B.monta(nome, gente))
 		elif nome == "forte":
-			poe.call(M.pega("forte"), Transform3D(Basis(), -P.lugar3(P.D.FORTE)), mat)
-			poe.call(P.malha_chama(), Transform3D(Basis().scaled(Vector3.ONE * 1.25), Vector3(0, 2.62, -0.75)), chama)
+			for q in P.PARTES_FORTE:
+				poe.call(B.malha(q[0], "_p"), Transform3D(Basis(), q[1]), gente)
+			poe.call(P.malha_chama(), Transform3D(Basis().scaled(Vector3.ONE * 1.25), Vector3(0, 2.72, -0.75)), chama)
 		else:
 			var torre := B.monta_torre(nome, 0, gente, gente)
 			for i in torre.get_children():

@@ -177,6 +177,7 @@ func alivia(n: int) -> void:
 	m_gente.next_pass = B.contorno() if n < 2 else null
 	m_torre.next_pass = m_gente.next_pass
 	m_peca.next_pass = m_gente.next_pass
+	m_forte.next_pass = m_gente.next_pass
 	torre_qual.fill("")
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:

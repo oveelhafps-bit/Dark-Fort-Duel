@@ -468,5 +468,74 @@ const TORRES = {
   },
 };
 for (const t in TORRES) for (const n of [0, 1, 2]) TUDO[t + n] = () => TORRES[t](n);
+// ================= CASTELO E CÍRCULO DE PEDRA =================
+const JANELA = M('#ff9434', 0, .8), PEDRA_M = '#a9a5b0', LAJE = M('#a8a4ae', 0, 0, { sujo: .8 });
+// Muro reto de pedra em fiadas, de a até b (no chão), com "esp" de meia espessura
+const muro = (p, a, b, y1, esp, { lb = .27, hc = .19, cor = PEDRA_M } = {}) => {
+  const T = hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / T, dz = (b[1] - a[1]) / T;
+  const q = (x, y, z) => { const u = (x - a[0]) * dx + (z - a[1]) * dz, w = -(x - a[0]) * dz + (z - a[1]) * dx, k = floor(y / hc), s = u / lb + (k & 1) * .5 + H(k, 7, 2) * .3, i = floor(s); return [u, w, k, i, s - i, y / hc - k]; };
+  const m = M(cor, 0, 0, { sujo: .8 }); m.tom = (x, y, z) => { const [, w, k, i] = q(x, y, z); return .72 + .5 * H(i, k, w > 0 ? 4 : 6); };
+  p.u(m, 0, (x, y, z) => { const [u, w, k, i, fu, fv] = q(x, y, z), fora = max(abs(w) - esp, -u, u - T, -y, y - y1); if (fora > .08) return fora * .75; const e = min(min(fu, 1 - fu) * lb, min(fv, 1 - fv) * hc), t = clamp(e / .036, 0, 1); return max(abs(w) - (esp - .042 + .042 * t * (2 - t) + .024 * (H(i, k, 9) - 1)), -u, u - T, -y, y - y1) * .7; });
+};
+const merlaoReto = (p, a, b, y, n, h) => { const g = -atan2(b[1] - a[1], b[0] - a[0]), T = hypot(b[0] - a[0], b[1] - a[1]); for (let i = 0; i < n; i++) { const t = (i + .5) / n; p.u(tinge(LAJE, .8 + .4 * H(i, 4, n)), 0, cx([mix(a[0], b[0], t), y + h / 2, mix(a[1], b[1], t)], [T / n * .33, h / 2 + .012 * H(i, 1, 3), .06], .02, [0, g, 0])); } };
+// Telhado de telhas: cada fiada passa por cima da de baixo
+const telhado = (p, y0, y1, R, linhas, cor) => {
+  const q = (x, y, z) => { const v = (y - y0) / (y1 - y0) * linhas, k = floor(v), n = max(7, 17 - 2 * k), s = (atan2(z, x) / (2 * PI) + 1) * n + (k & 1) * .5, i = floor(s); return [k, ((i % n) + n) % n, s - i, v - k, n]; };
+  const m = M(cor, 0, 0, { sujo: .8 }); m.tom = (x, y, z) => { const [k, i] = q(x, y, z); return .7 + .6 * H(i, k, 5); };
+  p.u(m, 0, (x, y, z) => { const r = hypot(x, z), base = R * (1 - (y - y0) / (y1 - y0)), fora = max(r - base - .06, y0 - y, y - y1); if (fora > .1) return fora * .6; const [k, i, fu, fv, n] = q(x, y, z), e = min(fu, 1 - fu) * 2 * PI * max(base, .05) / n; return max((r - base - .045 * (1 - fv) - .014 * H(i, k, 2) + .022 * (1 - clamp(e / .025, 0, 1))) * .55, y0 - y, y - y1); });
+};
+const janela = (p, a, y, R, w = .05, h = .14) => { const s = sin(a), c = cos(a); p.u(LAJE, .01, cx([s * R, y, c * R], [w + .04, h + .04, .04], .015, [0, a, 0])); p.tira(VAZIO, .004, cx([s * (R + .03), y, c * (R + .03)], [w, h, .075], .03, [0, a, 0])); p.u(JANELA, 0, cx([s * (R - .035), y, c * (R - .035)], [w, h, .02], .01, [0, a, 0])); p.u(FERRO, 0, cap([s * (R + .02), y - h, c * (R + .02)], [s * (R + .02), y + h, c * (R + .02)], .013)); };
+
+// Torre de menagem: é nela que a chama arde
+TUDO.forte0 = () => {
+  const p = new Peca(.026, .005);
+  pedraria(p, 0, .3, .88, .84, { n: 15, cor: PEDRA_M }); pedraria(p, .28, 2.24, .75, .67, { n: 13, cor: PEDRA_M });
+  p.u(LAJE, .02, torno([0, 2.16, 0], [[.64, 0], [.86, .24], [.86, .44]])); for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * 2 * PI; p.u(tinge(LAJE, .85), .01, cx([.78 * cos(a), 2.2, .78 * sin(a)], [.05, .1, .07], .02, [0, PI / 2 - a, 0])); }
+  p.u(OURO, 0, anel([0, 2.47, 0], .865, .865, .028)); rebites(p, OURO, [0, 2.54, 0], .865, .865, 20, [0, 0, 0], .022); merloes(p, 2.6, .78, 12, .3);
+  const F = { ...tinge(FERRO, .75), luz: .06 }, B = { ...OURO, luz: .06 };
+  p.u(F, .01, torno([0, 2.58, 0], [[.3, 0], [.46, .1], [.54, .22]])); p.tira(CARVAO, .01, el([0, 2.86, 0], [.47, .2, .47])); p.u(B, 0, anel([0, 2.8, 0], .53, .53, .034));
+  for (let i = 0; i < 46; i++) { const a = i * 2.4, r = .43 * sqrt((i + .5) / 46); p.u([BRASA, CARVAO, BRASA2, BRASA][i % 4], .004, cx([r * cos(a), 2.7 + .05 * H(i, 1, 5) + .06 * (1 - r / .43), r * sin(a)], [.035 + .04 * H(i, 4, 1), .034, .03 + .03 * H(i, 5, 1)], .012, [H(i, 2, 2) * 1.2 - .6, i * 1.3, H(i, 3, 2) * 1.2 - .6])); }
+  for (const a of [-.75, .75, -1.75, 1.75]) janela(p, a, 1.78, .69);
+  estandarte(p, 2.12, 1.42, .78, .74, .2); for (const x of [-1, 1]) bandeira(p, [x * .66, 2.6, -.4], 1.05);
+  grava('forte_0', p, [[-1.0, -.02, -1.0], [1.12, 3.8, 1.0]]);
+};
+// Torre da frente: o jogo põe duas
+TUDO.forte1 = () => {
+  const p = new Peca(.025, .005);
+  pedraria(p, 0, .24, .6, .57, { n: 11, hc: .24, cor: PEDRA_M }); pedraria(p, .22, 1.8, .5, .43, { n: 9, cor: PEDRA_M });
+  p.u(LAJE, .02, torno([0, 1.7, 0], [[.4, 0], [.56, .2], [.56, .34]])); p.u(OURO, 0, anel([0, 1.97, 0], .565, .565, .024));
+  telhado(p, 2.03, 2.98, .58, 6, '#8e3a34'); p.u(mad(4), 0, anel([0, 2.04, 0], .57, .57, .03)); bandeira(p, [0, 2.96, 0], .52);
+  janela(p, 0, 1.42, .455); janela(p, 1.3, 1.42, .455); janela(p, -1.3, 1.42, .455);
+  const e = [1.5, 0, 0]; p.u(M('#b32c1c', 0, 0, { sujo: .9 }), 0, cil([0, .92, .49], .19, .025, .015, e)); p.u(OURO, 0, anel([0, .92, .5], .185, .185, .024, e), el([0, .92, .53], [.06, .06, .035]));
+  grava('forte_1', p, [[-.74, -.02, -.74], [.74, 3.56, .74]]);
+};
+// Muralha com o portão
+TUDO.forte2 = () => {
+  const p = new Peca(.025, .005);
+  for (const s of [-1, 1]) { muro(p, [s * 1.12, .4], [s * .55, -.55], 1.12, .14); merlaoReto(p, [s * 1.0, .2], [s * .62, -.43], 1.12, 3, .2); }
+  muro(p, [-.85, .6], [.85, .6], 1.26, .17); merlaoReto(p, [-.8, .7], [-.5, .7], 1.26, 1, .22); merlaoReto(p, [.5, .7], [.8, .7], 1.26, 1, .22);
+  muro(p, [-.52, .68], [.52, .68], 1.5, .27); p.u(LAJE, .015, cx([0, 1.5, .68], [.57, .045, .32], .02)); merlaoReto(p, [-.55, .92], [.55, .92], 1.54, 5, .24); merlaoReto(p, [-.55, .44], [.55, .44], 1.54, 5, .24);
+  // Aduelas do arco, vão, grade e luz de dentro
+  for (let i = 0; i < 9; i++) { const a = PI * (i + .5) / 9; p.u(tinge(LAJE, .85 + .35 * H(i, 2, 8)), 0, cx([.37 * cos(a), .7 + .37 * sin(a), .95], [.075, .058, .05], .015, [0, 0, a])); }
+  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) p.u(tinge(LAJE, .8 + .4 * H(k, s + 1, 4)), 0, cx([s * .37, .09 + k * .17, .95], [.08 + .015 * (k & 1), .078, .05], .015));
+  p.tira(VAZIO, .004, cx([0, .32, .9], [.29, .4, .2], .01), cil([0, .7, .9], .29, .2, .01, [PI / 2, 0, 0]));
+  p.u(M('#ff7a22', 0, .4), 0, (x, y, z) => max(abs(z - .72) - .02, min(max(abs(x) - .28, y - .7), hypot(x, y - .7) - .28), -y) * .9);
+  for (let i = -2; i <= 2; i++) { const x = i * .115, t = .7 + sqrt(max(.29 * .29 - x * x, 0)); p.u(FERRO, 0, cap([x, .16, .88], [x, t, .88], .022)); p.u(ACO, 0, cap([x, .17, .88], [x, .07, .88], .03, .004)); }
+  for (const y of [.3, .52, .74]) p.u(FERRO, 0, cap([-.27, y, .885], [.27, y, .885], .02));
+  p.u(LAJE, 0, cx([0, .02, 1.05], [.4, .045, .12], .015));
+  // Brasão da chama e tochas
+  p.u(OURO, .01, el([0, 1.2, .955], [.12, .12, .035])); p.u(FOGO, .008, el([0, 1.18, .985], [.05, .055, .02]), cap([0, 1.2, .985], [0, 1.31, .985], .035, .005));
+  for (const s of [-1, 1]) { p.u(FERRO, .01, cap([s * .62, .74, .78], [s * .62, .84, .95], .026), cil([s * .62, .9, .95], .075, .05, .02)); p.u(BRASA, 0, el([s * .62, .95, .95], [.055, .03, .055])); estandarteLado(p, s); }
+  grava('forte_2', p, [[-1.3, -.02, -.75], [1.3, 1.9, 1.25]]);
+};
+const estandarteLado = (p, s) => p.u(P('#b32c1c'), 0, pano([[1.2, .075, .8], [.62, .075, .81]], .011, { n: 1, amp: .01, rasgo: .06, x0: s * .76 }));
+TUDO.circulo = () => {
+  const p = new Peca(.021, .005);
+  // Lajes gastas no meio e pedras tortas em volta, algumas deitadas
+  for (let i = 0; i < 7; i++) { const a = i * 1.047, r = i === 6 ? 0 : .27, l = i === 6 ? .13 : .125; p.u(tinge(M('#6f6258', 0, .06, { sujo: 1 }), .8 + .3 * H(i, 2, 6)), 0, cx([r * cos(a), .015 + .02 * H(i, 1, 1), r * sin(a)], [l, .035, l], .025, [.06 * (H(i, 3, 3) - .5), H(i, 4, 4) * .5 - a, .06 * (H(i, 5, 3) - .5)])); }
+  const n = 11; for (let i = 0; i < n; i++) { const a = (i + .25 * (H(i, 1, 9) - .5)) / n * 2 * PI, h = .1 + .055 * H(i, 2, 9), R = .54 + .03 * (H(i, 6, 9) - .5), t = tinge(LAJE, .78 + .5 * H(i, 3, 9)); p.u(t, 0, cx([R * cos(a), h * .75, R * sin(a)], [.105 + .02 * H(i, 7, 9), h, .125], .045, [.2 * (H(i, 4, 9) - .5), -a, .24 * (H(i, 5, 9) - .5)])); }
+  for (let i = 0; i < 5; i++) { const a = i * 1.3 + .4; p.u(tinge(LAJE, .7), 0, el([.7 * cos(a), .02, .7 * sin(a)], [.05, .04, .04], [0, a, 0])); }
+  grava('circulo', p, [[-.8, -.02, -.8], [.8, .42, .8]]);
+};
 const quais = process.argv[2] ? [process.argv[2]] : Object.keys(TUDO);
 for (const q of quais) TUDO[q]();
