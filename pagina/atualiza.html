@@ -1,0 +1,11 @@
+<script>
+// O GitHub deixa o navegador guardar esta página por 10 minutos. Aqui ela pergunta qual é a versão
+// do ar e, se for outra, troca a guardada e recarrega (uma vez só por versão).
+fetch("index.html", {cache: "no-store"}).then(function (r) { return r.ok ? r.text() : ""; }).then(function (s) {
+	var acha = /"mainPack":"(index-\w+\.pck)"/;
+	var nova = acha.exec(s), minha = acha.exec(document.documentElement.innerHTML);
+	if (!nova || !minha || nova[1] === minha[1] || sessionStorage.getItem("versao") === nova[1]) return;
+	sessionStorage.setItem("versao", nova[1]);
+	return fetch(location.href, {cache: "reload"}).then(function () { location.reload(); });
+}).catch(function () {});
+</script>

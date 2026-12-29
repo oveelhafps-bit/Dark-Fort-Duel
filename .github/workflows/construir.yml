@@ -93,6 +93,9 @@ jobs:
           cp construcao/site/index.pck construcao/site/$v
           sed -i "s/\"index\.pck\":/\"$v\":/; s/const GODOT_CONFIG = {/const GODOT_CONFIG = {\"mainPack\":\"$v\",/" construcao/site/index.html
           grep -q "\"mainPack\":\"$v\"" construcao/site/index.html && grep -q "\"$v\":" construcao/site/index.html
+          sed -i "0,/<head>/{/<head>/r pagina/atualiza.html
+          }" construcao/site/index.html
+          grep -q "cache: \"no-store\"" construcao/site/index.html
           touch construcao/site/.nojekyll
           ls -la construcao/site
 
