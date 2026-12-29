@@ -8,6 +8,9 @@ const VOO := 1.25
 ## Só o desenho das torres cresce; alcance e lugar são os das regras
 const TORRE := 1.24
 
+## Só na Guerra: o campo do rival, que divide o mesmo chão (null nos outros modos), e o ataque do herói dele
+var outro = null
+var espada2 := 0.0
 var m_gente: ShaderMaterial
 var m_torre: ShaderMaterial
 var m_peca: ShaderMaterial
@@ -52,8 +55,8 @@ func _ready() -> void:
 	super()
 	_deitado = Basis(Vector3.RIGHT, -PI / 2.0)
 	m_gente = B.material()
-	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55][mapa])
-	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6][mapa])  # mapa escuro: mais luz na beirada
+	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55, 1.2, 0.75, 0.75][mapa])
+	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6, 3.2, 2.0, 2.0][mapa])  # mapa escuro: mais luz na beirada
 	m_gente.next_pass = B.contorno()
 	m_torre = B.torre_material()
 	m_torre.set_shader_parameter("claro", 0.95)
@@ -67,7 +70,7 @@ func _ready() -> void:
 		for p in B.PECAS[tipo]:
 			var n: String = tipo + "_" + p
 			var dobro := 2 if p in ["coxa", "canela", "pata", "patat"] else 1
-			_copias(n, B.malha(n), m_gente, (4 if tipo in ["rei", "heroi", "dragao"] else 90) * dobro, true)
+			_copias(n, B.malha(n), m_gente, (4 if tipo in ["rei", "heroi", "arqueira", "mago", "dragao"] else 90) * dobro, true)
 	if chefe != "":
 		traz_chefe(chefe)
 	_copias("chama", malha_chama(), m_chama, 220, false)
@@ -105,7 +108,7 @@ func _ready() -> void:
 	frente.rotation_degrees = Vector3(-50, 25, 0)
 	frente.light_color = clima.frente
 	# Mapa escuro pede mais luz nos bonecos
-	frente.light_energy = [1.05, 1.75, 1.5, 1.1][mapa]
+	frente.light_energy = [1.05, 1.75, 1.5, 1.1, 1.75, 1.3, 1.35][mapa]
 	frente.light_specular = 0.3
 	frente.light_cull_mask = 8
 	frente.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -367,7 +370,17 @@ func limpa() -> void:
 	ferida = 0.0
 
 
-func ouve(ev: Dictionary) -> void:
+## A torre do lugar "i" do mapa. Na Guerra os do rival vêm depois dos seus.
+func _tr(c, i: int):
+	var n: int = c.torres.size()
+	if i < n:
+		return c.torres[i]
+	return outro.torres[i - n] if outro != null else null
+
+
+## "lado" 1 é o campo do rival, só quando os dois estão na tela.
+func ouve(ev: Dictionary, lado := 0) -> void:
+	var castelo: Vector2 = M.forte2 if lado == 1 and M.has("forte2") else M.forte
 	match ev.e:
 		"tiro":
 			var d: Vector2 = ev.p - ev.de
@@ -422,12 +435,44 @@ func ouve(ev: Dictionary) -> void:
 				gelada[ev.lugar] = true
 			if ev.has("de"):
 				_bate_no_chao(ev)
+		"rajada":
+			for q in ev.pontos:
+				_marca(q, 0.7, 1.2, Color(0.55, 1.0, 0.4, 0.8), true)
+			_solta(lugar3(ev.p, 1.4), 16, Color(0.7, 1.0, 0.45, 1.8), 2.0, 4.0, 7.0, 0.09, 0.7)
+		"nevasca":
+			_solta(lugar3(ev.p, 0.5), 40, Color(0.65, 0.92, 1.0, 2.0), 5.4, 2.6, 6.0, 0.11, 1.0)
+			_sobe(lugar3(ev.p), 18, Color(0.8, 0.95, 1.0, 1.2), 2.2, 0.17, 1.7)
+			_marca(ev.p, D.HEROIS.mago.nevasca.raio / 50.0 * 1.1, 2.6, Color(0.45, 0.8, 1.0, 0.9), true)
+		"meteoro_caiu":
+			var r: float = D.HEROIS.mago.meteoro.raio / 50.0
+			_solta(lugar3(ev.p, 0.4), 42, Color(1.0, 0.5, 0.14, 2.0), 5.4, 5.0, 9.0, 0.14, 1.1)
+			_sobe(lugar3(ev.p), 14, Color(1.0, 0.45, 0.12, 1.3), 1.2, 0.2, 1.6)
+			_marca(ev.p, r * 1.3, 6.0, Color(0, 0, 0, 0.7))
+			_marca(ev.p, r * 1.5, 2.6, Color(1.0, 0.34, 0.06, 1.0), true)
+		"espinhos":
+			_solta(lugar3(ev.p, 0.2), 22, Color(0.6, 0.45, 0.3, 1.2), 2.6, 3.0, 9.0, 0.12, 0.7)
+		"prece":
+			var cor: Color = COR_PRECE[ev.id]
+			_solta(lugar3(ev.p, 1.8), 36, Color(cor, 2.0), 3.2, 5.0, 8.0, 0.13, 1.3)
+			_sobe(lugar3(ev.p, 0.3), 16, Color(cor, 1.3), 1.4, 0.19, 1.9)
+			_marca(ev.p, 3.0, 2.4, Color(cor, 0.9), true)
+			for q in ev.get("pontos", []):
+				_solta(lugar3(q, 0.4), 10, Color(0.75, 0.92, 1.0, 2.0), 3.0, 3.0, 9.0, 0.08, 0.6)
+				_marca(q, 0.9, 2.5, Color(0, 0, 0, 0.55))
 		"chegou":
+			if lado == 1:
+				_solta(lugar3(castelo, 0.6), 24, Color(0.35, 1.0, 0.85, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
+				return
 			ferida = 1.0
-			_solta(lugar3(M.forte, 0.6), 20, Color(1.0, 0.25, 0.08, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
+			_solta(lugar3(castelo, 0.6), 20, Color(1.0, 0.25, 0.08, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
 
 
-## A cor do tiro de cada torre sem caminho escolhido
+## A luz de cada prece do Sem Fim
+const COR_PRECE := {"ouro": Color(1.0, 0.8, 0.25), "furia": Color(1.0, 0.3, 0.12), "vela": Color(1.0, 0.62, 0.25), "raio": Color(0.6, 0.85, 1.0)}
+## A cor da sua tropa e a da tropa do rival, quando as duas dividem o campo
+const COR_MINHA := Color(0.25, 1.0, 0.85)
+const COR_DELE := Color(1.0, 0.22, 0.16)
+## A cor de cada tiro de torre sem caminho escolhido
 const COR_TIRO := {"arqueiros": Color(1.0, 0.92, 0.75), "braseiro": Color(1.0, 0.5, 0.15), "sino": Color(0.62, 0.42, 1.0),
 	"balista": Color(1.0, 0.8, 0.5), "obelisco": Color(0.45, 0.8, 1.0), "caldeirao": Color(0.4, 1.0, 0.18)}
 ## O que espirra de cada monstro quando cai
@@ -508,18 +553,32 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	# O forte pesa no chão, e a chama dele clareia em volta
 	for q in [Vector3(0, 0, -0.7), Vector3(-1.12, 0, 0.6), Vector3(1.12, 0, 0.6), Vector3(0, 0, 0.7)]:
 		_sombra(lugar3(M.forte) + q, 1.35, 0.55)
+	if outro != null:
+		var v2 := float(outro.chama) / D.CHAMA
+		chama2.set_meta("s", 0.35 + 0.95 * v2 if v2 > 0.0 else 0.001)
+		fogo2.light_energy = (0.5 + 1.7 * v2) * (1.0 + 0.15 * sin(t * 10.0 + 2.0))
+		for q in [Vector3(0, 0, -0.7), Vector3(-1.12, 0, 0.6), Vector3(1.12, 0, 0.6), Vector3(0, 0, 0.7)]:
+			_sombra(lugar3(M.forte2) + q, 1.35, 0.55)
 	_torres(c, recuos, marcado, dt)
 	if marcado >= 0 and alcance > 0.0:
 		_anel(lugar3(M.lugares[marcado]), alcance / 50.0, Color(1.0, 0.72, 0.35, 0.8))
 	for e in c.inimigos:
 		_inimigo(e, passo, dt)
+	if outro != null:
+		for e in outro.inimigos:
+			_inimigo(e, passo, dt, 1)
 	for m in mortos:
 		m.t += dt
 		_morto(m)
 	mortos = mortos.filter(func(m): return m.t < D.CORPO_DURA)
-	_heroi3(c.heroi, passo, alvo_heroi, espada, dt)
-	for m in c.muralhas:
+	_heroi3(c.heroi, passo, alvo_heroi, espada, dt, c.heroi_tipo)
+	if outro != null:
+		_heroi3(outro.heroi, passo, false, espada2, dt, outro.heroi_tipo, 1)
+	for m in c.muralhas + (outro.muralhas if outro != null else []):
 		var p := lugar3(m.p)
+		if m.has("lento"):
+			_espinhos(p, m)
+			continue
 		var f: float = minf(m.t, 1.0)
 		for k in 9:
 			var a := TAU * k / 9.0
@@ -528,6 +587,8 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 		_mancha(p + Vector3(0, 0.4, 0), 1.5, Color(1.0, 0.38, 0.1, 0.28 * f))
 		_poca(p, 2.3, Color(1.0, 0.36, 0.08, 0.6 * f))
 	_brasas(c)
+	if outro != null:
+		_brasas(outro)
 	for ef in efeitos:
 		_efeito3(ef, c)
 	_desenha_cacos(dt)
@@ -565,9 +626,34 @@ func _brasas(c) -> void:
 			_chama3(p + Vector3(cos(a) * longe, 0, sin(a) * longe), (0.28 + 0.12 * sin(t * 6.0 + k)) * f)
 
 
+## Estacas da Arqueira: saltam do chão, ficam e afundam quando o tempo acaba.
+func _espinhos(p: Vector3, m: Dictionary) -> void:
+	var sai := minf((D.HEROIS.arqueira.espinhos.dura - m.t) * 6.0, 1.0) * minf(m.t * 2.0, 1.0)
+	var r: float = m.raio / 50.0
+	_sombra(p, r * 1.15, 0.6 * sai)
+	_anel(p, r, Color(0.5, 1.0, 0.35, 0.8 * sai))
+	_poca(p, r * 1.3, Color(0.3, 0.9, 0.2, 0.45 * sai))
+	for k in 24:
+		var a := k * 2.4
+		var longe := r * 0.95 * sqrt((k + 0.5) / 24.0)
+		var b := p + Vector3(cos(a) * longe, 0, sin(a) * longe)
+		var alto := (0.75 + 0.5 * absf(sin(k * 3.1))) * sai
+		var ponta := b + Vector3(cos(a) * 0.20, alto, sin(a) * 0.20)
+		_risco(b, ponta, 0.26, Color(0.35, 0.75, 0.2, 1.6))
+		_rastro(b, ponta, 0.13, Color(0.9, 1.0, 0.6, 2.3))
+
+
 func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 	for i in M.lugares.size():
-		var tr = c.torres[i]
+		var tr = _tr(c, i)
+		if tr == null and i >= c.torres.size():
+			# Lugar livre do rival: só um círculo apagado
+			if torre_qual[i] != "":
+				torre_qual[i] = ""
+				torres_no[i].visible = false
+				pecas_no[i].visible = false
+			_anel(lugar3(M.lugares[i]), 0.34, Color(0.75, 0.35, 1.0, 0.22))
+			continue
 		var p := lugar3(M.lugares[i])
 		var qual := "" if tr == null else "%s_%d" % [tr.tipo, tr.nivel]
 		var pe: MeshInstance3D = pecas_no[i]
@@ -602,6 +688,16 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		var recuo: float = recuos.get(i, 0.0)
 		var apagada: bool = tr.apagada > 0.0
 		pe.position = p + Vector3(0, B.encaixe(tr.tipo, tr.nivel) * sobe * TORRE, 0)
+		if outro != null and i >= c.torres.size():
+			_anel(p + Vector3(0, 0.02, 0), 0.92, Color(0.75, 0.30, 1.0, 1.0))
+		if c.furia > 0.0 and i < c.torres.size() and not apagada:
+			# Prece da Fúria: a torre inteira em brasa
+			var fu: float = minf(c.furia, 1.0)
+			_anel(p + Vector3(0, 0.03, 0), 0.95 + 0.08 * sin(t * 12.0 + i), Color(1.0, 0.3, 0.1, 1.6 * fu))
+			_mancha(p + Vector3(0, 0.9, 0), 1.2, Color(1.0, 0.28, 0.08, 0.45 * fu))
+			for k in 3:
+				var a := t * 4.0 + TAU * k / 3.0
+				_chama3(p + Vector3(cos(a) * 0.8, 0.05, sin(a) * 0.8), 0.34 * fu)
 		if tr.caminho >= 0 and not apagada:
 			# Marca do caminho: anel na base e faíscas em volta. Três no primeiro, uma maior no segundo
 			var cc: Color = COR_CAMINHO[tr.tipo][tr.caminho]
@@ -686,7 +782,7 @@ func _corpo(tipo: String, x: Transform3D, fase: float, golpe: float, cor: Color,
 	return braco
 
 
-func _inimigo(e, passo: float, dt: float) -> void:
+func _inimigo(e, passo: float, dt: float, dono := 0) -> void:
 	var px: Vector2 = e.antes.lerp(e.pos, passo)
 	var d: Dictionary = B.CORPOS[e.tipo]
 	var g := _vira(e.id, e.antes, e.pos, dt)
@@ -712,6 +808,8 @@ func _inimigo(e, passo: float, dt: float) -> void:
 	# Clarão branco em quem apanha
 	if e.vida < vida_antes.get(e.id, e.vida) - e.vida_max * 0.03:
 		clarao[e.id] = 1.0
+	if e.briga and randf() < dt * 1.8:
+		_solta(p + Basis(Vector3.UP, g).z * 0.4 + Vector3(0, 0.6 * esc, 0), 5, Color(1.0, 0.85, 0.5, 1.9), 2.0, 1.8, 9.0, 0.06, 0.35)
 	vida_antes[e.id] = e.vida
 	var cl: float = clarao.get(e.id, 0.0)
 	if cl > 0.0:
@@ -747,10 +845,10 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		for k in 3:
 			_mancha(p + Vector3(sin(t * 2.0 + k * 2.1) * 0.22, 0.35 + k * 0.35, cos(t * 1.7 + k) * 0.12), 0.42, Color(0.35, 0.7, 0.95, 0.13 * some))
 	else:
-		var golpe := fmod(t * 1.25 + e.id * 0.37, 1.0) if e.preso else -1.0
+		var golpe := fmod(t * 1.25 + e.id * 0.37, 1.0) if e.preso or e.briga else -1.0
 		if COR_RIVAL.has(e.tipo) and preparo(e) >= 0.0:
 			golpe = B.GOLPE_CHEFE + preparo(e)  # ergue a arma enquanto anuncia o golpe
-		_corpo(e.tipo, Transform3D(pe, p), fase, golpe, cor, 0.0 if e.preso else 1.0, e.id)
+		_corpo(e.tipo, Transform3D(pe, p), fase, golpe, cor, 0.0 if e.preso or e.briga else 1.0, e.id)
 		if COR_RIVAL.has(e.tipo):
 			_aura_do_rival(e, p, gira)
 		elif e.tipo == "rei":
@@ -779,7 +877,10 @@ func _inimigo(e, passo: float, dt: float) -> void:
 			_rastro(Vector3(p.x, 0.25 + k * 0.4, p.z) + tras * 0.9, Vector3(p.x, 0.25 + k * 0.4, p.z) + tras * 0.2, 0.12, Color(0.3, 0.85, 1.0, 0.8))
 	if e.queima_tempo > 0.0:
 		_chama3(p + Vector3(0, 0.35 * esc, 0.1), 0.42)
-	if e.enviado:
+	if outro != null:
+		_anel(Vector3(p.x, 0, p.z), 0.40 * esc, Color(COR_MINHA if dono == 1 else COR_DELE, 1.3))
+		_poca(p, 0.62 * esc, Color(COR_MINHA if dono == 1 else COR_DELE, 0.30))
+	elif e.enviado:
 		_anel(Vector3(p.x, 0, p.z), 0.36 * esc, cor_enviado)
 
 
@@ -916,20 +1017,37 @@ func _pedacos(m: Dictionary, tomba: Transform3D, esc: float, afunda: float, cor:
 		_poe(nome, Transform3D(Basis(Vector3(sin(a * 1.7), 0.4, cos(a * 1.1)).normalized(), tt * 7.5 * forca) * x.basis.scaled(Vector3.ONE * (1.0 - some * 0.6)), p), cor)
 
 
-func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float) -> void:
-	luz_heroi.visible = h.volta <= 0.0
+## A luz de cada herói: anel no chão, brilho e tiro
+const COR_HEROI := {"heroi": Color(1.0, 0.55, 0.2), "arqueira": Color(0.55, 1.0, 0.4), "mago": Color(0.4, 0.8, 1.0)}
+
+func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem := "guardiao", dono := 0) -> void:
+	var corpo := "heroi" if quem == "guardiao" else quem
+	var luz: Color = COR_HEROI[corpo] if dono == 0 else Color(0.75, 0.3, 1.0)
+	if dono == 0:
+		luz_heroi.visible = h.volta <= 0.0
+		luz_heroi.light_color = luz
 	if h.volta > 0.0:
 		return
 	var p := lugar3(h.antes.lerp(h.pos, passo))
 	var anda: bool = h.pos.distance_to(h.destino) > 1.0
-	var g := _vira(-1, h.antes, h.pos, dt)
-	var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * B.CORPOS.heroi.esc), p)
+	if espada > 0.8 and corpo != "heroi" and mira_heroi != Vector2.ZERO and not anda:
+		var m: Vector2 = mira_heroi - h.pos
+		rumo[-1 - dono] = lerp_angle(rumo.get(-1 - dono, 0.0), atan2(m.x, m.y), 1.0 - exp(-dt * 30.0))
+	var g := _vira(-1 - dono, h.antes, h.pos, dt)
+	var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * B.CORPOS[corpo].esc), p)
 	# "espada" vai de 1 a 0 durante o corte
 	var golpe := 1.0 - espada if espada > 0.0 else -1.0
-	var braco := _corpo("heroi", x, t * 11.0, golpe, Color.WHITE, 1.0 if anda else 0.0)
-	for k in 3:
+	var braco := _corpo(corpo, x, t * 11.0, golpe, Color.WHITE if dono == 0 else Color(0.95, 0.7, 1.15), 1.0 if anda else 0.0)
+	if corpo == "mago":
+		_mancha(braco * Vector3(0, 0.58, 0.27), 0.42 + 0.35 * espada, Color(0.35, 0.8, 1.0, 0.75 + espada))
+		for k in 3:
+			var a := t * 1.8 + TAU * k / 3.0
+			_mancha(p + Vector3(cos(a) * 0.62, 0.5 + 0.25 * sin(t * 2.0 + k), sin(a) * 0.62), 0.12, Color(0.55, 0.9, 1.0, 1.3))
+	elif corpo == "arqueira":
+		_mancha(braco * Vector3(-0.137, -0.098, 0.64), 0.24, Color(1.0, 0.55, 0.15, 0.9))
+	for k in (3 if corpo == "heroi" else 0):
 		_chama3(braco * Vector3(0, -0.02 + k * 0.2, 0.30 + k * 0.057), 0.17 - k * 0.02)
-	if espada > 0.0:
+	if espada > 0.0 and corpo == "heroi":
 		# Rastro: de onde a ponta da espada estava até onde ela está
 		var ponta: Vector3 = braco * Vector3(0, 0.5, 0.45)
 		for k in 5:
@@ -940,10 +1058,12 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float) -> vo
 			var atras: Vector3 = b0 * Vector3(0, 0.5, 0.45)
 			_rastro(atras, ponta, 0.6, Color(1.0, 0.55, 0.18, espada * (1.1 - k * 0.2)))
 			ponta = atras
-	luz_heroi.position = p + Vector3(0, 1.1, 0.4)
 	_sombra(p, 0.62, 0.65)
-	_poca(p, 1.3, Color(1.0, 0.45, 0.12, 0.22))
-	_anel(p, 0.46, Color(1.0, 0.62, 0.25, 0.9))
+	_poca(p, 1.3, Color(luz, 0.22))
+	_anel(p, 0.46, Color(luz.lightened(0.15), 0.9))
+	if dono == 1:
+		return
+	luz_heroi.position = p + Vector3(0, 1.1, 0.4)
 	if feitico.has("teia"):
 		# Fios em volta do Guardião, presos no chão
 		for k in 8:
@@ -953,15 +1073,18 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float) -> vo
 			_rastro(b, p + Vector3(cos(a + TAU / 8.0), 0, sin(a + TAU / 8.0)) * 1.05, 0.06, Color(0.95, 0.95, 1.0, 1.0))
 		_mancha(p + Vector3(0, 0.7, 0), 1.0, Color(0.8, 0.8, 1.0, 0.35))
 	if anda and mostra_alvo:
-		_anel(lugar3(h.destino), 0.26 + 0.05 * sin(t * 8.0), Color(1.0, 0.7, 0.3, 1.2))
+		_anel(lugar3(h.destino), 0.26 + 0.05 * sin(t * 8.0), Color(luz.lightened(0.2), 1.2))
 
+
+## Para onde o herói que atira de longe está mirando
+var mira_heroi := Vector2.ZERO
 
 func _efeito3(ef: Dictionary, c) -> void:
 	var k: float = ef.t / ef.dura
 	var p := lugar3(ef.p)
 	match ef.tipo:
 		"arqueiros", "balista":
-			var tr = c.torres[ef.lugar]
+			var tr = _tr(c, ef.lugar)
 			var de := lugar3(ef.de, _boca(ef.tipo, tr.nivel if tr != null else 0))
 			var ate := p + Vector3(0, 0.55, 0)
 			var cam: int = ef.get("caminho", -1)
@@ -1001,7 +1124,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 				_anel(p, 0.6 * sqrt(k), Color(1.0, 0.8, 0.5, 1.1 * (1.0 - k)))
 				_mancha(ate, 0.7 * (1.0 - k) + 0.2, Color(1.0, 0.75, 0.4, 1.3 * (1.0 - k)))
 		"braseiro":
-			var tr = c.torres[ef.lugar]
+			var tr = _tr(c, ef.lugar)
 			var de := lugar3(ef.de, _boca("braseiro", tr.nivel if tr != null else 0))
 			if k < 0.35:
 				var q := k / 0.35
@@ -1024,7 +1147,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 					var a: float = TAU * i / (6.0 if g == 1.0 else 11.0) + ef.p.x
 					_chama3(p + Vector3(cos(a), 0, sin(a)) * 0.8 * g * sqrt(q), 0.45 * g * (1.0 - q))
 		"sino":
-			var tr = c.torres[ef.lugar]
+			var tr = _tr(c, ef.lugar)
 			var r: float = D.TORRES.sino.alcance[tr.nivel if tr != null else 0] / 50.0
 			var cam: int = ef.get("caminho", -1)
 			var cor := Color(0.62, 0.42, 1.0) if cam < 0 else COR_CAMINHO.sino[cam] as Color
@@ -1033,7 +1156,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 			_poca(lugar3(ef.de), r * sqrt(k), Color(cor, 0.35 * (1.0 - k)))
 			_mancha(lugar3(ef.de, 1.5), 0.9 * (1.0 - k) + 0.2, Color(cor, 0.9 * (1.0 - k)))
 		"obelisco":
-			var tr = c.torres[ef.lugar]
+			var tr = _tr(c, ef.lugar)
 			var de := lugar3(ef.de, _boca("obelisco", tr.nivel if tr != null else 0))
 			var brilha := 1.0 - k
 			if ef.get("caminho", -1) == 1:
@@ -1071,7 +1194,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 				de = ate
 			ef.bateu = true
 		"caldeirao":
-			var tr = c.torres[ef.lugar]
+			var tr = _tr(c, ef.lugar)
 			var de := lugar3(ef.de, _boca("caldeirao", tr.nivel if tr != null else 0))
 			var podre: bool = ef.get("caminho", -1) == 1
 			var cv := Color(1.0, 0.78, 0.18) if podre else Color(0.4, 1.0, 0.18)
@@ -1160,6 +1283,76 @@ func _efeito3(ef: Dictionary, c) -> void:
 			_anel(p, ef.raio * 0.7 * sqrt(k), Color(ef.cor, 1.0 * (1.0 - k)))
 			if not ef.has("so_anel"):
 				_mancha(p + Vector3(0, 0.6, 0), ef.raio * 0.8, Color(ef.cor, 0.9 * (1.0 - k)))
+		"flechada":
+			var de := lugar3(ef.de, 1.25)
+			var ate := lugar3(ef.p, VOO if ef.ar else 0.6)
+			var b := de.lerp(ate, k)
+			_rastro(b + (de - ate).normalized() * minf(1.5, de.distance_to(b)), b, 0.16, Color(1.0, 0.62, 0.2, 2.0))
+			_mancha(b, 0.26, Color(1.0, 0.6, 0.2, 1.6))
+			if k > 0.75 and _acertou(ef, ate):
+				_solta(ate, 7, Color(1.0, 0.65, 0.25, 1.9), 2.2, 1.9, 9.0, 0.07, 0.4)
+		"magia":
+			var de := lugar3(ef.de, 1.9)
+			var ate := lugar3(ef.p, VOO if ef.ar else 0.6)
+			if k < 0.5:
+				var b := de.lerp(ate, k * 2.0)
+				_rastro(b + (de - ate).normalized() * minf(1.1, de.distance_to(b)), b, 0.34, Color(0.3, 0.7, 1.0, 1.7))
+				_mancha(b, 0.42, Color(0.6, 0.92, 1.0, 1.8))
+			else:
+				var q := (k - 0.5) * 2.0
+				if _acertou(ef, ate):
+					_solta(ate, 12, Color(0.55, 0.88, 1.0, 2.0), 2.8, 2.6, 8.0, 0.08, 0.55)
+				_mancha(ate, 0.9 * (1.0 - q) + 0.1, Color(0.45, 0.85, 1.0, 1.6 * (1.0 - q)))
+				_anel(Vector3(ate.x, ate.y - 0.5, ate.z), D.HEROIS.mago.area / 50.0 * sqrt(q), Color(0.5, 0.88, 1.0, 1.7 * (1.0 - q)))
+		"rajada":
+			# As flechas sobem em leque e descem em cima de cada alvo
+			for i in ef.pontos.size():
+				var u := clampf(k * 1.5 - i * 0.05, 0.0, 1.0)
+				if u <= 0.0 or u >= 1.0:
+					continue
+				var fim := lugar3(ef.pontos[i], 0.4)
+				var de := p + Vector3(0, 1.3, 0)
+				var onde := func(v: float) -> Vector3: return de.lerp(fim, v) + Vector3(sin(i * 2.1) * 0.5, 2.6, 0) * sin(PI * v)
+				var b: Vector3 = onde.call(u)
+				_rastro(onde.call(maxf(u - 0.14, 0.0)), b, 0.20, Color(0.7, 1.0, 0.4, 2.0))
+				_mancha(b, 0.24, Color(1.0, 0.75, 0.3, 1.7))
+		"nevasca":
+			var r: float = D.HEROIS.mago.nevasca.raio / 50.0
+			for s in 3:
+				_anel(p, r * sqrt(k) * (1.0 - s * 0.22), Color(0.6, 0.92, 1.0, 2.0 * (1.0 - k)))
+			_mancha(p + Vector3(0, 0.7, 0), r * 0.9, Color(0.4, 0.78, 1.0, 1.0 * (1.0 - k)))
+			for i in 18:
+				var a := TAU * i / 18.0 + k * 1.2
+				var b := p + Vector3(cos(a), 0, sin(a)) * r * sqrt(k) * (0.75 + 0.25 * absf(sin(i * 2.3)))
+				_rastro(b, b + Vector3(cos(a) * 0.25, 0.9 * (1.0 - k), sin(a) * 0.25), 0.26, Color(0.8, 0.96, 1.0, 2.0 * (1.0 - k)))
+		"meteoro":
+			var r: float = D.HEROIS.mago.meteoro.raio / 50.0
+			var b := p + Vector3(3.4, 9.0, -2.0) * (1.0 - k * k)
+			_anel(p, r, Color(1.0, 0.4, 0.12, 0.5 + 1.3 * k))
+			_anel(p, r * (1.0 - k) + 0.1, Color(1.0, 0.65, 0.25, 1.4))
+			_poca(p, r * 1.2, Color(1.0, 0.3, 0.06, 0.8 * k))
+			_rastro(b + Vector3(3.4, 9.0, -2.0).normalized() * 2.8, b, 1.1, Color(1.0, 0.42, 0.1, 1.8))
+			_mancha(b, 1.0, Color(1.0, 0.7, 0.3, 1.9))
+			_chama3(b, 0.9)
+		"meteoro_caiu":
+			var r: float = D.HEROIS.mago.meteoro.raio / 50.0
+			_mancha(p + Vector3(0, 0.6, 0), r * 1.4, Color(1.0, 0.6, 0.2, 2.0 * (1.0 - k)))
+			for s in 2:
+				_anel(p, r * (1.0 + s * 0.35) * sqrt(k), Color(1.0, 0.55, 0.2, 2.2 * (1.0 - k)))
+			for i in 14:
+				var a := TAU * i / 14.0
+				_chama3(p + Vector3(cos(a), 0, sin(a)) * r * sqrt(k), 0.9 * (1.0 - k) + 0.05)
+		"ira":
+			for q in ef.pontos:
+				var bate := lugar3(q, 0.1)
+				var cai := bate + Vector3(0.8, 7.5, -1.0)
+				var antes := cai
+				for s in range(1, 7):
+					var pt := cai.lerp(bate, s / 6.0) + (Vector3(sin(s * 9.1 + q.x + int(k * 4.0) * 7.3), 0, 0) * 0.45 if s < 6 else Vector3.ZERO)
+					_risco(antes, pt, 0.60, Color(0.35, 0.6, 1.0, 0.9 * (1.0 - k)))
+					_risco(antes, pt, 0.18, Color(0.95, 0.98, 1.0, 2.6 * (1.0 - k)))
+					antes = pt
+				_mancha(bate + Vector3(0, 0.4, 0), 1.0, Color(0.7, 0.88, 1.0, 1.5 * (1.0 - k)))
 		"corte":
 			_mancha(p + Vector3(0, 0.6, 0.2), 0.5, Color(1.0, 0.7, 0.35, 1.2 * (1.0 - k)))
 		"golpe":

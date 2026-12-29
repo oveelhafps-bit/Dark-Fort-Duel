@@ -8,6 +8,10 @@ const Campo = preload("res://regras/campo.gd")
 const Rival = preload("res://regras/rival.gd")
 const Gravacao = preload("res://regras/gravacao.gd")
 
+## "duelo", "guerra" ou "semfim"
+var modo := "duelo"
+var total: int = D.TOTAL_ONDAS
+var limite: float = D.TEMPO_MAXIMO
 var mapa := 0
 var campos: Array[Campo] = []
 var rivais: Array = [null, null]
@@ -29,7 +33,7 @@ var _sorte := RandomNumberGenerator.new()
 ## Os dois lados lutam no mesmo mapa.
 func _init(qual_mapa := 0) -> void:
 	mapa = qual_mapa
-	campos = [Campo.new(mapa), Campo.new(mapa)]
+	campos = [Campo.new(mapa, 0), Campo.new(mapa, 1)]
 	ondas = D.ONDAS[mapa].duplicate()
 
 
@@ -50,6 +54,11 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 func liga_reliquias(eu: bool, rival: bool, semente: int) -> void:
 	com_reliquia = [eu, rival]
 	_sorte.seed = semente
+
+
+## O que entra na onda "n", contando de 1.
+func tropa_da_onda(n: int) -> Array:
+	return ondas[n - 1]
 
 
 func _oferece() -> void:
@@ -97,13 +106,14 @@ func manda(lado: int, ordem: Dictionary) -> bool:
 		"enviar": ok = _enviar(lado, ordem.qual)
 		"poder": ok = _poder(lado)
 		"reliquia": ok = _pega(lado, ordem.qual)
+		"prece": ok = modo == "semfim" and lado == 0 and onda > 0 and c.reza(ordem.qual)
 	if ok:
 		ordens.append({"passo": passo, "lado": lado, "ordem": ordem})
 	return ok
 
 
 func _enviar(lado: int, qual: int) -> bool:
-	if not D.CARTAS[mapa].has(qual):
+	if modo == "semfim" or not D.CARTAS[mapa].has(qual):
 		return false
 	var c := campos[lado]
 	var d: Dictionary = D.ENVIOS[qual]
@@ -111,7 +121,7 @@ func _enviar(lado: int, qual: int) -> bool:
 		return false
 	c.almas -= d.custo
 	c.envio_espera = D.ENVIO_ESPERA
-	campos[1 - lado].por_na_fila(d.tipo, d.quantos, 0.7, 1.5, true)
+	campos[1 - lado].por_na_fila(d.tipo, d.quantos, 0.7, 1.5, modo != "guerra")
 	campos[1 - lado].eventos.append({"e": "invasao", "qual": qual, "p": campos[1 - lado].caminho[0]})
 	return true
 
@@ -122,7 +132,7 @@ func _poder(lado: int) -> bool:
 	if c.poder == "" or c.poder_espera > 0.0:
 		return false
 	# Na última onda o rival está no campo em pessoa e usa o poder de lá
-	if onda >= D.TOTAL_ONDAS and chefes[1 - lado] != "":
+	if onda >= total and chefes[1 - lado] != "":
 		return false
 	c.poder_espera = D.PODER_ESPERA
 	campos[1 - lado].avisa_poder(c.poder, c)
@@ -130,7 +140,7 @@ func _poder(lado: int) -> bool:
 
 
 func falta_onda() -> float:
-	if onda >= D.TOTAL_ONDAS:
+	if onda >= total:
 		return 0.0
 	return D.PRIMEIRA_ONDA + onda * D.ENTRE_ONDAS - tempo
 
@@ -143,24 +153,33 @@ func anda() -> void:
 			r.anda(D.PASSO)
 	passo += 1
 	tempo = passo * D.PASSO
-	if onda < D.TOTAL_ONDAS and falta_onda() <= 0.0:
+	if onda < total and falta_onda() <= 0.0:
 		onda += 1
-		for c in campos:
+		for c in _em_luta():
 			c.onda = onda
 			if onda > 1:
 				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
-			for g in ondas[onda - 1]:
+			for g in tropa_da_onda(onda):
 				if D.CHEFES.has(g[0]):
 					var quem := chefe_de(campos.find(c))
 					c.por_na_fila(quem, D.INIMIGOS[quem].get("quantos", 1), 2.5, g[3], false)
 				else:
 					c.por_na_fila(g[0], g[1], g[2], g[3], false)
 			c.eventos.append({"e": "onda", "p": c.caminho[0]})
-		if D.RELIQUIA_ONDAS.has(onda):
+		if _tem_reliquia(onda):
 			_oferece()
 	for c in campos:
 		c.anda(D.PASSO)
 	_confere_fim()
+
+
+## Os campos que recebem ondas.
+func _em_luta() -> Array:
+	return campos
+
+
+func _tem_reliquia(n: int) -> bool:
+	return D.RELIQUIA_ONDAS.has(n)
 
 
 func _confere_fim() -> void:
@@ -169,9 +188,9 @@ func _confere_fim() -> void:
 	if a.chama <= 0 or b.chama <= 0:
 		vencedor = 2 if a.chama == b.chama else (1 if a.chama <= 0 else 0)
 		return
-	var limpo := onda >= D.TOTAL_ONDAS and a.fila.is_empty() and b.fila.is_empty() \
+	var limpo := onda >= total and a.fila.is_empty() and b.fila.is_empty() \
 		and a.inimigos.is_empty() and b.inimigos.is_empty()
-	if not limpo and tempo < D.TEMPO_MAXIMO:
+	if not limpo and tempo < limite:
 		return
 	if a.chama != b.chama:
 		vencedor = 0 if a.chama > b.chama else 1

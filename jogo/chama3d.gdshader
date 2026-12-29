@@ -3,6 +3,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 // Labareda: um quadro em pé que sempre olha para a câmera, com o fogo desenhado por ruído que sobe.
 // A base fica na origem; a escala da peça é a altura da chama.
 uniform sampler2D ruido : repeat_enable, filter_linear_mipmap;
+uniform float roxo = 0.0;
 varying float semente;
 
 void vertex() {
@@ -35,6 +36,7 @@ void fragment() {
 	vec3 cor = mix(vec3(0.75, 0.05, 0.0), vec3(1.0, 0.27, 0.02), smoothstep(0.0, 0.30, quente));
 	cor = mix(cor, vec3(1.0, 0.62, 0.12), smoothstep(0.25, 0.55, quente));
 	cor = mix(cor, vec3(1.0, 0.92, 0.62), smoothstep(0.50, 0.85, quente));
+	cor = mix(cor, vec3(0.62 * cor.r + 0.4 * cor.b, 0.55 * cor.g, cor.r), roxo);
 	// Fagulhas soltas por cima da ponta
 	vec2 g = vec2(UV.x * 7.0 + semente * 9.0, y * 6.0 - TIME * 2.2);
 	vec2 cel = floor(g);

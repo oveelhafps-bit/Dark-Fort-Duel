@@ -114,6 +114,31 @@ func _roda() -> void:
 	confere("ranking com oito", cena.rol.melhores.size() == 8)
 	await foto("o8_ranking")
 
+	# Sem Fim: joga, guarda a onda e aparece no outro ranking
+	await toca(cena._r_aba(1).get_center())
+	confere("ranking do Sem Fim vazio", await espera(func(): return cena.rol.fase == "pronto" and cena.aba == "semfim" and cena.rol.melhores.is_empty()))
+	await toca(cena.R_BUSCA.get_center())
+	confere("começa o Sem Fim", cena.duelo.modo == "semfim")
+	confere("servidor abriu a partida", await espera(func(): return cena.recibo != ""))
+	await create_timer(1.0).timeout
+	await adianta(60)
+	# Mesa de relíquias aberta segura o relógio da partida
+	if await espera(func(): return cena.estado == "escolha", 1.0):
+		cena.t += 3.0
+		await create_timer(0.8).timeout
+		await toca(cena._r_reliquia(0).get_center())
+		await espera(func(): return cena.estado == "jogo", 3.0)
+	cena.duelo.campos[0].chama = 0
+	confere("Sem Fim guardado", await espera(func(): return cena.pontos_fim.contains("no ranking Sem Fim")))
+	print("fim: %s | %s | onda %d" % [cena.pontos_fim, cena.estado, cena.duelo.onda])
+	await foto("o9_semfim_fim")
+	await toca(cena._r_final(2).get_center())
+	await toca(cena.R_ONLINE.get_center())
+	confere("estou no ranking Sem Fim", await espera(func(): return cena.rol.fase == "pronto" and cena.rol.melhores.size() == 1 and int(cena.rol.eu.get("lugar", 0)) == 1))
+	await foto("o10_semfim")
+	await toca(cena._r_aba(0).get_center())
+	await espera(func(): return cena.rol.fase == "pronto" and cena.rol.melhores.size() == 8)
+
 	# Desistir conta como derrota
 	var antes: int = cena.rol.eu.pontos
 	await joga("facil")

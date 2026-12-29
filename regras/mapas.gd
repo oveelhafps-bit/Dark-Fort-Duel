@@ -3,6 +3,8 @@ extends RefCounted
 ## O clima de cada um (cores, árvores, lagos) fica em jogo/climas.gd, na mesma ordem.
 ## Mudou caminho, lugar ou lago? Rode testes/faz_texturas.gd (pinta o chão) e testes/regras.gd (confere).
 ## A estrada chega ao forte sempre por baixo: é lá que fica o portão.
+## MAPAS são os do online: a ordem e o conteúdo não mudam sem somar 1 em D.VERSAO. Mapa novo entra em EXTRAS.
+## "forte2" só existe no campo da Guerra: um castelo de cada lado; a primeira metade dos lugares é do jogador.
 ## "preferidos" é a ordem em que o rival constrói; sem ela, ele começa por onde a torre alcança mais estrada.
 
 const MAPAS := [
@@ -44,3 +46,35 @@ const MAPAS := [
 			Vector2(640, 300), Vector2(640, 490), Vector2(780, 480), Vector2(560, 680)],
 	},
 ]
+
+const EXTRAS := [
+	{
+		"nome": "Cripta Verde",
+		"caminho": [Vector2(-40, 240), Vector2(200, 240), Vector2(200, 560), Vector2(440, 560), Vector2(440, 300),
+			Vector2(680, 300), Vector2(680, 570), Vector2(900, 570), Vector2(900, 350)],
+		"forte": Vector2(900, 300),
+		"heroi": Vector2(680, 450),
+		"lugares": [Vector2(100, 330), Vector2(100, 450), Vector2(320, 340), Vector2(320, 460), Vector2(560, 210),
+			Vector2(560, 420), Vector2(560, 540), Vector2(790, 460), Vector2(790, 340)],
+	},
+	{
+		"nome": "Porto Afundado",
+		"caminho": [Vector2(-40, 200), Vector2(300, 200), Vector2(300, 350), Vector2(130, 350), Vector2(130, 540),
+			Vector2(530, 540), Vector2(530, 300), Vector2(740, 300), Vector2(740, 540), Vector2(910, 540), Vector2(910, 370)],
+		"forte": Vector2(910, 320),
+		"heroi": Vector2(740, 420),
+		"lugares": [Vector2(215, 440), Vector2(325, 440), Vector2(430, 440), Vector2(410, 280), Vector2(640, 400),
+			Vector2(640, 510), Vector2(640, 200), Vector2(825, 450), Vector2(820, 200)],
+	},
+	{
+		"nome": "Vale da Guerra",
+		"caminho": [Vector2(910, 345), Vector2(910, 520), Vector2(700, 520), Vector2(700, 270), Vector2(300, 270),
+			Vector2(300, 520), Vector2(90, 520), Vector2(90, 345)],
+		"forte": Vector2(90, 295),
+		"forte2": Vector2(910, 295),
+		"heroi": Vector2(300, 400),
+		"lugares": [Vector2(195, 420), Vector2(195, 300), Vector2(300, 170), Vector2(400, 170), Vector2(400, 370), Vector2(400, 490), Vector2(195, 620),
+			Vector2(805, 420), Vector2(805, 300), Vector2(700, 170), Vector2(600, 170), Vector2(600, 370), Vector2(600, 490), Vector2(805, 620)],
+	},
+]
+const TODOS := MAPAS + EXTRAS

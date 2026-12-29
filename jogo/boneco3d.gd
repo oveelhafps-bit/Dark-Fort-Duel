@@ -26,6 +26,8 @@ const CORPOS := {
 	"senhor": {"esc": 2.52, "alto": 3.60, "pescoco": Vector3(0, 0.96, 0.03), "ombro": Vector3(0.265, 0.84, 0.03), "quadril": Vector3(0.10, 0.44, 0), "joelho": 0.20, "passo": 0.5},
 	"viuva": {"esc": 2.40, "alto": 3.60, "pescoco": Vector3(0, 0.92, 0.02), "ombro": Vector3(0.20, 0.82, 0.03), "passo": 0.0},
 	"afogado": {"esc": 2.70, "alto": 4.38, "pescoco": Vector3(0, 0.93, 0.03), "ombro": Vector3(0.265, 0.85, 0.03), "passo": 0.0},
+	"arqueira": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.89, 0.01), "ombro": Vector3(0.165, 0.82, 0.02), "quadril": Vector3(0.07, 0.44, 0), "joelho": 0.20, "passo": 0.65},
+	"mago": {"esc": 1.6, "alto": 2.4, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.18, 0.80, 0.03), "passo": 0.0},
 	"heroi": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.235, 0.83, 0.02), "quadril": Vector3(0.09, 0.44, 0), "joelho": 0.20, "passo": 0.6},
 }
 const PECAS := {
@@ -39,6 +41,8 @@ const PECAS := {
 	"fantasma": ["corpo", "cabeca", "braco", "bracoe"],
 	"bruxa": ["corpo", "cabeca", "braco", "bracoe"],
 	"dragao": ["corpo", "asa", "asae"],
+	"arqueira": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"mago": ["corpo", "cabeca", "braco", "bracoe"],
 	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
 }
 
@@ -145,11 +149,22 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 		var volta := smoothstep(0.65, 1.0, golpe)
 		arma = (-1.5 * sobe + 2.5 * desce) * (1.0 - volta)
 		torce = (-0.35 * sobe + 0.75 * desce) * (1.0 - volta)
+	if tipo == "arqueira" and golpe >= 0.0:
+		# Puxa a corda e solta: o corpo quase não gira
+		arma = 0.30 * smoothstep(0.0, 0.3, golpe) * (1.0 - smoothstep(0.3, 0.5, golpe))
+		torce = -0.12 * sin(golpe * PI)
+	elif tipo == "mago" and golpe >= 0.0:
+		arma *= 0.55
 	var quica := absf(c) * 0.045 * anda if not flutua else sin(t * 2.0 + fase) * 0.03
 	var inclina := 0.0
 	var ergue := Vector3.ZERO
 	var outro := 0.0
 	var balanco := 0.28
+	if tipo == "mago":
+		balanco = 0.07
+		quica = absf(c) * 0.04 * anda
+	elif tipo == "arqueira":
+		balanco = 0.10
 	if RIVAIS.has(tipo):
 		if tipo == "irmas":
 			# As Irmãs não pisam no chão: flutuam e balançam, uma no contratempo da outra

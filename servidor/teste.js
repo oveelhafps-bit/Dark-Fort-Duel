@@ -76,7 +76,25 @@ confere("texto maldoso não quebra o banco", (await pede("/painel", { id: "' OR 
 r = await pede("/rival", { ...a, versao: 1 });
 agora += 4000e3;
 confere("bilhete vence em 1 hora", (await fecha(a, r.bilhete)).codigo === 409);
+// Sem Fim
+let sf = await pede("/semfim/painel", a);
+confere("Sem Fim começa vazio", sf.codigo === 200 && sf.eu.onda === 0 && sf.eu.lugar === 0 && sf.melhores.length === 0);
+const corre = async (j, onda, mortes, seg) => { const q = await pede("/semfim/abre", j); agora += seg * 1000; return [q.bilhete, await pede("/semfim/fecha", { ...j, bilhete: q.bilhete, onda, mortes })]; };
+confere("Sem Fim sem abrir", (await pede("/semfim/fecha", { ...a, bilhete: null, onda: 3, mortes: 9 })).codigo === 409);
+confere("onda impossível no tempo", (await corre(a, 20, 300, 200))[1].codigo === 400);
+let [bi, sr] = await corre(a, 12, 200, 140);
+confere("no 2x a onda 12 vale", sr.codigo === 200 && sr.novo && sr.lugar === 1);
+confere("o recibo só vale uma vez", (await pede("/semfim/fecha", { ...a, bilhete: bi, onda: 12, mortes: 200 })).codigo === 409);
+sr = (await corre(a, 5, 50, 300))[1];
+confere("pior não apaga o recorde", !sr.novo && sr.onda === 12);
+await corre(b, 12, 250, 300);
+await corre(c, 14, 100, 400);
+sf = await pede("/semfim/painel", a);
+confere("ordem por onda e depois mortos", sf.melhores.map((x) => x.onda).join() === "14,12,12" && sf.melhores[2].eu === 1 && sf.eu.lugar === 3);
+confere("ranking não entrega id", !JSON.stringify(sf).includes(b.id));
+for (const x of [{ onda: 501 }, { onda: "9" }, { mortes: -1 }]) confere("Sem Fim recusa " + JSON.stringify(x), (await pede("/semfim/fecha", { ...a, bilhete: "x", onda: 1, mortes: 1, ...x })).codigo === 400);
 await pede("/apaga", b);
+confere("apagar tira do Sem Fim", (await pede("/semfim/painel", a)).melhores.length === 2);
 confere("apagar leva tudo", (await pede("/painel", b)).codigo === 401 && env.DB.sql.prepare("SELECT COUNT(*) n FROM partidas WHERE jogador = ?").get(b.id).n === 0);
 const opt = await servidor.fetch(new Request("http://x/painel", { method: "OPTIONS" }), env);
 confere("navegador pode chamar", opt.status === 204 && opt.headers.get("access-control-allow-origin") === "*");

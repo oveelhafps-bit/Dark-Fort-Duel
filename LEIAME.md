@@ -12,6 +12,9 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 - Relíquias (só na escada): nas ondas `RELIQUIA_ONDAS` a partida para e a pessoa escolhe uma de três (`RELIQUIAS` em `regras/dados.gd`; efeito em `Campo.rel()`). A partir do duelo `RELIQUIA_RIVAL` o rival também pega, menos na primeira vez. Cartas: `arte/menu/reliquia_<id>.jpg`. Força de cada uma: `testes/forca_reliquias.gd`; tela: `testes/fotos_reliquias.gd`.
 - Seis torres, sete tipos de ataque (quatro por mapa) e chefes: cada um dos dez rivais entra em pessoa na última onda do duelo dele; o Rei Sem Rosto e o Dragão de Ossos ficam para o online e o campo do rival (voa).
 - Cada rival da escada tem um golpe só dele (`PODERES`, em `regras/dados.gd`), avisado 2 segundos antes.
+- Modos (botão Modos): **Duelo** (a escada), **Guerra** (`regras/guerra.gd`: os dois castelos no mesmo campo, tropas brigam quando se encontram; chefe na onda 6 e na 12; números em `GUERRA`) e **Sem Fim** (`regras/semfim.gd`: ondas sem parar, chefe a cada 5, almas compram preces em vez de ataques; números em `SEMFIM_*` e `PRECES`). Só a escada libera rival.
+- Heróis (`HEROIS` em `regras/dados.gd`): Guardião, Arqueira (vence o duelo 2) e Mago (vence o duelo 4). Nos duelos online quem luta é sempre o Guardião, e só saem os quatro primeiros mapas: por isso `VERSAO` continua 3.
+- Medir modos e heróis: `testes/modos.gd`; regras deles: `testes/regras_modos.gd`; fotos: `testes/fotos_modos.gd`.
 - Três missões por dia, iguais para todos, pagas em cinzas (`regras/missoes.gd`).
 - O herói anda até onde você tocar, segura até 2 inimigos na estrada e tem 2 poderes.
 
@@ -59,7 +62,7 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 
 ## Mapas
 
-Cada duelo é num campo (duelo 1 no primeiro mapa, 2 no segundo, e recomeça depois do último).
+O campo de cada duelo está em `MAPA_DO_RIVAL` (`regras/dados.gd`). `MAPAS` são os quatro do online; `EXTRAS` são Cripta Verde, Porto Afundado e Vale da Guerra; `TODOS` junta os dois.
 - `regras/mapas.gd`: caminho, forte, lugares de torre e onde o Guardião começa.
 - `jogo/climas.gd`: cores, céu, luz, lagos, árvores e o que cai do céu, na mesma ordem.
 - Mudou caminho, lugar ou lago: rode `testes/faz_texturas.gd` (pinta `arte/cena/chao_N.png`), depois `testes/regras.gd`
@@ -73,6 +76,7 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - `servidor/`: `servidor.js` (Cloudflare Workers), `esquema.sql` (banco D1), `local.js` (o mesmo servidor no PC) e `teste.js`.
 - O endereço fica em `SERVIDOR`, em `jogo/rede.gd`. Vazio, o botão Online não aparece.
 - Mudou regra, número ou mapa? Some 1 em `VERSAO`, em `regras/dados.gd`: as gravações antigas saem de cena.
+- Ranking do Sem Fim: tabela `semfim` e caminhos `/semfim/abre`, `/semfim/fecha` e `/semfim/painel`. O servidor confere pelo relógio dele se a onda era possível. Tabela nova: rode `npx wrangler d1 execute dark-fort-duel --remote --file esquema.sql` antes do deploy.
 - Publicar o servidor: `cd servidor && npm install && npx wrangler deploy`. Conferir o que está no ar: `node servidor/no_ar.js <endereço>`.
 - Testar tudo no PC: `bash testes/roda_online.sh C:/pasta` (cerca de 1 minuto).
 - Guarda só apelido sorteado, pontos e partidas. O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.

@@ -56,7 +56,7 @@ func _roda() -> void:
 	ini = Time.get_ticks_usec()
 	for i in 200:
 		await process_frame
-	print("mapa %d (%s): quadro médio %.2f ms, triângulos %d" % [n, D.MAPAS[(n - 1) % 4].nome, (Time.get_ticks_usec() - ini) / 200000.0,
+	print("mapa %d (%s): quadro médio %.2f ms, triângulos %d" % [n, D.TODOS[D.mapa_do_duelo(n)].nome, (Time.get_ticks_usec() - ini) / 200000.0,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	DirAccess.remove_absolute(Progresso.arquivo)
 	quit()

@@ -25,6 +25,9 @@ var camada := 12
 var camera: Camera3D
 var sol: DirectionalLight3D
 var fogo: OmniLight3D
+## O castelo do rival, só no campo da Guerra: a luz e a chama dele
+var fogo2: OmniLight3D
+var chama2: MeshInstance3D
 var ambiente: Environment
 var m_chao: ShaderMaterial
 var m_forte: ShaderMaterial
@@ -60,7 +63,7 @@ static func curvas(pts: Array, raio: float) -> Array:
 
 ## Pedras fincadas nas duas beiras da estrada, com falhas, longe dos lugares de torre.
 static func beira(qual: int) -> Array:
-	var m: Dictionary = D.MAPAS[qual]
+	var m: Dictionary = D.TODOS[qual]
 	var pts := curvas(m.caminho, 37.5)
 	var r := RandomNumberGenerator.new()
 	r.seed = 700 + qual
@@ -74,7 +77,7 @@ static func beira(qual: int) -> Array:
 			for l in [-1.0, 1.0]:
 				var px: Vector2 = a.move_toward(b, passo + r.randf_range(-6, 6)) + ao_lado * l * r.randf_range(31, 37)
 				var tam := r.randf_range(0.30, 0.62)
-				var ruim: bool = r.randf() < 0.42 or px.distance_to(m.forte) < 80 or Climas.no_lago(qual, px) < 1.1
+				var ruim: bool = r.randf() < 0.42 or D.ate_o_forte(m, px) < 80 or Climas.no_lago(qual, px) < 1.1
 				for j in range(1, pts.size()):
 					ruim = ruim or Geometry2D.get_closest_point_to_segment(px, pts[j - 1], pts[j]).distance_to(px) < 29
 				for lugar in m.lugares:
@@ -86,9 +89,12 @@ static func beira(qual: int) -> Array:
 
 
 static func arvores(qual: int) -> Array:
-	var m: Dictionary = D.MAPAS[qual]
+	var m: Dictionary = D.TODOS[qual]
 	var r := RandomNumberGenerator.new()
 	r.seed = 21 + qual * 100
+	var fora: Array = []
+	for f in Climas.CLIMAS[qual].get("fixos", []):
+		fora.append(f[1])
 	# Na margem de trás do lago, para o gelo ter o que refletir
 	var feitas: Array = []
 	if Climas.CLIMAS[qual].margem:
@@ -102,16 +108,18 @@ static func arvores(qual: int) -> Array:
 		var dentro := px.x > -60 and px.x < 1010 and px.y > 60 and px.y < 720
 		if dentro and feitas.size() > 104:
 			continue
-		if px.distance_to(m.forte) < 175 or Climas.no_lago(qual, px) < 1.3:
+		if D.ate_o_forte(m, px) < 175 or Climas.no_lago(qual, px) < 1.3:
 			continue
 		var livre := true
+		for f in fora:
+			livre = livre and f.distance_to(p) > 2.0
 		for l in m.lugares:
 			# Na frente (mais embaixo) a copa taparia a torre
 			if absf(px.x - l.x) < 85 and px.y > l.y - 60 and px.y < l.y + 175:
 				livre = false
 		for i in range(1, m.caminho.size()):
 			var a: Vector2 = m.caminho[i - 1]
-			if i == 1:
+			if i == 1 and not m.has("forte2"):
 				a.x = -900
 			for k in [0.0, 60.0, 120.0]:
 				if Geometry2D.get_closest_point_to_segment(px - Vector2(0, k), a, m.caminho[i]).distance_to(px - Vector2(0, k)) < 62:
@@ -159,7 +167,7 @@ func poe_chama(p: Vector3, s: float) -> MeshInstance3D:
 # ---------- montagem ----------
 
 func _ready() -> void:
-	M = D.MAPAS[mapa]
+	M = D.TODOS[mapa]
 	clima = Climas.CLIMAS[mapa]
 	_materiais()
 	_luz()
@@ -193,7 +201,7 @@ func _materiais() -> void:
 	_veste(m_mata, 0.5)
 	m_mata.set_shader_parameter("copa", Vector4(clima.copa.r, clima.copa.g, clima.copa.b, clima.copa.a))
 	m_mata.set_shader_parameter("tinta_geral", Climas.v3(clima.tinta))
-	m_mata.set_shader_parameter("vento", 0.011)
+	m_mata.set_shader_parameter("vento", clima.get("vento", 0.011))
 	m_solto = m_forte.duplicate()
 	m_solto.set_shader_parameter("tinta_geral", Climas.v3(clima.tinta))
 	for m in [m_mata, m_solto, m_forte]:
@@ -217,7 +225,8 @@ func _luz() -> void:
 	var fundo := 0.0
 	for l in M.lugares:
 		fundo = maxf(fundo, (l.y - 360.0) / 50.0)
-	var alvo := Vector3(1.15, 0, maxf(0.35, fundo - 4.7))
+	# Com dois castelos, a câmera fica no meio dos dois
+	var alvo := Vector3(0.0 if M.has("forte2") else 1.15, 0, maxf(0.35, fundo - 4.7))
 	camera.position = alvo + Vector3(0, sin(ang), cos(ang)) * LONGE
 	camera.rotation = Vector3(-ang, 0, 0)
 	add_child(camera)
@@ -235,6 +244,11 @@ func _luz() -> void:
 	fogo.light_specular = 0.25
 	fogo.position = lugar3(M.forte, 3.0) + Vector3(0, 0, 1.4)
 	add_child(fogo)
+	if M.has("forte2"):
+		fogo2 = fogo.duplicate()
+		fogo2.light_color = Color(0.75, 0.25, 1.0)
+		fogo2.position = lugar3(M.forte2, 3.0) + Vector3(0, 0, 1.4)
+		add_child(fogo2)
 	ceu = Sky.new()
 	var s := ShaderMaterial.new()
 	s.shader = load("res://jogo/ceu.gdshader")
@@ -266,10 +280,12 @@ func _cenario() -> void:
 		var a: Dictionary = lista[i]
 		var px := Vector2(a.p.x, a.p.z) * 50.0 + Vector2(500, 360)
 		var perto: bool = px.x > -60 and px.x < 1010 and px.y > 60 and px.y < 720
-		var nome: String = "seca" if i % 10 == 7 else clima.arvores[i % clima.arvores.size()]
+		var nome: String = "seca" if i % 10 == 7 and clima.get("seca", true) else clima.arvores[i % clima.arvores.size()]
 		_junta(grupos, nome + ("" if perto else "_l"), Transform3D(Basis(Vector3.UP, a.g).scaled(Vector3.ONE * a.s), a.p))
 	_planta(grupos, m_mata, 1)
 	grupos = {}
+	for q in clima.get("fixos", []):
+		_junta(grupos, q[0], Transform3D(Basis(Vector3.UP, q[3]).scaled(Vector3.ONE * q[2]), q[1]))
 	for q in soltos(mapa):
 		_junta(grupos, q[0], q[1])
 	_planta(grupos, m_solto, 9)
@@ -284,11 +300,27 @@ func _cenario() -> void:
 	var f := lugar3(M.forte)
 	for q in PARTES_FORTE:
 		_esculpido(q[0], f + q[1], 0.0)
+	if M.has("forte2"):
+		# O do rival é de pedra arroxeada: dá para saber de quem é sem ler nada
+		var m2: ShaderMaterial = m_forte.duplicate()
+		m2.set_shader_parameter("roxo", 1.0)
+		m2.set_shader_parameter("contorno", Color(0.75, 0.35, 1.0))
+		for q in PARTES_FORTE:
+			_esculpido(q[0], lugar3(M.forte2) + q[1], 0.0).material_override = m2
 	for i in M.lugares.size():
 		_esculpido("circulo", lugar3(M.lugares[i]), i * 2.1)
 	poe_chama(f + Vector3(0, 2.72, -0.75), 1.35)
 	poe_chama(f + Vector3(-0.62, 0.95, 0.95), 0.3)
 	poe_chama(f + Vector3(0.62, 0.95, 0.95), 0.3)
+	if M.has("forte2"):
+		var f2 := lugar3(M.forte2)
+		chama2 = poe_chama(f2 + Vector3(0, 2.72, -0.75), 1.35)
+		var mc: ShaderMaterial = m_chama.duplicate()
+		mc.set_shader_parameter("roxo", 1.0)
+		for c in [chama2, poe_chama(f2 + Vector3(-0.62, 0.95, 0.95), 0.3), poe_chama(f2 + Vector3(0.62, 0.95, 0.95), 0.3)]:
+			c.material_override = mc
+	for q in clima.get("tochas", []):
+		poe_chama(q[0], q[1])
 	# Espelho do lago: a mesma câmera, de cabeça para baixo e embaixo do chão
 	espelho = SubViewport.new()
 	espelho.size = Vector2i(640, 360)
@@ -305,7 +337,7 @@ func _cenario() -> void:
 	m_chao.set_shader_parameter("espelho", espelho.get_texture())
 
 
-func _esculpido(nome: String, p: Vector3, giro: float) -> void:
+func _esculpido(nome: String, p: Vector3, giro: float) -> MeshInstance3D:
 	var i := MeshInstance3D.new()
 	i.mesh = B3.malha(nome)
 	i.material_override = m_forte
@@ -313,6 +345,7 @@ func _esculpido(nome: String, p: Vector3, giro: float) -> void:
 	i.rotation.y = giro
 	i.layers = 9
 	add_child(i)
+	return i
 
 
 static func _junta(grupos: Dictionary, nome: String, x: Transform3D) -> void:
@@ -352,7 +385,7 @@ func cenario_leve(sim: bool) -> void:
 
 ## Lápides, cruzes e pedras: nome da peça e lugar. O sorteio é sempre o mesmo.
 static func soltos(qual: int) -> Array:
-	var m: Dictionary = D.MAPAS[qual]
+	var m: Dictionary = D.TODOS[qual]
 	var feitos: Array = []
 	var r := RandomNumberGenerator.new()
 	r.seed = 12 + qual * 100
@@ -364,7 +397,7 @@ static func soltos(qual: int) -> Array:
 		var perto := 999.0
 		for i in range(1, m.caminho.size()):
 			perto = minf(perto, Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px))
-		var ruim := perto < 40 or px.distance_to(m.forte) < 130 or Climas.no_lago(qual, px) < 1.15
+		var ruim := perto < 40 or D.ate_o_forte(m, px) < 130 or Climas.no_lago(qual, px) < 1.15
 		for l in m.lugares:
 			ruim = ruim or l.distance_to(px) < 50
 		if ruim:
@@ -374,6 +407,7 @@ static func soltos(qual: int) -> Array:
 		r.randf()
 		var nome := "pedra_%d" % (n % 3)
 		var tam := 1.15
+		var troca: Array = Climas.CLIMAS[qual].get("soltos", [])
 		if n % 3 == 0:
 			nome = "lapide_%d" % (n / 3 % 3)
 			tam = 1.25
@@ -389,13 +423,22 @@ static func soltos(qual: int) -> Array:
 				tam = maxf(tam, e)
 			tam = 0.55 + tam * 2.2
 			giro = Basis(Vector3.UP, n * 1.7)
+		if n % 4 == 1 and not troca.is_empty():
+			# Peças próprias do lugar: sarcófagos na cripta, barris e estacas no porto
+			var s: Array = troca[n / 4 % troca.size()]
+			if perto < 58.0 or D.ate_o_forte(m, px) < 160 or m.lugares.any(func(l): return l.distance_to(px) < 66):
+				nome = "pedra_0"
+				tam = 0.8
+			else:
+				nome = s[0]
+				tam = s[1]
 		feitos.append([nome, Transform3D(giro.scaled(Vector3.ONE * tam), lugar3(px))])
 	return feitos
 
 
 ## Capim, junco (só na beira da água), cogumelos e pedras miúdas do clima.
 static func mato(qual: int) -> Array:
-	var m: Dictionary = D.MAPAS[qual]
+	var m: Dictionary = D.TODOS[qual]
 	var r := RandomNumberGenerator.new()
 	r.seed = 300 + qual
 	var feitos: Array = []
@@ -408,7 +451,7 @@ static func mato(qual: int) -> Array:
 			var agua := Climas.no_lago(qual, px)
 			if agua < 1.0 if tipo[0] != "junco" else (agua < 0.92 or agua > 1.12):
 				continue
-			var ruim: bool = px.distance_to(m.forte) < 110
+			var ruim: bool = D.ate_o_forte(m, px) < 110
 			for i in range(1, m.caminho.size()):
 				ruim = ruim or Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px) < 42
 			for l in m.lugares:

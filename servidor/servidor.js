@@ -15,6 +15,10 @@ const MAIS_TEXTO = 16000;    // letras das ordens
 const MENOR_DUELO = 25;      // segundos: nem no 2x uma vitória sai antes disso
 const BILHETE_VALE = 3600;   // segundos
 
+const SEMFIM_VALE = 4 * 3600;
+// Relógio das ondas do jogo (10 s até a primeira, 24 s entre elas), no 2x e com folga de 8 s
+const menorSemFim = (onda) => (10 + (onda - 1) * 24) / 2 - 8;
+
 const CABECA = {
 	"content-type": "application/json; charset=utf-8",
 	"cache-control": "no-store",
@@ -164,10 +168,53 @@ async function resultado(db, d, agora) {
 	return { muda, eu: await ficha(db, j) };
 }
 
+/// Sem Fim: abre a partida. O relógio do servidor diz depois se a onda era possível.
+async function abreSemFim(db, d, agora) {
+	const j = await quem(db, d);
+	const bilhete = crypto.randomUUID();
+	await db.prepare("INSERT INTO semfim (jogador, bilhete, abriu) VALUES (?, ?, ?) ON CONFLICT (jogador) DO UPDATE SET bilhete = excluded.bilhete, abriu = excluded.abriu")
+		.bind(j.id, bilhete, agora).run();
+	return { bilhete };
+}
+
+async function lugarSemFim(db, s) {
+	if (!s || !s.onda) return 0;
+	const r = await db.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM semfim WHERE onda > 0 AND (onda > ? OR (onda = ? AND (mortes > ? OR (mortes = ? AND jogador < ?)))) LIMIT 999)")
+		.bind(s.onda, s.onda, s.mortes, s.mortes, s.jogador).first();
+	return r.n + 1;
+}
+
+async function fechaSemFim(db, d, agora) {
+	const j = await quem(db, d);
+	const onda = inteiro(d.onda, 0, 500);
+	const mortes = inteiro(d.mortes, 0, 100000);
+	const s = await db.prepare("SELECT * FROM semfim WHERE jogador = ?").bind(j.id).first();
+	if (!s || !s.bilhete || s.bilhete !== d.bilhete || agora - s.abriu > SEMFIM_VALE) throw new Recusa(409, "partida já fechada");
+	if (onda > 0 && agora - s.abriu < menorSemFim(onda)) throw new Recusa(400, "rápido demais");
+	const gasto = await db.prepare("UPDATE semfim SET bilhete = NULL WHERE jogador = ? AND bilhete = ?").bind(j.id, s.bilhete).run();
+	if (!gasto.meta.changes) throw new Recusa(409, "partida já fechada");
+	const novo = onda > s.onda || (onda === s.onda && mortes > s.mortes);
+	if (novo) {
+		s.onda = onda;
+		s.mortes = mortes;
+		await db.prepare("UPDATE semfim SET onda = ?, mortes = ? WHERE jogador = ?").bind(onda, mortes, j.id).run();
+	}
+	return { novo, onda: s.onda, lugar: await lugarSemFim(db, s) };
+}
+
+async function painelSemFim(db, d) {
+	const j = await quem(db, d);
+	const [s, r] = await Promise.all([
+		db.prepare("SELECT * FROM semfim WHERE jogador = ?").bind(j.id).first(),
+		db.prepare("SELECT q.nome, q.rosto, s.onda, s.jogador = ? AS eu FROM semfim s JOIN jogadores q ON q.id = s.jogador WHERE s.onda > 0 ORDER BY s.onda DESC, s.mortes DESC, s.jogador LIMIT 8").bind(j.id).all(),
+	]);
+	return { eu: { nome: j.nome, rosto: j.rosto, onda: s?.onda ?? 0, lugar: await lugarSemFim(db, s) }, melhores: r.results };
+}
+
 /// Apaga tudo o que o servidor guarda deste jogador.
 async function apaga(db, d) {
 	const j = await quem(db, d);
-	await db.batch(["partidas WHERE jogador", "bilhetes WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
+	await db.batch(["partidas WHERE jogador", "bilhetes WHERE jogador", "semfim WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
 	return { apagado: true };
 }
 
@@ -185,6 +232,9 @@ export default {
 				case "/painel": return responde(await painel(env.DB, d));
 				case "/rival": return responde(await rival(env.DB, d, agora));
 				case "/resultado": return responde(await resultado(env.DB, d, agora));
+				case "/semfim/abre": return responde(await abreSemFim(env.DB, d, agora));
+				case "/semfim/fecha": return responde(await fechaSemFim(env.DB, d, agora));
+				case "/semfim/painel": return responde(await painelSemFim(env.DB, d));
 				case "/apaga": return responde(await apaga(env.DB, d));
 			}
 			throw new Recusa(404, "não existe");

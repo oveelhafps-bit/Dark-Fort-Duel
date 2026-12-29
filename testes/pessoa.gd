@@ -43,11 +43,18 @@ func _luta(duelo, c) -> void:
 
 
 func _ataca(duelo, c) -> void:
+	if duelo.modo == "semfim":
+		# Vela se a chama está baixa, Ira no aperto, senão ouro
+		if rng.randf() < perfil.poder:
+			var qual := 2 if c.chama <= 12 else (3 if c.inimigos.size() >= 10 else (1 if c.inimigos.size() >= 6 else 0))
+			duelo.manda(lado, {"o": "prece", "qual": qual})
+		return
 	if not perfil.esperto:
 		super(duelo, c)
 		return
 	if envio < 0:
 		# Junta para os caros, que o rival mata com mais dificuldade
-		envio = 2 if duelo.onda < 5 else 3 - rng.randi_range(0, 1)
+		# Na Guerra a tropa briga no caminho: vale mais mandar muita gente barata do que juntar
+		envio = rng.randi_range(0, 2) if duelo.modo == "guerra" else (2 if duelo.onda < 5 else 3 - rng.randi_range(0, 1))
 	if duelo.manda(lado, {"o": "enviar", "qual": D.CARTAS[duelo.mapa][envio]}):
 		envio = -1

@@ -32,3 +32,13 @@ CREATE TABLE IF NOT EXISTS bilhetes (
 	contra INTEGER NOT NULL,       -- pontos do rival; 0 quando foi o computador
 	criado INTEGER NOT NULL
 );
+
+-- Modo Sem Fim: a melhor onda de cada um. "bilhete" e "abriu" são da partida em andamento.
+CREATE TABLE IF NOT EXISTS semfim (
+	jogador TEXT PRIMARY KEY,
+	onda INTEGER NOT NULL DEFAULT 0,
+	mortes INTEGER NOT NULL DEFAULT 0,
+	bilhete TEXT,
+	abriu INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS por_onda ON semfim (onda DESC, mortes DESC, jogador) WHERE onda > 0;

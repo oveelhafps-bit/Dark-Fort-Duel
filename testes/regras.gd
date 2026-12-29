@@ -96,8 +96,8 @@ func _novidades() -> void:
 	c.anda(D.PASSO)
 	c.anda(D.PASSO)
 	confere("dragão apaga duas torres", c.torres.filter(func(x): return x.apagada > 3.0).size() == 2)
-	confere("cada mapa tem ondas, chefe e quatro cartas", D.ONDAS.size() == D.MAPAS.size() and D.CARTAS.size() == D.MAPAS.size() \
-		and range(D.MAPAS.size()).all(func(q): return D.ONDAS[q].size() == D.TOTAL_ONDAS and D.chefe(q) != "" and D.CARTAS[q].size() == 4))
+	confere("cada mapa tem ondas, chefe e quatro cartas", D.ONDAS.size() == D.TODOS.size() and D.CARTAS.size() == D.TODOS.size() \
+		and range(D.TODOS.size()).all(func(q): return D.ONDAS[q].size() == (D.GUERRA.ondas if q == D.MAPA_GUERRA else D.TOTAL_ONDAS) and D.chefe(q) != "" and D.CARTAS[q].size() == 4))
 
 	# Golpes dos rivais: avisa, espera e cai no campo do outro
 	confere("dez rivais, dez golpes", D.PODERES.size() == D.NOMES_RIVAIS.size())
@@ -428,8 +428,8 @@ func _init() -> void:
 	confere("parado perde", d.vencedor == 1)
 
 	# Mapas: torre longe da estrada, dos vizinhos e do forte, e tudo dentro da tela
-	for q in D.MAPAS.size():
-		var m: Dictionary = D.MAPAS[q]
+	for q in D.TODOS.size():
+		var m: Dictionary = D.TODOS[q]
 		c = Campo.new(q)
 		var perto := 999.0
 		var vizinho := 999.0

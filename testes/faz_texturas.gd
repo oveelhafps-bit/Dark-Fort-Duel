@@ -40,14 +40,17 @@ func _init() -> void:
 		im.convert(Image.FORMAT_RGB8)
 		im.save_png(PASTA + par[0] + ".png")
 
-	for q in D.MAPAS.size():
-		_chao(q)
+	# Só os mapas pedidos, ou todos
+	var so := Array(OS.get_cmdline_user_args()).map(func(x): return int(x))
+	for q in D.TODOS.size():
+		if so.is_empty() or so.has(q):
+			_chao(q)
 	print("TEXTURAS prontas")
 	quit()
 
 
 func _chao(qual: int) -> void:
-	var m: Dictionary = D.MAPAS[qual]
+	var m: Dictionary = D.TODOS[qual]
 	# Máscara do chão: R = distância até o meio da estrada, G = sombra de contato, B = gelo
 	var ao := PackedFloat32Array()
 	ao.resize(W * H)
@@ -58,6 +61,10 @@ func _chao(qual: int) -> void:
 	for l in m.lugares:
 		blobs.append([C.lugar3(l), 1.15, 0.6])
 	blobs.append([C.lugar3(m.forte), 2.5, 0.75])
+	if m.has("forte2"):
+		blobs.append([C.lugar3(m.forte2), 2.5, 0.75])
+	for f in C.Climas.CLIMAS[qual].get("fixos", []):
+		blobs.append([f[1], 1.0 * f[2], 0.6])
 	for b in blobs:
 		var cx: float = (b[0].x - C.CHAO.position.x) / C.CHAO.size.x * W
 		var cy: float = (b[0].z - C.CHAO.position.y) / C.CHAO.size.y * H
@@ -71,7 +78,8 @@ func _chao(qual: int) -> void:
 	for p in m.caminho:
 		var q: Vector3 = C.lugar3(p)
 		pts.append(Vector2(q.x, q.z))
-	pts[0].x = -30.0
+	if not m.has("forte2"):
+		pts[0].x = -30.0
 	pts = C.curvas(pts, 0.75)
 	var mas := Image.create(W, H, false, Image.FORMAT_RGB8)
 	for y in H:

@@ -22,6 +22,8 @@ uniform vec4 copa = vec4(1.0, 1.0, 1.0, 0.0);
 // Neve já esculpida na malha vira a cobertura do clima (limo, cinza, folhas)
 uniform float troca_neve = 0.0;
 uniform vec3 tinta_geral = vec3(1.0);
+// Castelo do rival na Guerra: o que é vermelho vira roxo
+uniform float roxo = 0.0;
 // Árvores: a copa balança devagar
 uniform float vento = 0.0;
 // Ouro Podre: o caldo verde que brilha vira ouro
@@ -53,6 +55,7 @@ void fragment() {
 		cor = mix(cor, copa.rgb * (0.35 + 2.6 * min(forca, 0.5)), copa.a);
 	}
 	cor *= tinta_geral;
+	cor = mix(cor, vec3(cor.r * 0.62, cor.g * 0.85, max(cor.b, cor.r * 1.05)), roxo);
 	if (dourado > 0.0 && COLOR.g > COLOR.r + 0.02 && UV.y >= 0.1) {
 		cor = mix(cor, vec3(1.0, 0.55, 0.06) * (0.25 + max(cor.g, cor.r)), dourado);
 	}

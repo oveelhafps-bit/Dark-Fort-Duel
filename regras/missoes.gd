@@ -8,8 +8,8 @@ const GRUPOS := [
 		{"id": "melhorar", "texto": "Melhore torres 10 vezes", "meta": 10, "cinzas": 45, "arte": "arqueiros"},
 		{"id": "obelisco", "texto": "Construa 3 Obeliscos", "meta": 3, "cinzas": 45, "arte": "obelisco"},
 		{"id": "caldeirao", "texto": "Construa 3 Caldeirões", "meta": 3, "cinzas": 45, "arte": "caldeirao"},
-		{"id": "golpe", "texto": "Use o Golpe 10 vezes", "meta": 10, "cinzas": 40, "arte": "guardiao"},
-		{"id": "muralha", "texto": "Erga a Muralha 6 vezes", "meta": 6, "cinzas": 40, "arte": "braseiro"},
+		{"id": "golpe", "texto": "Use o 1º poder do herói 10 vezes", "meta": 10, "cinzas": 40, "arte": "guardiao"},
+		{"id": "muralha", "texto": "Use o 2º poder do herói 6 vezes", "meta": 6, "cinzas": 40, "arte": "braseiro"},
 	],
 	# Luta
 	[

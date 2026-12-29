@@ -31,6 +31,11 @@ try {
 	const [r2, f2] = await joga(b, 0);
 	confere("segundo: gravação do primeiro", r2.rival?.ordens === ordens, r2);
 	confere("pontos", f2?.muda === 16 && f2.eu.pontos === 1016, f2);
+	const sf = await pede("/semfim/abre", a);
+	confere("Sem Fim rápido demais", (await pede("/semfim/fecha", { ...a, bilhete: sf.bilhete, onda: 90, mortes: 5 })).codigo === 400);
+	const sg = await pede("/semfim/fecha", { ...a, bilhete: sf.bilhete, onda: 1, mortes: 5 });
+	confere("Sem Fim guarda", sg.novo === true && sg.lugar >= 1, sg);
+	confere("ranking Sem Fim", (await pede("/semfim/painel", a)).eu.onda === 1);
 	const p = await pede("/painel", b);
 	confere("ranking", p.melhores.some((x) => x.eu === 1) && p.eu.lugar >= 1, p);
 } finally {

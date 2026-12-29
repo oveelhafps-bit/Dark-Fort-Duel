@@ -22,7 +22,7 @@ func _init(duelo, qual_lado: int, quem: Dictionary, semente: int) -> void:
 	perfil = quem
 	mira = quem.get("mira", 0.0)
 	rng.seed = semente
-	var m: Dictionary = D.MAPAS[duelo.mapa]
+	var m: Dictionary = D.campo(duelo.mapa, qual_lado)
 	preferidos = m.get("preferidos", [])
 	if preferidos.is_empty():
 		preferidos = _melhores_lugares(m, duelo.campos[lado])

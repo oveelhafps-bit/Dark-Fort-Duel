@@ -8,6 +8,9 @@ const PASSO := 1.0 / 30.0
 const VERSAO := 3
 
 const MAPAS := preload("res://regras/mapas.gd").MAPAS
+## Os do online e os novos: escada, Sem Fim e Guerra usam estes
+const TODOS := preload("res://regras/mapas.gd").TODOS
+const MAPA_GUERRA := 6
 
 const CHAMA := 20
 const OURO := 180
@@ -198,6 +201,45 @@ const ONDAS := [
 		[["cavaleiro", 4, 1.8, 0.0], ["inchado", 3, 3.0, 2.0], ["bruxa", 2, 4.0, 3.0]],
 		[["esqueleto", 10, 1.0, 0.0], ["dragao", 1, 1.0, 4.0], ["fantasma", 5, 1.2, 8.0]],
 	],
+	[
+		[["esqueleto", 6, 1.4, 0.0]],
+		[["esqueleto", 10, 1.0, 0.0]],
+		[["fantasma", 6, 1.3, 0.0]],
+		[["esqueleto", 8, 0.9, 0.0], ["coveiro", 1, 1.0, 4.0]],
+		[["corvo", 7, 1.2, 0.0]],
+		[["esqueleto", 10, 0.8, 0.0], ["coveiro", 2, 3.0, 3.0]],
+		[["cavaleiro", 4, 2.0, 0.0], ["fantasma", 5, 1.2, 3.0]],
+		[["corvo", 8, 1.0, 0.0], ["esqueleto", 10, 0.8, 2.0]],
+		[["cavaleiro", 5, 1.8, 0.0], ["coveiro", 3, 3.0, 2.0], ["bruxa", 1, 1.0, 6.0]],
+		[["esqueleto", 10, 1.0, 0.0], ["rei", 1, 1.0, 4.0], ["fantasma", 5, 1.2, 8.0]],
+	],
+	[
+		[["esqueleto", 6, 1.4, 0.0]],
+		[["cao", 7, 1.0, 0.0]],
+		[["esqueleto", 11, 0.9, 0.0]],
+		[["esqueleto", 7, 0.9, 0.0], ["inchado", 1, 1.0, 4.0]],
+		[["corvo", 7, 1.2, 0.0]],
+		[["inchado", 3, 2.5, 0.0], ["cao", 5, 0.8, 4.0]],
+		[["fantasma", 9, 1.0, 0.0]],
+		[["corvo", 8, 1.0, 0.0], ["inchado", 3, 3.0, 2.0]],
+		[["cavaleiro", 5, 1.8, 0.0], ["fantasma", 6, 1.2, 3.0], ["inchado", 2, 3.0, 7.0]],
+		[["esqueleto", 10, 1.0, 0.0], ["rei", 1, 1.0, 4.0], ["corvo", 5, 1.2, 8.0]],
+	],
+	# Guerra: a marcha que sai de cada castelo, igual para os dois lados. O "rei" é o campeão de cada um
+	[
+		[["esqueleto", 4, 1.0, 0.0]],
+		[["esqueleto", 5, 0.9, 0.0]],
+		[["esqueleto", 4, 0.9, 0.0], ["cao", 3, 0.7, 3.0]],
+		[["esqueleto", 5, 0.9, 0.0], ["cavaleiro", 1, 1.0, 3.0]],
+		[["esqueleto", 6, 0.8, 0.0], ["bruxa", 1, 1.0, 4.0]],
+		[["esqueleto", 4, 0.8, 0.0], ["rei", 1, 1.0, 3.0]],
+		[["cao", 6, 0.6, 0.0], ["cavaleiro", 2, 1.5, 3.0]],
+		[["esqueleto", 7, 0.7, 0.0], ["inchado", 1, 1.0, 3.0]],
+		[["cavaleiro", 4, 1.5, 0.0], ["bruxa", 1, 1.0, 4.0]],
+		[["esqueleto", 8, 0.7, 0.0], ["corvo", 4, 1.0, 3.0]],
+		[["cavaleiro", 4, 1.5, 0.0], ["inchado", 2, 2.0, 3.0]],
+		[["cavaleiro", 4, 1.2, 0.0], ["rei", 1, 1.0, 3.0], ["esqueleto", 8, 0.7, 5.0]],
+	],
 ]
 const TOTAL_ONDAS := 10
 ## A tropa de cada rival: troca estas ondas do mapa (a primeira é 0). O "rei" vira o próprio rival.
@@ -225,7 +267,7 @@ const ENVIOS := [
 	{"nome": "Bruxas", "custo": 36, "tipo": "bruxa", "quantos": 4},
 ]
 ## Quatro cartas por mapa (números da lista de cima), da mais barata para a mais cara
-const CARTAS := [[0, 1, 2, 3], [0, 4, 2, 5], [0, 1, 2, 6], [0, 4, 5, 3]]
+const CARTAS := [[0, 1, 2, 3], [0, 4, 2, 5], [0, 1, 2, 6], [0, 4, 5, 3], [0, 4, 2, 3], [0, 1, 4, 5], [0, 1, 2, 5]]
 const ENVIO_ESPERA := 4.0
 
 const HEROI := {
@@ -235,6 +277,42 @@ const HEROI := {
 const GOLPE := {"espera": 14.0, "dano": 75.0, "raio": 115.0}
 const MURALHA := {"espera": 22.0, "dano": 26.0, "raio": 44.0, "lento": 0.5, "dura": 5.0}
 
+## Os heróis. "um" é o poder na hora, "dois" o que se mira no chão. O Guardião usa os números de cima;
+## no online só ele luta, porque as partidas gravadas não dizem o herói. "duelo": até onde chegar para liberar.
+const HEROIS := {
+	"guardiao": {"nome": "Guardião", "titulo": "Segura a linha", "duelo": 1, "numeros": HEROI, "ar": false, "fura": false, "area": 0.0,
+		"um": "Golpe", "dois": "Muralha", "um_espera": 14.0, "dois_espera": 22.0,
+		"dicas": ["Prende dois monstros por vez", "Golpe: fere todos em volta", "Muralha: fogo na estrada"]},
+	"arqueira": {"nome": "Arqueira", "titulo": "Atira de longe", "duelo": 3, "ar": true, "fura": false, "area": 0.0,
+		"numeros": {"vida": 170.0, "vel": 150.0, "dano": 15.0, "espera": 0.6, "alcance": 180.0, "segura": 1, "raio": 30.0, "volta": 12.0, "cura": 12.0},
+		"um": "Rajada", "dois": "Espinhos", "um_espera": 14.0, "dois_espera": 20.0,
+		"rajada": {"flechas": 8, "dano": 50.0, "raio": 260.0}, "espinhos": {"dura": 8.0, "raio": 58.0, "lento": 0.65, "dano": 16.0},
+		"dicas": ["Acerta de longe, até quem voa", "Rajada: oito flechas certeiras", "Espinhos: prendem na estrada"]},
+	"mago": {"nome": "Mago", "titulo": "Fere em bando", "duelo": 5, "ar": true, "fura": true, "area": 45.0,
+		"numeros": {"vida": 150.0, "vel": 125.0, "dano": 15.0, "espera": 1.1, "alcance": 160.0, "segura": 1, "raio": 30.0, "volta": 12.0, "cura": 12.0},
+		"um": "Nevasca", "dois": "Meteoro", "um_espera": 16.0, "dois_espera": 20.0,
+		"nevasca": {"raio": 150.0, "dano": 30.0, "para": 2.2}, "meteoro": {"cai": 0.8, "raio": 85.0, "dano": 120.0, "queima": 16.0},
+		"dicas": ["Magia que fura armadura", "Nevasca: congela em volta", "Meteoro: fogo que cai do céu"]},
+}
+const ORDEM_HEROIS := ["guardiao", "arqueira", "mago"]
+
+## Modo Sem Fim: uma onda atrás da outra até o castelo cair. As almas pagam preces, não ataques.
+const SEMFIM_CHEFE := 5
+## Depois desta onda a vida dos monstros sobe mais depressa que o normal
+const SEMFIM_APERTA := 5
+const SEMFIM_VIDA := 1.09
+const SEMFIM_RELIQUIAS := [2, 5, 8, 12, 16, 20, 24, 28]
+const PRECES := [
+	{"id": "ouro", "nome": "Tesouro", "custo": 22, "ouro": 70, "dica": "Mais 70 de ouro"},
+	{"id": "furia", "nome": "Fúria", "custo": 26, "dura": 9.0, "vale": 0.6, "dica": "Torres atiram bem mais rápido"},
+	{"id": "vela", "nome": "Vela", "custo": 34, "chama": 2, "dica": "O castelo ganha 2 de chama"},
+	{"id": "raio", "nome": "Ira", "custo": 42, "dano": 60.0, "dica": "Raios em todos os monstros"},
+]
+
+## Modo Guerra: os dois castelos no mesmo campo. "briga" multiplica o golpe quando tropa encontra tropa.
+## "dureza": a tropa aguenta mais que os monstros do duelo, para as torres não resolverem tudo sozinhas
+const GUERRA := {"dureza": 1.7, "ondas": 12, "tempo": 330.0, "briga": 2.0, "perto": 34.0, "almas": 14, "almas_seg": 0.9, "ouro_seg": 1.6, "passa": 60.0}
+
 ## Melhorias que ficam para sempre, pagas com cinzas.
 const FORJA := [
 	{"id": "arqueiros", "nome": "Arqueiros", "dica": "+6% de dano"},
@@ -243,7 +321,7 @@ const FORJA := [
 	{"id": "balista", "nome": "Balista", "dica": "+6% de dano"},
 	{"id": "obelisco", "nome": "Obelisco", "dica": "+6% de dano"},
 	{"id": "caldeirao", "nome": "Caldeirão", "dica": "+6% dano e tempo"},
-	{"id": "heroi", "nome": "Guardião", "dica": "+6% vida e dano"},
+	{"id": "heroi", "nome": "Herói", "dica": "+6% vida e dano"},
 	{"id": "forte", "nome": "Forte", "dica": "+1 de chama"},
 	{"id": "cofre", "nome": "Cofre", "dica": "+8 ouro no início"},
 ]
@@ -256,9 +334,9 @@ const RELIQUIA_ONDAS := [2, 5, 8]
 const RELIQUIA_RIVAL := 4
 const RELIQUIAS := [
 	{"id": "flecha", "nome": "Flecha de Brasa", "dica": "Arqueiros põem fogo nos monstros", "queima": [5.0, 9.0, 15.0], "tempo": 2.5},
-	{"id": "renasce", "nome": "Pena de Fênix", "dica": "O Guardião caído volta em 3 segundos", "volta": 3.0},
-	{"id": "sede", "nome": "Lâmina Sedenta", "dica": "Espada mais forte, e cada corte cura", "dano": 1.8, "cura": 9.0},
-	{"id": "furia", "nome": "Punho da Fúria", "dica": "Golpe e Muralha voltam bem mais cedo", "espera": 0.5},
+	{"id": "renasce", "nome": "Pena de Fênix", "dica": "O herói caído volta em 3 segundos", "volta": 3.0},
+	{"id": "sede", "nome": "Lâmina Sedenta", "dica": "Herói bate mais forte e se cura a cada golpe", "dano": 1.8, "cura": 9.0},
+	{"id": "furia", "nome": "Punho da Fúria", "dica": "Os dois poderes do herói voltam bem mais cedo", "espera": 0.5},
 	{"id": "moeda", "nome": "Moeda Maldita", "dica": "Monstro morto paga 30% mais ouro", "ouro": 1.3},
 	{"id": "almas", "nome": "Foice de Almas", "dica": "Monstro morto dá o dobro de almas", "almas": 2},
 	{"id": "tambor", "nome": "Tambor de Guerra", "dica": "Suas torres atiram 15% mais rápido", "espera": 0.87},
@@ -283,11 +361,11 @@ const PODERES := [
 	{"id": "cego", "nome": "Escuridão", "dica": "suas torres enxergam menos", "aviso": "O Monge escurece o campo!", "dura": 7.0, "vale": 0.7},
 	{"id": "imposto", "nome": "Imposto", "dica": "rouba parte do seu ouro", "aviso": "O Barão cobra imposto!", "vale": 0.3, "maximo": 80},
 	{"id": "choro", "nome": "Choro", "dica": "cura os monstros", "aviso": "As Irmãs choram pelos mortos!", "vale": 0.35},
-	{"id": "machado", "nome": "Machado", "dica": "fere o Guardião", "aviso": "O Carrasco mira no Guardião!", "vale": 0.6},
+	{"id": "machado", "nome": "Machado", "dica": "fere o seu herói", "aviso": "O Carrasco mira no seu herói!", "vale": 0.6},
 	{"id": "gelo", "nome": "Gelo", "dica": "congela sua melhor torre", "aviso": "A Rainha congela uma torre!", "dura": 7.0},
 	{"id": "ferro", "nome": "Bênção de Ferro", "dica": "monstros apanham menos", "aviso": "O Bispo abençoa os monstros!", "dura": 6.0, "vale": 0.5},
 	{"id": "caes", "nome": "Caçada", "dica": "solta seis cães", "aviso": "O Senhor solta a caçada!"},
-	{"id": "teia", "nome": "Teia", "dica": "prende o Guardião", "aviso": "A Viúva tece uma teia!", "dura": 7.0},
+	{"id": "teia", "nome": "Teia", "dica": "prende o seu herói", "aviso": "A Viúva tece uma teia!", "dura": 7.0},
 	{"id": "mare", "nome": "Maré", "dica": "os monstros correm", "aviso": "O Rei Afogado sobe a maré!", "dura": 6.0, "vale": 1.5},
 ]
 
@@ -301,11 +379,11 @@ const ESCADA := [
 	{"pensa": 3.4, "ouro": 0.57, "envia": 0.25, "mira": 0.00, "forja": 0},
 	{"pensa": 3.0, "ouro": 0.72, "envia": 0.40, "mira": 0.10, "forja": 0},
 	{"pensa": 2.7, "ouro": 0.80, "envia": 0.55, "mira": 0.20, "forja": 1},
-	{"pensa": 2.5, "ouro": 0.77, "envia": 0.50, "mira": 0.30, "forja": 3},
+	{"pensa": 2.5, "ouro": 0.73, "envia": 0.45, "mira": 0.30, "forja": 3},
 	{"pensa": 2.3, "ouro": 0.70, "envia": 0.55, "mira": 0.35, "forja": 5},
 	{"pensa": 2.0, "ouro": 0.82, "envia": 0.65, "mira": 0.50, "forja": 7},
 	{"pensa": 1.9, "ouro": 0.78, "envia": 0.60, "mira": 0.40, "forja": 7},
-	{"pensa": 1.6, "ouro": 0.85, "envia": 0.80, "mira": 0.55, "forja": 9},
+	{"pensa": 1.6, "ouro": 0.81, "envia": 0.72, "mira": 0.55, "forja": 9},
 ]
 
 
@@ -325,7 +403,7 @@ static func poder(id: String) -> Dictionary:
 
 ## O chefe que fecha o mapa.
 static func chefe(mapa: int) -> String:
-	for g in ONDAS[mapa][TOTAL_ONDAS - 1]:
+	for g in ONDAS[mapa][-1]:
 		if CHEFES.has(g[0]):
 			return g[0]
 	return ""
@@ -352,9 +430,45 @@ static func rival_do_duelo(n: int) -> Dictionary:
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 
-## Cada duelo é num campo; depois do último, começa de novo.
+## O campo de cada rival, na ordem dos nomes; depois do último, começa de novo.
+const MAPA_DO_RIVAL := [0, 1, 2, 3, 4, 0, 2, 3, 4, 5]
+
 static func mapa_do_duelo(n: int) -> int:
-	return (n - 1) % MAPAS.size()
+	return MAPA_DO_RIVAL[(n - 1) % MAPA_DO_RIVAL.size()]
+
+
+## Do ponto até o castelo mais perto.
+static func ate_o_forte(m: Dictionary, p: Vector2) -> float:
+	return minf(p.distance_to(m.forte), p.distance_to(m.get("forte2", m.forte)))
+
+
+## O campo visto por um dos lados. Só no da Guerra eles são diferentes.
+static func campo(mapa: int, lado: int) -> Dictionary:
+	var m: Dictionary = TODOS[mapa]
+	if not m.has("forte2"):
+		return m
+	var meio: int = m.lugares.size() / 2
+	if lado == 0:
+		return {"caminho": m.caminho, "lugares": m.lugares.slice(0, meio), "forte": m.forte, "heroi": m.heroi, "anda": Vector2(20, 500 + GUERRA.passa)}
+	var volta: Array = m.caminho.duplicate()
+	volta.reverse()
+	return {"caminho": volta, "lugares": m.lugares.slice(meio), "forte": m.forte2, "heroi": Vector2(1000 - m.heroi.x, m.heroi.y), "anda": Vector2(500 - GUERRA.passa, 985)}
+
+
+## Onda "n" do Sem Fim: as dez do mapa e, depois, elas de novo com mais gente. Chefe de cinco em cinco.
+static func onda_semfim(mapa: int, n: int) -> Array:
+	var volta := int((n - 1) / float(TOTAL_ONDAS))
+	var saida := []
+	for g in ONDAS[mapa][(n - 1) % TOTAL_ONDAS]:
+		if not CHEFES.has(g[0]):
+			saida.append([g[0], int(ceil(g[1] * (1.0 + 0.3 * volta))), g[2] / (1.0 + 0.2 * volta), g[3]])
+	if n % SEMFIM_CHEFE == 0:
+		saida.append(["rei", 1, 1.0, 4.0])
+	return saida
+
+
+static func premio_semfim(onda: int) -> int:
+	return 6 * maxi(onda - 1, 0)
 
 
 static func premio(n: int, vencedor: int, onda: int) -> int:

@@ -12,6 +12,9 @@ var cinzas := 0
 var forja := {}
 var vitorias := 0
 var som := true
+## Quem luta por você, e a onda mais longe do modo Sem Fim
+var heroi := "guardiao"
+var recorde := 0
 ## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
 var conta := {}
 ## Missões do dia: a data, quanto já foi feito de cada uma e as que já pagaram
@@ -33,6 +36,9 @@ func _init() -> void:
 	cinzas = maxi(int(d.get("cinzas", 0)), 0)
 	vitorias = maxi(int(d.get("vitorias", 0)), 0)
 	som = bool(d.get("som", true))
+	recorde = maxi(int(d.get("recorde", 0)), 0)
+	if d.get("heroi") is String and D.HEROIS.has(d.heroi) and tem_heroi(d.heroi):
+		heroi = d.heroi
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
@@ -57,9 +63,31 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
+
+
+func tem_heroi(id: String) -> bool:
+	return liberado >= D.HEROIS[id].duelo
+
+
+func escolhe_heroi(id: String) -> bool:
+	if not tem_heroi(id):
+		return false
+	heroi = id
+	guarda()
+	return true
+
+
+## Fim do Sem Fim: paga pelas ondas e guarda o recorde. "novo" diz se foi recorde.
+func fecha_semfim(onda: int) -> Dictionary:
+	var ganho := D.premio_semfim(onda)
+	cinzas += ganho
+	var novo := onda > recorde
+	recorde = maxi(recorde, onda)
+	guarda()
+	return {"cinzas": ganho, "novo": false, "recorde": novo}
 
 
 func nivel(id: String) -> int:
@@ -132,9 +160,9 @@ func fecha(numero: int, vencedor: int, onda: int) -> Dictionary:
 	return {"cinzas": ganho, "novo": novo}
 
 
-## Duelo online: paga cinzas como o último duelo liberado, mas não libera rival novo.
-func premia(vencedor: int, onda: int) -> Dictionary:
-	var ganho := D.premio(liberado, vencedor, onda)
+## Duelo online e Guerra: pagam cinzas como um duelo (o último liberado, ou "n"), mas não liberam rival novo.
+func premia(vencedor: int, onda: int, n := 0) -> Dictionary:
+	var ganho := D.premio(n if n > 0 else liberado, vencedor, onda)
 	cinzas += ganho
 	guarda()
 	return {"cinzas": ganho, "novo": false}
