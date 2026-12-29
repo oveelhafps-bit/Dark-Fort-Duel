@@ -2,7 +2,6 @@ extends SceneTree
 ## Fotografa cada peça em 3D para os botões do painel (arte/cena/icones).
 ## Rodar: godot --path . --position 6000,6000 -s res://testes/faz_icones3d.gd
 
-const M = preload("res://jogo/malhas3d.gd")
 const P = preload("res://jogo/partida3d.gd")
 const B = preload("res://jogo/boneco3d.gd")
 const PASTA := "res://arte/cena/icones/"

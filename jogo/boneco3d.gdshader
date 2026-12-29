@@ -16,6 +16,8 @@ uniform float forca_contorno = 0.9;
 uniform float claro = 0.0;
 // Neve assentada no que olha para cima (torres)
 uniform float neve = 0.0;
+// Árvores: a copa balança devagar
+uniform float vento = 0.0;
 varying float cima_local;
 
 varying vec3 local;
@@ -26,6 +28,10 @@ void vertex() {
 	extra = CUSTOM0;
 	extra.x = extra.x * 2.0 - 1.0;
 	VERTEX = balanca(VERTEX, UV2.x, MODEL_MATRIX[3].xyz, TIME);
+	if (vento > 0.0) {
+		vec3 onde = MODEL_MATRIX[3].xyz;
+		VERTEX.xz += vento * VERTEX.y * VERTEX.y * vec2(sin(TIME * 1.1 + onde.x * 0.6 + onde.z), 0.6 * sin(TIME * 0.8 + onde.z * 0.7));
+	}
 	local = VERTEX;
 	cima_local = NORMAL.y;
 }

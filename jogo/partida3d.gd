@@ -2,7 +2,6 @@ extends "res://jogo/cena3d.gd"
 ## Põe a partida em cima do cenário: a cada quadro lê o campo das regras e desenha
 ## torres, monstros, herói e efeitos. Cada tipo de peça é um desenho só, com muitas cópias.
 
-const M = preload("res://jogo/malhas3d.gd")
 
 const B = preload("res://jogo/boneco3d.gd")
 const VOO := 1.25
@@ -178,6 +177,7 @@ func alivia(n: int) -> void:
 	m_torre.next_pass = m_gente.next_pass
 	m_peca.next_pass = m_gente.next_pass
 	m_forte.next_pass = m_gente.next_pass
+	m_solto.next_pass = m_gente.next_pass
 	torre_qual.fill("")
 	# Aparelho fraco: personagens com menos triângulos
 	for tipo in B.PECAS:

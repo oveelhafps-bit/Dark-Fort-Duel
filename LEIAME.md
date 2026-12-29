@@ -12,8 +12,8 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 
 ## Pastas
 - `regras/`: a partida, sem nada de tela. Todos os números estão em `dados.gd`.
-- `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), peças modeladas (`malhas3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
-- `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd`, `faz_malhas.gd`, `faz_icones3d.gd` e `faz_sons.js`. Mudou um desses, rode de novo.
+- `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
+- `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd`, `faz_icones3d.gd` e `faz_sons.js`. Mudou um desses, rode de novo.
 - `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` (ritmo da escada de duelos e da forja) e `fotos.gd` (joga pela tela e tira fotos).
 - `fontes/`: Grenze Gotisch e Alegreya Sans, grátis pela licença SIL OFL (textos na pasta).
 
@@ -45,5 +45,7 @@ Esqueleto e cavaleiro têm peças trocadas conforme o número do monstro (`VARIA
 As quatro torres seguem o mesmo caminho (`TORRES` em `esculpe.js`): `<torre>_<nível>` é o corpo e
 `<torre>_peca_<nível>` é o que se mexe (arqueiro, sino, balista); `testes/torres.gd` fotografa todas.
 O castelo (`forte_0` torre da chama, `forte_1` torre da frente, `forte_2` muralha) e o `circulo` também; são postos em
-campo por `cena3d.gd` (`PARTES_FORTE`) e não têm versão `_l`.
+campo por `cena3d.gd` (`PARTES_FORTE`) e não têm versão `_l`. Árvore seca, lápides, cruzes e pedras
+também são esculpidos; `arvores()` e `soltos()` dizem onde ficam.
+Os pinheiros são montados galho por galho em `testes/faz_pinheiros.gd`.
 As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.

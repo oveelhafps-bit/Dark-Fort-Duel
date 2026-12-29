@@ -22,9 +22,9 @@ var sol: DirectionalLight3D
 var fogo: OmniLight3D
 var ambiente: Environment
 var m_chao: ShaderMaterial
-var m_pedra: StandardMaterial3D
 var m_forte: ShaderMaterial
-var m_mata: StandardMaterial3D
+var m_mata: ShaderMaterial
+var m_solto: ShaderMaterial
 var m_chama: StandardMaterial3D
 var ceu: Sky
 var espelho: SubViewport
@@ -77,96 +77,6 @@ static func arvores() -> Array:
 
 # ---------- peças ----------
 
-## Bloco com as quinas chanfradas: é a quina que pega luz e tira a cara de papel.
-static func bloco(st: SurfaceTool, x: Transform3D, tam: Vector3, cor: Color, chanfro := 0.03) -> void:
-	var h := tam / 2.0
-	var b := minf(chanfro, minf(h.x, minf(h.y, h.z)) * 0.6)
-	var ponto := func(eixo: int, s: Vector3) -> Vector3:
-		var v := Vector3(s.x * (h.x - b), s.y * (h.y - b), s.z * (h.z - b))
-		v[eixo] = s[eixo] * h[eixo]
-		return v
-	var face := func(pts: Array, claro: float) -> void:
-		var n: Vector3 = (pts[1] - pts[0]).cross(pts[2] - pts[0])
-		var meio := Vector3.ZERO
-		for q in pts:
-			meio += q
-		if n.dot(meio) > 0.0:
-			pts.reverse()
-			n = -n
-		var normal := (x.basis * -n).normalized()
-		var ordem := [0, 1, 2] if pts.size() == 3 else [0, 1, 2, 0, 2, 3]
-		for i in ordem:
-			st.set_normal(normal)
-			st.set_color(Color(cor.r * claro, cor.g * claro, cor.b * claro))
-			st.add_vertex(x * pts[i])
-	for e in 3:
-		var u := (e + 1) % 3
-		var w := (e + 2) % 3
-		for s in [-1.0, 1.0]:
-			var q: Array = []
-			for par in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]:
-				var v := Vector3.ZERO
-				v[e] = s
-				v[u] = par[0]
-				v[w] = par[1]
-				q.append(ponto.call(e, v))
-			face.call(q, 1.0)
-			for s2 in [-1.0, 1.0]:
-				var a := Vector3.ZERO
-				a[e] = s
-				a[u] = s2
-				a[w] = -1.0
-				var c := a
-				c[w] = 1.0
-				face.call([ponto.call(e, a), ponto.call(e, c), ponto.call(u, c), ponto.call(u, a)], 1.18)
-	for sx in [-1.0, 1.0]:
-		for sy in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				var s := Vector3(sx, sy, sz)
-				face.call([ponto.call(0, s), ponto.call(1, s), ponto.call(2, s)], 1.25)
-
-
-## Torre redonda feita de fiadas de pedra, cada pedra um pouco diferente.
-## Pinheiro: tronco e camadas de galhos caídos, com neve nas pontas.
-static func _pinheiro() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var r := RandomNumberGenerator.new()
-	r.seed = 4
-	bloco(st, Transform3D(Basis(), Vector3(0, 0.35, 0)), Vector3(0.13, 0.8, 0.13), Color(0.13, 0.09, 0.07), 0.04)
-	var andares := 12
-	for k in andares:
-		var f := float(k) / (andares - 1)
-		var y := lerpf(0.42, 2.35, f)
-		var raio := lerpf(0.72, 0.10, pow(f, 0.85))
-		var n := int(lerpf(24, 8, f))
-		for i in n:
-			var a := TAU * (i + r.randf() * 0.6) / n + k * 0.7
-			var d := Vector3(cos(a), 0, sin(a))
-			var lado := Vector3(-d.z, 0, d.x)
-			var rr := raio * r.randf_range(0.78, 1.12)
-			var larg := lerpf(0.105, 0.045, f) * r.randf_range(0.8, 1.2)
-			var raiz := Vector3(0, y + 0.24, 0)
-			var meio := d * rr * 0.55 + Vector3(0, y + 0.10, 0)
-			var ponta := d * rr + Vector3(0, y - 0.13 - r.randf() * 0.07, 0)
-			var verde := Color(0.10, 0.23, 0.17).lightened(r.randf() * 0.07)
-			var gelo := Color(0.80, 0.86, 0.93)
-			var n1 := (d * 0.55 + Vector3.UP).normalized()
-			for tri in [[raiz, meio - lado * larg, meio + lado * larg], [meio - lado * larg, ponta, meio + lado * larg]]:
-				for q in tri:
-					var c := verde
-					if q == ponta:
-						c = verde.lerp(gelo, 0.3)
-					elif q == raiz:
-						c = verde.darkened(0.55)
-					else:
-						c = verde.lerp(gelo, maxf(r.randf_range(-0.7, 0.75), 0.0))
-					st.set_normal((n1 + (q - Vector3(0, y, 0)).normalized() * 0.5).normalized())
-					st.set_color(c)
-					st.add_vertex(q)
-	return st.commit()
-
-
 static func malha_chama() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -216,20 +126,11 @@ func _materiais() -> void:
 	m_forte.set_shader_parameter("claro", 0.55)
 	m_forte.set_shader_parameter("forca_contorno", 1.4)
 	m_forte.next_pass = B3.contorno()
-	m_pedra = StandardMaterial3D.new()
-	m_pedra.vertex_color_use_as_albedo = true
-	m_pedra.vertex_color_is_srgb = true
-	m_pedra.uv1_triplanar = true
-	m_pedra.uv1_world_triplanar = true
-	m_pedra.uv1_scale = Vector3.ONE * 0.9
-	m_pedra.normal_texture = load("res://arte/cena/grao_n.png")
-	m_pedra.roughness_texture = load("res://arte/cena/ruido.png")
-	m_pedra.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-	m_mata = StandardMaterial3D.new()
-	m_mata.vertex_color_use_as_albedo = true
-	m_mata.vertex_color_is_srgb = true
-	m_mata.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m_mata.roughness = 0.9
+	m_mata = B3.torre_material()
+	m_mata.set_shader_parameter("claro", 0.75)
+	m_mata.set_shader_parameter("neve", 0.5)
+	m_mata.set_shader_parameter("vento", 0.011)
+	m_solto = m_forte.duplicate()
 	m_chama = StandardMaterial3D.new()
 	m_chama.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m_chama.vertex_color_use_as_albedo = true
@@ -285,23 +186,21 @@ func _cenario() -> void:
 	chao.layers = 2
 	add_child(chao)
 	# Floresta
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = load("res://jogo/malhas3d.gd").pega("pinheiro")
+	# De longe basta a malha leve; perto da estrada vai a completa. Uma em cada dez é árvore seca
+	var grupos := {}
 	var lista := arvores()
-	mm.instance_count = lista.size()
 	for i in lista.size():
 		var a: Dictionary = lista[i]
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, a.g).scaled(Vector3.ONE * a.s), a.p))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	mi.material_override = m_mata
-	add_child(mi)
+		var px := Vector2(a.p.x, a.p.z) * 50.0 + Vector2(500, 360)
+		var perto: bool = px.x > -60 and px.x < 1010 and px.y > 60 and px.y < 720
+		var nome: String = "seca" if i % 10 == 7 else "pinheiro_%d" % (i % 3)
+		_junta(grupos, nome + ("" if perto else "_l"), Transform3D(Basis(Vector3.UP, a.g).scaled(Vector3.ONE * a.s), a.p))
+	_planta(grupos, m_mata, 1)
+	grupos = {}
+	for q in soltos():
+		_junta(grupos, q[0], q[1])
+	_planta(grupos, m_solto, 9)
 	var f := lugar3(D.FORTE)
-	var solto := MeshInstance3D.new()
-	solto.mesh = load("res://jogo/malhas3d.gd").pega("bases")
-	solto.material_override = m_pedra
-	add_child(solto)
 	for q in PARTES_FORTE:
 		_esculpido(q[0], f + q[1], 0.0)
 	for i in D.LUGARES.size():
@@ -335,15 +234,37 @@ func _esculpido(nome: String, p: Vector3, giro: float) -> void:
 	add_child(i)
 
 
-static func faz_bases(st: SurfaceTool) -> void:
+static func _junta(grupos: Dictionary, nome: String, x: Transform3D) -> void:
+	if not grupos.has(nome):
+		grupos[nome] = []
+	grupos[nome].append(x)
+
+
+## Um desenho por tipo de peça, com todas as cópias juntas.
+func _planta(grupos: Dictionary, mat: Material, camadas: int) -> void:
+	for nome in grupos:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = B3.malha(nome)
+		mm.instance_count = grupos[nome].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, grupos[nome][i])
+		var no := MultiMeshInstance3D.new()
+		no.multimesh = mm
+		no.material_override = mat
+		no.layers = camadas
+		add_child(no)
+
+
+## Lápides, cruzes e pedras: nome da peça e lugar. O sorteio é sempre o mesmo.
+static func soltos() -> Array:
+	var feitos: Array = []
 	var r := RandomNumberGenerator.new()
 	r.seed = 12
-	# Gasta os sorteios dos círculos antigos, para as lápides ficarem onde sempre estiveram
+	# Gasta sorteios antigos, para tudo ficar onde sempre esteve
 	for i in D.LUGARES.size() * 14 * 3:
 		r.randf()
-	# Pedras soltas, lápides e cruzes
-	var postas := 0
-	while postas < 46:
+	while feitos.size() < 46:
 		var px := Vector2(r.randf_range(-200, 1000), r.randf_range(70, 760))
 		var perto := 999.0
 		for i in range(1, D.CAMINHO.size()):
@@ -353,20 +274,28 @@ static func faz_bases(st: SurfaceTool) -> void:
 			ruim = ruim or l.distance_to(px) < 50
 		if ruim:
 			continue
-		postas += 1
-		var p := lugar3(px)
+		var n := feitos.size() + 1
 		var giro := Basis(Vector3.UP, r.randf_range(-0.5, 0.5)) * Basis(Vector3.RIGHT, r.randf_range(-0.18, 0.12))
-		var cor := Color("77757a").darkened(r.randf() * 0.35)
-		if postas % 3 == 0:
-			bloco(st, Transform3D(giro, p + Vector3(0, 0.2, 0)), Vector3(0.26, 0.46, 0.09), cor, 0.05)
-			bloco(st, Transform3D(giro, p + Vector3(0, 0.44, 0)), Vector3(0.2, 0.06, 0.1), Color(0.9, 0.93, 0.98), 0.03)
-		elif postas % 7 == 0:
-			bloco(st, Transform3D(giro, p + Vector3(0, 0.3, 0)), Vector3(0.08, 0.66, 0.08), Color("4a3a2e"))
-			bloco(st, Transform3D(giro, p + Vector3(0, 0.42, 0)), Vector3(0.36, 0.08, 0.07), Color("4a3a2e"))
+		r.randf()
+		var nome := "pedra_%d" % (n % 3)
+		var tam := 1.15
+		if n % 3 == 0:
+			nome = "lapide_%d" % (n / 3 % 3)
+			tam = 1.25
+		elif n % 7 == 0:
+			nome = "cruz_%d" % (n / 7 % 2)
+			tam = 1.25
 		else:
+			tam = 0.0
 			for k in 1 + r.randi() % 3:
 				var e := r.randf_range(0.1, 0.3)
-				bloco(st, Transform3D(Basis(Vector3(r.randf(), r.randf(), r.randf()).normalized(), r.randf() * 3.0), p + Vector3(r.randf() * 0.4, e * 0.25, r.randf() * 0.3)), Vector3(e * 1.4, e, e), cor, e * 0.3)
+				for j in 6:
+					r.randf()
+				tam = maxf(tam, e)
+			tam = 0.55 + tam * 2.2
+			giro = Basis(Vector3.UP, n * 1.7)
+		feitos.append([nome, Transform3D(giro.scaled(Vector3.ONE * tam), lugar3(px))])
+	return feitos
 
 
 func _efeitos() -> void:
@@ -447,13 +376,8 @@ func aplica(n: int) -> void:
 	camada = n
 	m_chao.set_shader_parameter("camada", n)
 	m_forte.set_shader_parameter("camada", n + 1)
-	m_pedra.normal_enabled = n >= 2
-	m_pedra.normal_scale = 0.9
-	m_pedra.roughness = 1.0
-	m_pedra.vertex_color_use_as_albedo = n >= 1
-	m_pedra.albedo_color = Color.WHITE if n >= 1 else Color("8d8a8c")
-	m_mata.vertex_color_use_as_albedo = n >= 1
-	m_mata.albedo_color = Color.WHITE if n >= 1 else Color("2f6b45")
+	m_mata.set_shader_parameter("camada", n + 1)
+	m_solto.set_shader_parameter("camada", n + 1)
 	# 5. Céu: antes dele, luz branca de meio-dia sem graça
 	ambiente.sky = ceu if n >= 5 else null
 	ambiente.background_mode = Environment.BG_SKY if n >= 5 else Environment.BG_COLOR
@@ -470,9 +394,6 @@ func aplica(n: int) -> void:
 	sol.shadow_enabled = n >= 6
 	# 7. Espelho
 	espelho.render_target_update_mode = SubViewport.UPDATE_ALWAYS if n >= 7 else SubViewport.UPDATE_DISABLED
-	# 8. A luz atravessa os galhos
-	m_mata.backlight_enabled = n >= 8
-	m_mata.backlight = Color(0.12, 0.10, 0.05)
 	# 9. Partículas
 	for p in particulas:
 		p.emitting = n >= 9
