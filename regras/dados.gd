@@ -107,8 +107,23 @@ const INIMIGOS := {
 	"fantasma": {"nome": "Fantasma", "vida": 62.0, "vel": 60.0, "armadura": 0.0, "ouro": 10, "almas": 4, "chama": 1, "golpe": 0.0, "ar": false},
 	"bruxa": {"nome": "Bruxa", "vida": 95.0, "vel": 44.0, "armadura": 0.0, "ouro": 16, "almas": 6, "chama": 2, "golpe": 8.0, "ar": false},
 	"dragao": {"nome": "Dragão de Ossos", "vida": 560.0, "vel": 21.0, "armadura": 0.1, "ouro": 120, "almas": 20, "chama": 10, "golpe": 0.0, "ar": true},
+	# Cada rival entra em pessoa na última onda do duelo dele. "poder" é o mesmo do menu; "cada", de quantos em quantos segundos
+	"escudeiro": {"nome": "Escudeiro", "vida": 620.0, "vel": 36.0, "armadura": 0.3, "ouro": 120, "almas": 20, "chama": 10, "golpe": 35.0, "ar": false, "poder": "guarda", "cada": 9.0},
+	"monge": {"nome": "Monge Cego", "vida": 640.0, "vel": 36.0, "armadura": 0.1, "ouro": 120, "almas": 20, "chama": 10, "golpe": 30.0, "ar": false, "poder": "cego", "cada": 12.0},
+	"barao": {"nome": "Barão Negro", "vida": 680.0, "vel": 32.0, "armadura": 0.5, "ouro": 120, "almas": 20, "chama": 10, "golpe": 60.0, "ar": false, "poder": "imposto", "cada": 10.0},
+	"irmas": {"nome": "Irmãs do Poço", "vida": 380.0, "vel": 38.0, "armadura": 0.0, "ouro": 60, "almas": 10, "chama": 5, "golpe": 20.0, "ar": false, "poder": "choro", "cada": 9.0, "quantos": 2},
+	"carrasco": {"nome": "Carrasco", "vida": 780.0, "vel": 34.0, "armadura": 0.25, "ouro": 120, "almas": 20, "chama": 10, "golpe": 50.0, "ar": false, "poder": "machado", "cada": 10.0},
+	"rainha": {"nome": "Rainha Pálida", "vida": 720.0, "vel": 36.0, "armadura": 0.15, "ouro": 120, "almas": 20, "chama": 10, "golpe": 40.0, "ar": false, "poder": "gelo", "cada": 10.0},
+	"bispo": {"nome": "Bispo de Ferro", "vida": 720.0, "vel": 33.0, "armadura": 0.45, "ouro": 120, "almas": 20, "chama": 10, "golpe": 35.0, "ar": false, "poder": "ferro", "cada": 12.0},
+	"senhor": {"nome": "Senhor dos Cães", "vida": 760.0, "vel": 38.0, "armadura": 0.2, "ouro": 120, "almas": 20, "chama": 10, "golpe": 45.0, "ar": false, "poder": "caes", "cada": 10.0},
+	"viuva": {"nome": "Viúva Cinzenta", "vida": 600.0, "vel": 40.0, "armadura": 0.1, "ouro": 120, "almas": 20, "chama": 10, "golpe": 40.0, "ar": false, "poder": "teia", "cada": 11.0},
+	"afogado": {"nome": "Rei Afogado", "vida": 860.0, "vel": 33.0, "armadura": 0.25, "ouro": 120, "almas": 20, "chama": 10, "golpe": 50.0, "ar": false, "poder": "mare", "cada": 12.0},
 }
-const CHEFES := ["rei", "dragao"]
+## Na ordem de NOMES_RIVAIS
+const RIVAIS_EM_CAMPO := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
+const CHEFES := ["rei", "dragao", "escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
+## Quem o chefe chama nasce ao lado dele
+const CHEFE_CHAMA := {"guarda": ["esqueleto", 3], "caes": ["cao", 4]}
 const VIDA_POR_ONDA := 1.14
 
 const COVEIRO_ESPERA := 4.0
@@ -185,6 +200,19 @@ const ONDAS := [
 	],
 ]
 const TOTAL_ONDAS := 10
+## A tropa de cada rival: troca estas ondas do mapa (a primeira é 0). O "rei" vira o próprio rival.
+const TROPAS := [
+	{2: [["esqueleto", 13, 0.75, 0.0]], 8: [["cavaleiro", 6, 1.8, 0.0], ["esqueleto", 12, 0.7, 3.0]], 9: [["esqueleto", 14, 0.9, 0.0], ["rei", 1, 1.0, 4.0]]},
+	{3: [["fantasma", 5, 1.4, 0.0]], 5: [["fantasma", 8, 1.2, 0.0]], 8: [["fantasma", 8, 1.1, 0.0], ["coveiro", 3, 3.0, 2.0], ["cavaleiro", 3, 2.0, 6.0]], 9: [["fantasma", 7, 1.2, 0.0], ["rei", 1, 1.0, 4.0], ["esqueleto", 7, 1.0, 8.0]]},
+	{3: [["cavaleiro", 3, 2.4, 0.0]], 5: [["cavaleiro", 4, 2.0, 0.0], ["cao", 4, 0.8, 4.0]], 8: [["cavaleiro", 8, 1.7, 0.0]], 9: [["cavaleiro", 4, 2.0, 0.0], ["rei", 1, 1.0, 4.0], ["corvo", 5, 1.2, 8.0]]},
+	{3: [["esqueleto", 8, 0.9, 0.0], ["bruxa", 1, 1.0, 4.0]], 5: [["cavaleiro", 3, 2.0, 0.0], ["bruxa", 2, 3.0, 2.0]], 8: [["fantasma", 7, 1.2, 0.0], ["bruxa", 3, 3.0, 2.0], ["cavaleiro", 3, 2.0, 4.0]], 9: [["esqueleto", 10, 1.0, 0.0], ["rei", 1, 2.5, 4.0], ["bruxa", 2, 4.0, 7.0]]},
+	{5: [["cavaleiro", 3, 2.0, 0.0], ["inchado", 2, 3.0, 3.0]], 8: [["cavaleiro", 6, 1.8, 0.0], ["inchado", 3, 3.0, 3.0]], 9: [["cavaleiro", 4, 2.0, 0.0], ["rei", 1, 1.0, 4.0], ["cao", 7, 0.7, 9.0]]},
+	{3: [["fantasma", 6, 1.4, 0.0]], 5: [["fantasma", 9, 1.1, 0.0]], 8: [["fantasma", 9, 1.0, 0.0], ["bruxa", 2, 4.0, 2.0], ["cavaleiro", 3, 2.0, 5.0]], 9: [["fantasma", 8, 1.1, 0.0], ["rei", 1, 1.0, 4.0], ["corvo", 5, 1.2, 8.0]]},
+	{3: [["cavaleiro", 3, 2.4, 0.0], ["esqueleto", 4, 1.0, 3.0]], 5: [["cavaleiro", 4, 2.0, 0.0], ["bruxa", 1, 1.0, 3.0]], 8: [["cavaleiro", 7, 1.7, 0.0], ["bruxa", 2, 4.0, 3.0]], 9: [["cavaleiro", 5, 2.0, 0.0], ["rei", 1, 1.0, 4.0], ["esqueleto", 8, 1.0, 8.0]]},
+	{3: [["cao", 11, 0.7, 0.0]], 5: [["cao", 11, 0.6, 0.0], ["inchado", 2, 3.0, 3.0]], 8: [["cao", 15, 0.55, 0.0], ["cavaleiro", 4, 1.8, 3.0]], 9: [["cao", 10, 0.7, 0.0], ["rei", 1, 1.0, 4.0], ["cao", 9, 0.7, 10.0]]},
+	{3: [["corvo", 6, 1.2, 0.0]], 5: [["corvo", 6, 1.2, 0.0], ["coveiro", 2, 3.0, 2.0]], 8: [["corvo", 7, 1.0, 0.0], ["cavaleiro", 4, 1.8, 3.0]], 9: [["corvo", 5, 1.2, 0.0], ["rei", 1, 1.0, 4.0], ["esqueleto", 7, 1.0, 8.0]]},
+	{3: [["inchado", 2, 3.0, 0.0], ["esqueleto", 6, 1.0, 1.0]], 5: [["inchado", 3, 2.5, 0.0], ["coveiro", 2, 3.0, 2.0]], 8: [["inchado", 5, 2.2, 0.0], ["fantasma", 7, 1.2, 3.0]], 9: [["inchado", 3, 2.5, 0.0], ["rei", 1, 1.0, 4.0], ["coveiro", 3, 3.0, 7.0]]},
+]
 
 ## O que as almas compram: monstros no caminho do rival.
 const ENVIOS := [
@@ -257,7 +285,7 @@ const ESCADA := [
 	{"pensa": 2.5, "ouro": 0.77, "envia": 0.50, "mira": 0.30, "forja": 3},
 	{"pensa": 2.3, "ouro": 0.70, "envia": 0.55, "mira": 0.35, "forja": 5},
 	{"pensa": 2.0, "ouro": 0.82, "envia": 0.65, "mira": 0.50, "forja": 7},
-	{"pensa": 1.8, "ouro": 0.84, "envia": 0.70, "mira": 0.50, "forja": 8},
+	{"pensa": 1.9, "ouro": 0.78, "envia": 0.60, "mira": 0.40, "forja": 7},
 	{"pensa": 1.6, "ouro": 0.85, "envia": 0.80, "mira": 0.55, "forja": 9},
 ]
 
@@ -294,7 +322,8 @@ static func rival_do_duelo(n: int) -> Dictionary:
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
-		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "poder": PODERES[(n - 1) % nomes].id}
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "poder": PODERES[(n - 1) % nomes].id,
+		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 
 ## Cada duelo é num campo; depois do último, começa de novo.

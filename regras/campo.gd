@@ -237,6 +237,8 @@ func nascer(tipo: String, enviado: bool, prog := 0.0, parte := 1.0) -> Inimigo:
 	e.antes = e.pos
 	e.relogio = D.FANTASMA_VISTO if tipo == "fantasma" else 4.0
 	inimigos.append(e)
+	if d.has("poder"):
+		eventos.append({"e": "chefe", "tipo": tipo, "p": e.pos})
 	return e
 
 
@@ -273,7 +275,7 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 		almas += D.INIMIGOS[e.tipo].almas
 	ev.ouro = int(round(ganho))
 	ouro += ev.ouro
-	if not e.ar and not e.tipo in ["rei", "inchado", "fantasma"]:
+	if not e.ar and not D.CHEFES.has(e.tipo) and not e.tipo in ["inchado", "fantasma"]:
 		corpos.append({"p": e.pos, "prog": e.prog, "t": D.CORPO_DURA})
 
 
@@ -312,7 +314,7 @@ func _anda_inimigos(dt: float) -> void:
 		var fator := 1.0
 		if e.lento_tempo > 0.0:
 			e.lento_tempo -= dt
-			fator = 1.0 - e.lento * (0.5 if e.tipo == "rei" else 1.0)
+			fator = 1.0 - e.lento * (0.5 if D.CHEFES.has(e.tipo) and not e.ar else 1.0)
 		if feitico.has("mare"):
 			fator *= D.poder("mare").vale
 		if not e.ar:
@@ -326,7 +328,7 @@ func _anda_inimigos(dt: float) -> void:
 		if not e.ar and e.tipo != "fantasma" and heroi.volta <= 0.0 and heroi.segurando < D.HEROI.segura \
 				and e.pos.distance_to(heroi.pos) <= D.HEROI.raio:
 			e.preso = true
-			heroi.segurando += 2 if e.tipo == "rei" else 1
+			heroi.segurando += 2 if D.CHEFES.has(e.tipo) else 1
 			heroi.vida -= d.golpe * dt
 		match e.tipo:
 			"coveiro": _coveiro(e, dt)
@@ -334,6 +336,9 @@ func _anda_inimigos(dt: float) -> void:
 			"fantasma": _fantasma(e, dt)
 			"bruxa": _bruxa(e, dt)
 			"dragao": _dragao(e, dt)
+			_:
+				if d.has("poder"):
+					_rival_em_campo(e, dt)
 		if e.parado > 0.0:
 			e.parado -= dt
 			continue
@@ -374,6 +379,17 @@ func _rei(e: Inimigo, dt: float) -> void:
 	for i in torres.size():
 		if torres[i] != null and lugares[i].distance_to(e.pos) <= D.REI_RAIO:
 			torres[i].apagada = D.REI_APAGA
+
+
+## O rival em pessoa: anuncia o golpe dele e solta. Se cair antes, o golpe não vem.
+func _rival_em_campo(e: Inimigo, dt: float) -> void:
+	e.relogio -= dt
+	if e.relogio > 0.0:
+		return
+	var d: Dictionary = D.INIMIGOS[e.tipo]
+	e.relogio = d.cada
+	poder_vem.append({"id": d.poder, "t": D.PODER_AVISO, "dono": weakref(null), "de": e})
+	eventos.append({"e": "vem_poder", "id": d.poder, "p": e.pos, "chefe": e.tipo})
 
 
 func _fantasma(e: Inimigo, dt: float) -> void:
@@ -424,9 +440,19 @@ func avisa_poder(id: String, dono) -> void:
 	eventos.append({"e": "vem_poder", "id": id, "p": heroi.pos})
 
 
-func _sofre_poder(id: String, dono) -> void:
+func _sofre_poder(id: String, dono, de: Inimigo = null) -> void:
 	var d := D.poder(id)
 	var ev := {"e": "poder", "id": id, "p": forte}
+	if de != null:
+		ev.de = de.pos
+		if D.CHEFE_CHAMA.has(id):
+			# Os chamados nascem em volta dele e não pagam ouro
+			var chama_quem: Array = D.CHEFE_CHAMA[id]
+			for k in chama_quem[1]:
+				nascer(chama_quem[0], false, maxf(de.prog - 20.0 - k * 22.0, 0.0)).erguido = true
+			ev.p = de.pos
+			eventos.append(ev)
+			return
 	match id:
 		"guarda":
 			por_na_fila("esqueleto", 4, 0.7, 0.0, true)
@@ -606,7 +632,9 @@ func anda(dt: float) -> void:
 	for v in poder_vem:
 		v.t -= dt
 		if v.t <= 0.0:
-			_sofre_poder(v.id, v.dono.get_ref())
+			var de: Inimigo = v.get("de")
+			if de == null or not de.morto:
+				_sofre_poder(v.id, v.dono.get_ref(), de)
 	poder_vem = poder_vem.filter(func(v): return v.t > 0.0)
 	for k in brasas.keys():
 		brasas[k].t -= dt

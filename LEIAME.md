@@ -9,7 +9,7 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 - Segure 10 ondas sem deixar a chama apagar. Quem apagar primeiro perde; se as duas resistirem, vence a chama maior.
 - Matar rende ouro (torres) e almas (monstros mandados para o rival).
 - A última melhoria de cada torre é uma escolha entre dois caminhos (`CAMINHOS` em `regras/dados.gd`; `D.num()` devolve o número que vale). As cartas são `arte/menu/caminho_<torre>_<0 ou 1>.jpg`; a cor é `COR_CAMINHO` em `jogo/partida3d.gd`. `testes/caminhos.gd` compara a força dos dois e `testes/fotos_caminhos.gd` fotografa os doze atirando.
-- Seis torres, sete tipos de ataque (quatro por mapa) e dois chefes: Rei Sem Rosto e Dragão de Ossos (voa).
+- Seis torres, sete tipos de ataque (quatro por mapa) e chefes: cada um dos dez rivais entra em pessoa na última onda do duelo dele; o Rei Sem Rosto e o Dragão de Ossos ficam para o online e o campo do rival (voa).
 - Cada rival da escada tem um golpe só dele (`PODERES`, em `regras/dados.gd`), avisado 2 segundos antes.
 - Três missões por dia, iguais para todos, pagas em cinzas (`regras/missoes.gd`).
 - O herói anda até onde você tocar, segura até 2 inimigos na estrada e tem 2 poderes.

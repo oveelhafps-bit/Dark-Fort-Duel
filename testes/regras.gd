@@ -128,6 +128,46 @@ func _novidades() -> void:
 		confere(q.nome + " passa", a.feitico.is_empty())
 
 
+## O rival entra em pessoa na última onda, com o poder que o menu anuncia.
+func _rivais_em_campo() -> void:
+	for n in range(1, 11):
+		var r := D.rival_do_duelo(n)
+		var i: Dictionary = D.INIMIGOS[r.chefe]
+		confere("chefe do duelo %d é %s com o poder dele" % [n, r.nome], i.nome == r.nome and i.poder == r.poder and D.CHEFES.has(r.chefe))
+		var d := Duelo.new(r.mapa)
+		d.poe_rival(1, r, 5)
+		d.rivais[1] = null
+		confere("ondas do duelo %d" % n, d.ondas.size() == D.TOTAL_ONDAS and d.ondas.all(func(o): return not o.is_empty()) and d.ondas[9].any(func(g): return D.CHEFES.has(g[0])))
+		d.onda = 9
+		d.passo = int((D.PRIMEIRA_ONDA + 9 * D.ENTRE_ONDAS) / D.PASSO)
+		for c in d.campos:
+			c.chama = 9999
+			c.heroi.volta = 9999.0
+			c.tempo = d.passo * D.PASSO
+		var viu := {}
+		for q in 30 * 14:
+			d.anda()
+			for l in 2:
+				for ev in d.campos[l].eventos:
+					viu["%d_%s_%s" % [l, ev.e, ev.get("id", "")]] = true
+				d.campos[l].eventos.clear()
+		confere("%s em campo e usando %s" % [r.nome, r.poder], d.campos[0].inimigos.filter(func(e): return e.tipo == r.chefe).size() == i.get("quantos", 1) and viu.has("0_poder_" + r.poder))
+		confere("no campo de %s não vem ele mesmo" % r.nome, not d.campos[1].inimigos.any(func(e): return e.tipo == r.chefe) and d.campos[1].inimigos.any(func(e): return D.CHEFES.has(e.tipo)))
+		confere("em campo, não manda o golpe do castelo", not d.manda(1, {"o": "poder"}))
+	# Derrubar a tempo cancela o golpe
+	var c := Campo.new()
+	c.heroi.volta = 9999.0
+	var e = c.nascer("rainha", false, 100.0)
+	e.relogio = 0.0
+	c.anda(D.PASSO)
+	confere("o golpe é anunciado", c.poder_vem.size() == 1)
+	c.ferir(e, 99999.0, true)
+	c.eventos.clear()
+	for q in 90:
+		c.anda(D.PASSO)
+	confere("derrubar o rival cancela o golpe", not c.eventos.any(func(x): return x.e == "poder"))
+
+
 ## Cada caminho faz o que a carta promete.
 func _caminhos() -> void:
 	var monta := func(tipo: String, qual: int) -> Campo:
@@ -350,6 +390,7 @@ func _init() -> void:
 
 	_novidades()
 	_caminhos()
+	_rivais_em_campo()
 	_missoes()
 
 	# Herói segura dois e deixa o terceiro passar; cai e volta

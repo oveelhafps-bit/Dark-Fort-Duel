@@ -73,6 +73,9 @@ var efeitos: Array[Dictionary] = []
 var tremor := 0.0
 var aviso := ""
 var aviso_t := 0.0
+## A faixa do rival entrando em campo: quem é e quanto tempo falta para sumir
+var entrada := {}
+const ENTRADA_DURA := 4.0
 var espada_t := 0.0
 var heroi_lado := 1.0
 var em_pe := false
@@ -187,8 +190,7 @@ func comeca(n: int) -> void:
 	dadas.clear()
 	_avisa(("" if numero == 1 else D.MAPAS[rival.mapa].nome + ": ") + "toque num círculo de pedra e construa uma torre", 5.0)
 	aviso = aviso[0].to_upper() + aviso.substr(1)
-	if numero > 1 and D.INIMIGOS[D.chefe(rival.mapa)].ar:
-		_avisa("%s. O chefe daqui é o %s, e ele voa!" % [D.MAPAS[rival.mapa].nome, D.INIMIGOS[D.chefe(rival.mapa)].nome], 5.0)
+	cena.traz_chefe(rival.chefe)  # carrega já, para não engasgar na última onda
 
 
 # ---------- online ----------
@@ -349,6 +351,7 @@ func _limpa() -> void:
 	cena.limpa()
 	aviso = ""
 	aviso_t = 0.0
+	entrada = {}
 
 
 ## Troca o campo na tela. Só muda o que se vê: os dois continuam lutando.
@@ -390,6 +393,10 @@ func _process(dt: float) -> void:
 		entrou = t
 	espada_t = maxf(espada_t - dt * 4.0, 0.0)
 	aviso_t = maxf(aviso_t - dt, 0.0)
+	if not entrada.is_empty():
+		entrada.t -= dt
+		if entrada.t <= 0.0:
+			entrada = {}
 	tremor = maxf(tremor - dt * 14.0, 0.0)
 	ferida = maxf(ferida - dt * 1.5, 0.0)
 	alarme = maxf(alarme - dt, 0.0)
@@ -565,7 +572,17 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 			_avisa("O Rei apagou suas torres!")
 		"dragao":
 			_avisa("O Dragão apagou suas torres!" if ev.onde.size() > 1 else "O Dragão apagou uma torre!")
+		"chefe":
+			if entrada.is_empty():
+				entrada = {"tipo": ev.tipo, "t": ENTRADA_DURA}
+				aviso_t = 0.0
+				som.toca("rei", 0.0)
+				tremor = 8.0
+				if vendo == 0:
+					_efeito("praga", ev.p, 1.2, {"raio": 2.6, "cor": Partida3D.COR_RIVAL[ev.tipo]})
 		"vem_poder":
+			if ev.has("chefe"):
+				entrada = {}
 			_avisa(D.poder(ev.id).aviso, 2.6)
 			som.toca("feitico", 0.0)
 		"poder":
@@ -577,8 +594,10 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 			if duelo.campos[0].poder_vem.is_empty():  # o aviso do golpe do rival manda mais
 				_avisa("O rival mandou: " + D.ENVIOS[ev.qual].nome)
 		"onda":
-			_avisa("Onda %d" % duelo.onda if duelo.onda < D.TOTAL_ONDAS else "Última onda: %s!" % D.INIMIGOS[D.chefe(duelo.mapa)].nome, 2.5)
-			for g in D.ONDAS[duelo.mapa][duelo.onda - 1]:
+			_avisa("Onda %d" % duelo.onda if duelo.onda < D.TOTAL_ONDAS else "Última onda: %s!" % D.INIMIGOS[duelo.chefe_de(0)].nome, 2.5)
+			for g in duelo.ondas[duelo.onda - 1]:
+				if D.CHEFES.has(g[0]) and duelo.chefe_de(0) != g[0]:
+					continue
 				if APRESENTA.has(g[0]) and not progresso.vistos.has(g[0]):
 					progresso.vistos.append(g[0])
 					progresso.guarda()
@@ -590,6 +609,8 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 ## O golpe do rival visto no campo.
 func _mostra_poder(ev: Dictionary) -> void:
 	tremor = maxf(tremor, 4.0)
+	if ev.has("de"):
+		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": Partida3D.COR_RIVAL[duelo.chefe_de(0)]})
 	match ev.id:
 		"machado":
 			_efeito("machado", ev.p, 0.7)
@@ -604,7 +625,7 @@ func _mostra_poder(ev: Dictionary) -> void:
 		"imposto":
 			_efeito("praga", ev.p, 0.9, {"raio": 2.2, "cor": Color(1.0, 0.8, 0.3)})
 		"guarda", "caes":
-			_efeito("praga", duelo.campos[0].ponto(60.0), 0.9, {"raio": 1.8, "cor": Color(0.7, 0.35, 1.0)})
+			_efeito("praga", ev.p if ev.has("de") else duelo.campos[0].ponto(60.0), 0.9, {"raio": 1.8, "cor": Color(0.7, 0.35, 1.0)})
 		"ferro", "mare":
 			for e in duelo.campos[0].inimigos:
 				_efeito("praga", e.pos, 0.6, {"raio": 0.8, "cor": Color(1.0, 0.8, 0.4) if ev.id == "ferro" else Color(0.3, 0.8, 1.0)})
@@ -634,9 +655,14 @@ func _desenha_mundo() -> void:
 	var c := duelo.campos[vendo]
 	var meio: float = clampf(acumulado / D.PASSO, 0.0, 1.0)
 	for e in c.inimigos:
-		if e.vida < e.vida_max and not e.sumido:
+		if (e.vida < e.vida_max or Partida3D.COR_RIVAL.has(e.tipo)) and not e.sumido:
 			var p := _p_px(e.antes.lerp(e.pos, meio) + cena.desvio.get(e.id, Vector2.ZERO), Partida3D.B.CORPOS[e.tipo].alto)
-			A.barra(mundo, p, 64.0 if D.CHEFES.has(e.tipo) else 30.0, e.vida / e.vida_max, (cena.cor_enviado if vendo == 1 else Color("b06cff")) if e.enviado else Color("e2523c"))
+			if Partida3D.COR_RIVAL.has(e.tipo):
+				p.y = maxf(p.y, 98.0 + topo)  # no alto do mapa o nome não some atrás do painel
+			if Partida3D.COR_RIVAL.has(e.tipo) and e == c.inimigos.filter(func(x): return x.tipo == e.tipo)[0]:
+				mundo.draw_string_outline(f_forte, p + Vector2(-110, -8), D.INIMIGOS[e.tipo].nome, HORIZONTAL_ALIGNMENT_CENTER, 220, 22, 7, Color(0.03, 0.015, 0.03, 0.9))
+				mundo.draw_string(f_forte, p + Vector2(-110, -8), D.INIMIGOS[e.tipo].nome, HORIZONTAL_ALIGNMENT_CENTER, 220, 22, Partida3D.COR_RIVAL[e.tipo].lightened(0.7))
+			A.barra(mundo, p, (96.0 if Partida3D.COR_RIVAL.has(e.tipo) else 64.0) if D.CHEFES.has(e.tipo) else 30.0, e.vida / e.vida_max, (cena.cor_enviado if vendo == 1 else Color("b06cff")) if e.enviado else Color("e2523c"))
 	var h := c.heroi
 	if h.volta <= 0.0:
 		A.barra(mundo, _p_px(h.antes.lerp(h.pos, meio), 2.15), 42, h.vida / c.heroi_max(), Color("66d17a"))
@@ -714,8 +740,9 @@ func _desenha_hud() -> void:
 	var vem := ""
 	if duelo.onda < D.TOTAL_ONDAS:
 		var nomes := []
-		for g in D.ONDAS[duelo.mapa][duelo.onda]:
-			nomes.append("%s x%d" % [D.INIMIGOS[g[0]].nome, g[1]] if g[1] > 1 else D.INIMIGOS[g[0]].nome)
+		for g in duelo.ondas[duelo.onda]:
+			var quem: String = duelo.chefe_de(0) if D.CHEFES.has(g[0]) else g[0]
+			nomes.append("%s x%d" % [D.INIMIGOS[quem].nome, g[1]] if g[1] > 1 else D.INIMIGOS[quem].nome)
 		vem = "%d s: %s" % [ceili(falta), ", ".join(nomes)]
 	var larg_o := maxf(168.0, f_forte.get_string_size(vem, HORIZONTAL_ALIGNMENT_LEFT, -1, _cabe(vem, f_forte, 22, 430)).x + 40.0)
 	var r_onda := Rect2(640 - larg_o / 2.0, 8 + topo, larg_o, 66 if vem != "" else 38)
@@ -742,6 +769,8 @@ func _desenha_hud() -> void:
 	_desenha_poderes(c)
 	if mirando:
 		_meio_contornado(Vector2(640, 108 + topo), "Toque na estrada para erguer a muralha", 24, A.FOGO_CLARO)
+	elif not entrada.is_empty():
+		_desenha_entrada()
 	elif aviso_t > 0.0:
 		var desce := 46.0 if vendo == 1 else 0.0
 		var cor := PAPEL
@@ -841,6 +870,20 @@ func _meio_contornado(p: Vector2, s: String, tam: int, cor: Color) -> void:
 	_meio(p, s, tam, cor, f_forte)
 
 
+## O rival entra em campo: retrato, nome e o golpe que ele usa.
+func _desenha_entrada() -> void:
+	var d: Dictionary = D.INIMIGOS[entrada.tipo]
+	var a := minf(minf((ENTRADA_DURA - entrada.t) * 4.0, entrada.t * 2.5), 1.0)
+	var cor: Color = Partida3D.COR_RIVAL[entrada.tipo]
+	var texto: String = FALA_CHEFE[entrada.tipo]
+	var larg := maxf(f_forte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x, f_forte.get_string_size(d.nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x) + 134.0
+	var r := Rect2(640 - larg / 2.0, 84 + topo + (46.0 if vendo == 1 else 0.0) - 14.0 * (1.0 - a), larg, 96)
+	_vidro(r, 26, Color(cor, 0.85 * a), a, Color(0.055, 0.05, 0.085, 0.86))
+	_rosto(Rect2(r.position + Vector2(8, 8), Vector2(80, 80)), 20.0, D.RIVAIS_EM_CAMPO.find(entrada.tipo) + 1, Color(1, 1, 1, a))
+	_texto(r.position + Vector2(106, 45), d.nome, 36, Color(cor.lightened(0.45), a), f_forte)
+	_texto(r.position + Vector2(106, 77), texto, 24, Color(PAPEL, a), f_forte)
+
+
 func _desenha_rival() -> void:
 	var pulo: float = contas.rival.pulo if contas.has("rival") else 0.0
 	var r := R_RIVAL
@@ -854,6 +897,12 @@ func _desenha_rival() -> void:
 	_texto(r.position + Vector2(244, 34 + 3.0 * pulo), str(duelo.campos[1].chama), 25 + int(10.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
 
 
+const FALA_CHEFE := {
+	"escudeiro": "Entrou em campo e chama esqueletos", "monge": "Entrou em campo e escurece as torres", "barao": "Entrou em campo e rouba seu ouro",
+	"irmas": "Entraram em campo e curam os monstros", "carrasco": "Entrou em campo e fere o Guardião", "rainha": "Entrou em campo e congela torres",
+	"bispo": "Entrou em campo e protege os monstros", "senhor": "Entrou em campo e solta os cães", "viuva": "Entrou em campo e prende o Guardião",
+	"afogado": "Entrou em campo e apressa os monstros",
+}
 ## O que contar na primeira vez que cada monstro aparece
 const APRESENTA := {
 	"cao": "corre muito. O Sino deixa lento", "corvo": "voa. Arqueiros, Balista e Obelisco acertam",

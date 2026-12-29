@@ -16,6 +16,16 @@ const CORPOS := {
 	"fantasma": {"esc": 1.5, "alto": 2.2, "pescoco": Vector3(0, 0.84, 0.02), "ombro": Vector3(0.18, 0.76, 0.04), "passo": 0.0},
 	"bruxa": {"esc": 1.5, "alto": 2.35, "pescoco": Vector3(0, 0.86, 0.02), "ombro": Vector3(0.16, 0.74, 0.04), "passo": 0.0},
 	"dragao": {"esc": 1.9, "alto": 3.1, "passo": 0.0},
+	"escudeiro": {"esc": 2.40, "alto": 3.54, "pescoco": Vector3(0, 0.93, 0.03), "ombro": Vector3(0.25, 0.85, 0.03), "quadril": Vector3(0.085, 0.44, 0), "joelho": 0.20, "passo": 0.5},
+	"monge": {"esc": 2.46, "alto": 3.66, "pescoco": Vector3(0, 0.92, 0.03), "ombro": Vector3(0.235, 0.82, 0.05), "passo": 0.0},
+	"barao": {"esc": 2.52, "alto": 4.14, "pescoco": Vector3(0, 0.95, 0.02), "ombro": Vector3(0.28, 0.85, 0.03), "quadril": Vector3(0.10, 0.44, 0), "joelho": 0.20, "passo": 0.45},
+	"irmas": {"esc": 2.40, "alto": 3.47, "pescoco": Vector3(0, 0.91, 0.01), "ombro": Vector3(0.165, 0.80, 0.04), "passo": 0.0},
+	"carrasco": {"esc": 2.64, "alto": 3.96, "pescoco": Vector3(0, 0.93, 0.03), "ombro": Vector3(0.28, 0.84, 0.04), "passo": 0.0},
+	"rainha": {"esc": 2.52, "alto": 4.08, "pescoco": Vector3(0, 0.92, 0.02), "ombro": Vector3(0.20, 0.82, 0.03), "passo": 0.0},
+	"bispo": {"esc": 2.46, "alto": 4.32, "pescoco": Vector3(0, 0.95, 0.02), "ombro": Vector3(0.255, 0.84, 0.04), "passo": 0.0},
+	"senhor": {"esc": 2.52, "alto": 3.60, "pescoco": Vector3(0, 0.96, 0.03), "ombro": Vector3(0.265, 0.84, 0.03), "quadril": Vector3(0.10, 0.44, 0), "joelho": 0.20, "passo": 0.5},
+	"viuva": {"esc": 2.40, "alto": 3.60, "pescoco": Vector3(0, 0.92, 0.02), "ombro": Vector3(0.20, 0.82, 0.03), "passo": 0.0},
+	"afogado": {"esc": 2.70, "alto": 4.38, "pescoco": Vector3(0, 0.93, 0.03), "ombro": Vector3(0.265, 0.85, 0.03), "passo": 0.0},
 	"heroi": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.235, 0.83, 0.02), "quadril": Vector3(0.09, 0.44, 0), "joelho": 0.20, "passo": 0.6},
 }
 const PECAS := {
@@ -32,6 +42,17 @@ const PECAS := {
 	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
 }
 
+## Rivais que entram em pessoa: só carregam no duelo deles. As pernas de três são emprestadas
+const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
+const PERNAS := {"escudeiro": "esqueleto", "barao": "cavaleiro", "senhor": "cavaleiro"}
+
+
+static func pecas(tipo: String) -> Array:
+	if not RIVAIS.has(tipo):
+		return PECAS[tipo]
+	return ["corpo", "cabeca", "braco", "bracoe"] + (["coxa", "canela"] if PERNAS.has(tipo) else [])
+
+
 ## Peças que mudam de um monstro para o outro: nem todos são iguais
 const VARIA := {
 	"esqueleto": [{}, {"cabeca": "cabeca2", "braco": "braco2"}, {"cabeca": "cabeca3", "bracoe": "bracoe2"}, {"cabeca": "cabeca3", "braco": "braco2"}],
@@ -43,6 +64,9 @@ static var _malhas := {}
 
 ## jeito: "" na partida, "_p" de perto, "_l" leve para celular fraco
 static func malha(nome: String, jeito := "") -> Mesh:
+	var dono := nome.get_slice("_", 0)
+	if PERNAS.has(dono) and nome.get_slice("_", 1) in ["coxa", "canela"]:
+		nome = PERNAS[dono] + "_" + nome.get_slice("_", 1)
 	var n := nome + jeito
 	if not _malhas.has(n):
 		_malhas[n] = load(PASTA + n + ".res")

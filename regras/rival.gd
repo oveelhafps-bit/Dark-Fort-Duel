@@ -109,7 +109,7 @@ func _plano_bom(duelo, c) -> Dictionary:
 	var tipo := ""
 	if feitas < 6 and not livres.is_empty():
 		# Um de cada, voadores antes da onda 5, e balistas para cavaleiros e o Rei
-		tipo = ["arqueiros", "braseiro", "arqueiros", "balista", "obelisco" if D.INIMIGOS[D.chefe(duelo.mapa)].ar else "sino", "caldeirao"][feitas]
+		tipo = ["arqueiros", "braseiro", "arqueiros", "balista", "obelisco" if D.INIMIGOS[duelo.chefe_de(lado)].ar else "sino", "caldeirao"][feitas]
 	var melhor := {}
 	var valor := 0.0
 	for l in preferidos:
@@ -133,7 +133,7 @@ func _plano_bom(duelo, c) -> Dictionary:
 func _caminho(duelo, c, lugar: int) -> int:
 	if rng.randf() >= mira:
 		return rng.randi_range(0, 1)
-	var voa: bool = D.INIMIGOS[D.chefe(duelo.mapa)].ar
+	var voa: bool = D.INIMIGOS[duelo.chefe_de(lado)].ar
 	match c.torres[lugar].tipo:
 		"arqueiros": return 1 if voa and duelo.onda >= 7 else 0
 		"balista": return 1 if duelo.onda >= 7 else 0

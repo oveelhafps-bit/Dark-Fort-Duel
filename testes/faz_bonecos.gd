@@ -13,13 +13,17 @@ const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_brac
 	"fantasma_corpo": 1300, "fantasma_cabeca": 700, "fantasma_braco": 420, "fantasma_bracoe": 420, "bruxa_corpo": 1500, "bruxa_cabeca": 900, "bruxa_braco": 600, "bruxa_bracoe": 450,
 	"dragao_corpo": 5000, "dragao_asa": 1800}
 
+const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
+## Só um deles por partida: podem ser mais caprichados que a tropa
+const RIVAL := {"corpo": 5200, "cabeca": 3000, "braco": 2200, "bracoe": 2000}
+
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(PASTA)
 	var total := 0
 	for arq in DirAccess.get_files_at("res://testes/barro"):
 		var so := OS.get_cmdline_user_args()
-		if not arq.ends_with(".bin") or (so.size() > 0 and not arq.begins_with(so[0])):
+		if not arq.ends_with(".bin") or (so.size() > 0 and not Array(so).any(func(x): return arq.begins_with(x))):
 			continue
 		var nome := arq.get_basename()
 		var b := FileAccess.get_file_as_bytes("res://testes/barro/" + arq)
@@ -46,7 +50,7 @@ func _init() -> void:
 		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
 		_grava(cheia, nome + "_p")
 		var torre: bool = nome.get_slice("_", 0) in ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "forte", "circulo", "seca", "lapide", "cruz", "pedra"]
-		var alvo: int = ({"forte_0": 13000, "forte_1": 15000, "forte_2": 14000, "circulo": 2600, "seca": 2400}.get(nome, 2600 if "_peca" in nome else 1500 if nome.get_slice("_", 0) in ["lapide", "cruz", "pedra"] else 9000)) if torre else ALVO.get(nome, mini(ni / 3 / 5, 5200))
+		var alvo: int = ({"forte_0": 13000, "forte_1": 15000, "forte_2": 14000, "circulo": 2600, "seca": 2400}.get(nome, 2600 if "_peca" in nome else 1500 if nome.get_slice("_", 0) in ["lapide", "cruz", "pedra"] else 9000)) if torre else (RIVAL[nome.get_slice("_", 1)] if nome.get_slice("_", 0) in RIVAIS else ALVO.get(nome, mini(ni / 3 / 5, 5200)))
 		var magra := _enxuga(v, n, c, uv, uv2, cus, idx, alvo)
 		total += magra.surface_get_array_index_len(0) / 3
 		print("%-20s %6d -> %5d" % [nome, ni / 3, magra.surface_get_array_index_len(0) / 3])

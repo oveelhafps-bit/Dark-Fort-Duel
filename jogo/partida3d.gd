@@ -68,6 +68,8 @@ func _ready() -> void:
 			var n: String = tipo + "_" + p
 			var dobro := 2 if p in ["coxa", "canela", "pata", "patat"] else 1
 			_copias(n, B.malha(n), m_gente, (4 if tipo in ["rei", "heroi", "dragao"] else 90) * dobro, true)
+	if chefe != "":
+		traz_chefe(chefe)
 	_copias("chama", malha_chama(), m_chama, 220, false)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -116,6 +118,17 @@ func _ready() -> void:
 	espelho.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## O rival deste duelo: só o corpo dele é carregado, antes de a luta começar.
+var chefe := ""
+
+func traz_chefe(tipo: String) -> void:
+	chefe = tipo
+	if not B.RIVAIS.has(tipo) or copias.has(tipo + "_corpo"):
+		return
+	for p in B.pecas(tipo):
+		_copias(tipo + "_" + p, B.malha(tipo + "_" + p, "_l" if leveza >= 3 else ""), m_gente, 8 if p in ["coxa", "canela"] else 4, true)
+
+
 func _copias(nome: String, malha: Mesh, mat: Material, maximo: int, sombra: bool) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -138,6 +151,8 @@ func _copias(nome: String, malha: Mesh, mat: Material, maximo: int, sombra: bool
 
 
 func _poe(nome: String, x: Transform3D, cor := Color.WHITE) -> void:
+	if not copias.has(nome):
+		traz_chefe(nome.get_slice("_", 0))
 	var mm: MultiMesh = copias[nome]
 	var i: int = conta[nome]
 	if i >= mm.instance_count:
@@ -224,6 +239,9 @@ func alivia(n: int) -> void:
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
 			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 2 else "")
+	if B.RIVAIS.has(chefe):
+		for p in B.pecas(chefe):
+			copias[chefe + "_" + p].mesh = B.malha(chefe + "_" + p, "_l" if n >= 3 else "")
 	print("qualidade: nível ", n)
 
 
@@ -500,6 +518,9 @@ func _inimigo(e, passo: float, dt: float) -> void:
 			cor = cor.lerp(Color(2.0, 1.5, 0.4), 0.6)
 	if feitico.has("ferro"):
 		cor = cor.lerp(Color(1.5, 1.25, 0.7), 0.6)
+	# No chefe os efeitos só tingem de leve: a roupa dele é o que diz quem ele é
+	if D.CHEFES.has(e.tipo):
+		cor = Color.WHITE.lerp(cor, 0.3)
 	# Clarão branco em quem apanha
 	if e.vida < vida_antes.get(e.id, e.vida) - e.vida_max * 0.03:
 		clarao[e.id] = 1.0
@@ -539,8 +560,12 @@ func _inimigo(e, passo: float, dt: float) -> void:
 			_mancha(p + Vector3(sin(t * 2.0 + k * 2.1) * 0.22, 0.35 + k * 0.35, cos(t * 1.7 + k) * 0.12), 0.42, Color(0.35, 0.7, 0.95, 0.13 * some))
 	else:
 		var golpe := fmod(t * 1.25 + e.id * 0.37, 1.0) if e.preso else -1.0
+		if COR_RIVAL.has(e.tipo) and preparo(e) >= 0.0:
+			golpe = preparo(e)  # ergue a arma enquanto anuncia o golpe
 		_corpo(e.tipo, Transform3D(pe, p), fase, golpe, cor, 0.0 if e.preso else 1.0, e.id)
-		if e.tipo == "rei":
+		if COR_RIVAL.has(e.tipo):
+			_aura_do_rival(e, p, gira)
+		elif e.tipo == "rei":
 			_mancha(p + Vector3(0, 1.4, -0.4), 1.9, Color(0.4, 0.15, 0.9, 0.4))
 		elif e.tipo == "coveiro":
 			_mancha(p + Vector3(0, 1.3, 0), 0.5, Color(0.25, 0.9, 0.6, 0.45))
@@ -570,10 +595,42 @@ func _inimigo(e, passo: float, dt: float) -> void:
 		_anel(Vector3(p.x, 0, p.z), 0.36 * esc, cor_enviado)
 
 
+## A cor de cada rival em campo: luz em volta, anel no chão e golpe
+const COR_RIVAL := {
+	"escudeiro": Color(1.0, 0.45, 0.15), "monge": Color(0.25, 1.0, 0.85), "barao": Color(1.0, 0.15, 0.10), "irmas": Color(0.75, 0.35, 1.0),
+	"carrasco": Color(0.35, 0.60, 1.0), "rainha": Color(0.60, 0.90, 1.0), "bispo": Color(1.0, 0.65, 0.20), "senhor": Color(1.0, 0.35, 0.12),
+	"viuva": Color(0.85, 0.88, 1.0), "afogado": Color(0.15, 0.95, 0.90),
+}
+
+## De 0 a 1 enquanto o rival prepara o golpe dele; -1 fora disso.
+static func preparo(e) -> float:
+	var passou: float = D.INIMIGOS[e.tipo].cada - e.relogio
+	return passou / D.PODER_AVISO if passou >= 0.0 and passou <= D.PODER_AVISO else -1.0
+
+
+func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
+	var c: Color = COR_RIVAL[e.tipo]
+	# Perto de soltar o golpe a luz cresce
+	var perto := maxf(preparo(e), 0.0)
+	_mancha(p + Vector3(0, 1.3, -1.2), 1.7 + perto * 0.5, Color(c, 0.10 + 0.16 * perto))
+	_poca(p, 1.9, Color(c, 0.22 + 0.25 * perto))
+	_anel(p + Vector3(0, 0.03, 0), 0.85 + 0.06 * sin(t * 3.0), Color(c, 1.1))
+	for k in 5:
+		# Poeira que sobe em volta: neve na Rainha, gotas no Afogado, brasas nos outros
+		var v := fmod(t * 0.45 + k * 0.2 + e.id * 0.13, 1.0)
+		var a := k * 1.9 + t * 0.8
+		var alto := (1.0 - v if e.tipo == "rainha" else v) * 2.4
+		_mancha(p + Vector3(cos(a) * 0.75, 0.15 + alto, sin(a) * 0.75), 0.13, Color(c.lightened(0.2), 1.3 * sin(v * PI)))
+	if e.tipo in ["bispo", "irmas", "rainha", "afogado"]:
+		_mancha(p + gira * Vector3(-0.45, 1.75, 0.75), 0.34 + 0.25 * perto, Color(c, 0.5 + 0.15 * sin(t * 9.0)))
+	elif e.tipo == "monge":
+		_mancha(p + gira * Vector3(-0.5, 1.35, 0.8), 0.42 + 0.3 * perto, Color(c, 0.6))
+
+
 func _morto(m: Dictionary) -> void:
 	var esc: float = B.CORPOS[m.tipo].esc
 	var cai := minf(m.t / 0.45, 1.0)
-	var afunda := maxf(m.t - (1.0 if m.tipo in ["corvo", "rei", "dragao", "inchado"] else D.CORPO_DURA - 1.2), 0.0)
+	var afunda := maxf(m.t - (1.0 if m.tipo in ["corvo", "inchado"] or D.CHEFES.has(m.tipo) else D.CORPO_DURA - 1.2), 0.0)
 	if afunda > 1.2:
 		m.t = 99.0
 		return

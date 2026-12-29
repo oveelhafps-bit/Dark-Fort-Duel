@@ -17,12 +17,16 @@ var onda := 0
 ## -1 em jogo, 0 ou 1 quem venceu, 2 empate
 var vencedor := -1
 var ordens: Array[Dictionary] = []
+## As ondas deste duelo (as do mapa, com a tropa do rival) e o chefe que vem em cada campo ("" = o do mapa)
+var ondas: Array = []
+var chefes := ["", ""]
 
 
 ## Os dois lados lutam no mesmo mapa.
 func _init(qual_mapa := 0) -> void:
 	mapa = qual_mapa
 	campos = [Campo.new(mapa), Campo.new(mapa)]
+	ondas = D.ONDAS[mapa].duplicate()
 
 
 ## "quem" é o nome de um perfil pronto (D.RIVAIS) ou o perfil inteiro.
@@ -31,8 +35,17 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 	rivais[lado] = Rival.new(self, lado, perfil, semente)
 	campos[lado].ouro_mult = perfil.ouro
 	campos[lado].poder = perfil.get("poder", "")
+	chefes[1 - lado] = perfil.get("chefe", "")
+	var tropa: Dictionary = perfil.get("tropa", {})
+	for k in tropa:
+		ondas[k] = tropa[k]
 	if perfil.has("forja"):
 		campos[lado].poe_forja(perfil.forja)
+
+
+## Quem fecha o duelo no campo deste lado.
+func chefe_de(lado: int) -> String:
+	return chefes[lado] if chefes[lado] != "" else D.chefe(mapa)
 
 
 ## Põe neste lado a partida gravada de outra pessoa.
@@ -79,6 +92,9 @@ func _poder(lado: int) -> bool:
 	var c := campos[lado]
 	if c.poder == "" or c.poder_espera > 0.0:
 		return false
+	# Na última onda o rival está no campo em pessoa e usa o poder de lá
+	if onda >= D.TOTAL_ONDAS and chefes[1 - lado] != "":
+		return false
 	c.poder_espera = D.PODER_ESPERA
 	campos[1 - lado].avisa_poder(c.poder, c)
 	return true
@@ -104,8 +120,12 @@ func anda() -> void:
 			c.onda = onda
 			if onda > 1:
 				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
-			for g in D.ONDAS[mapa][onda - 1]:
-				c.por_na_fila(g[0], g[1], g[2], g[3], false)
+			for g in ondas[onda - 1]:
+				if D.CHEFES.has(g[0]):
+					var quem := chefe_de(campos.find(c))
+					c.por_na_fila(quem, D.INIMIGOS[quem].get("quantos", 1), 2.5, g[3], false)
+				else:
+					c.por_na_fila(g[0], g[1], g[2], g[3], false)
 			c.eventos.append({"e": "onda", "p": c.caminho[0]})
 	for c in campos:
 		c.anda(D.PASSO)

@@ -166,7 +166,7 @@ func _roda() -> void:
 	await toca(cena._r_final(0).get_center())
 	confere("continua", cena.estado == "jogo")
 	c.chama = 20
-	while cena.duelo.vencedor == -1 and not c.inimigos.any(func(e): return e.tipo == "rei" and e.prog > 420.0):
+	while cena.duelo.vencedor == -1 and not c.inimigos.any(func(e): return e.tipo == cena.rival.chefe and e.prog > 420.0):
 		cena.duelo.anda()
 	c.eventos.clear()
 	for i in 8:
@@ -243,7 +243,7 @@ func _roda() -> void:
 			a.melhorar(l)
 			if l % 2:
 				a.melhorar(l)
-		await adianta(12 + 24 * [3, 5, 8, 3, 8, 5, 6, 7, 8, 9][n] + 8)
+		await adianta(12 + 24 * [3, 5, 8, 3, 8, 5, 6, 7, 8, 8][n] + 8)
 		cena.aviso_t = 0.0
 		cena.duelo.campos[1].poder_espera = 0.0
 		cena.duelo.vencedor = -1
@@ -269,6 +269,7 @@ func _roda() -> void:
 		z.melhorar(l)
 	z.chama = 500
 	cena.duelo.campos[1].chama = 500
+	cena.duelo.chefes[0] = ""  # sem o rival em pessoa vem o chefe do mapa, como no online
 	while cena.duelo.vencedor == -1 and not z.inimigos.any(func(e): return e.tipo == "dragao" and e.prog > z.total_ar * 0.42):
 		cena.duelo.anda()
 	z.chama = 20
