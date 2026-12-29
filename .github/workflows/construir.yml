@@ -87,6 +87,12 @@ jobs:
           touch construcao/.gdignore android/.gdignore
           ~/godot/godot --headless --path . --export-release "Web" construcao/site/index.html
           test -s construcao/site/index.html && test -s construcao/site/index.wasm && test -s construcao/site/index.pck
+          # O jogo sai também com nome próprio desta versão: o navegador não reaproveita o arquivo antigo.
+          # O index.pck fica para quem ainda está com a página de minutos atrás.
+          v=index-${GITHUB_SHA::8}.pck
+          cp construcao/site/index.pck construcao/site/$v
+          sed -i "s/\"index\.pck\":/\"$v\":/; s/const GODOT_CONFIG = {/const GODOT_CONFIG = {\"mainPack\":\"$v\",/" construcao/site/index.html
+          grep -q "\"mainPack\":\"$v\"" construcao/site/index.html && grep -q "\"$v\":" construcao/site/index.html
           touch construcao/site/.nojekyll
           ls -la construcao/site
 
