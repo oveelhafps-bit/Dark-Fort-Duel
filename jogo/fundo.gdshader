@@ -12,11 +12,11 @@ void fragment() {
 	uv.x += sin(TIME * 0.33) * 0.0055 * perto;
 	uv.y += sin(TIME * 0.21 + 1.0) * 0.0030 * perto;
 	vec3 base = texture(TEXTURE, uv).rgb;
-	// Quanto mais laranja e claro, mais é fogo: esse treme e sobe
-	float fogo = smoothstep(0.35, 0.85, base.r) * smoothstep(0.15, 0.5, base.r - base.b);
+	// Só chama de verdade treme: bem clara e amarela. Metal dourado, pano vermelho e céu ficam parados
+	float fogo = smoothstep(0.80, 0.97, base.r) * smoothstep(0.38, 0.60, base.g) * smoothstep(0.35, 0.65, base.r - base.b);
 	vec2 onda = vec2(texture(ruido, vec2(uv.x * 2.2, uv.y * 1.6 + TIME * 0.22)).r - 0.5,
 		texture(ruido, vec2(uv.x * 1.9 + 0.4, uv.y * 1.4 + TIME * 0.27)).r - 0.5);
-	vec3 cor = texture(TEXTURE, uv + onda * 0.014 * fogo).rgb;
+	vec3 cor = texture(TEXTURE, uv + onda * 0.007 * fogo).rgb;
 	cor *= 1.0 + fogo * (0.13 * sin(TIME * 7.3 + r * 9.0) + 0.09 * sin(TIME * 12.1));
 	// Olhos e magias: cor forte pulsa devagar
 	float maior = max(cor.r, max(cor.g, cor.b));

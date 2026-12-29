@@ -964,6 +964,7 @@ func _pinta(nome: String) -> void:
 
 ## A pintura cobre a tela inteira, seja qual for o formato do aparelho, e se aproxima devagar.
 ## "leitura" é o lado onde ficam os textos: -1 esquerda, 1 direita, 0 nenhum.
+## Em tela comprida o corte é embaixo: em cima ficam as cabeças.
 func _desenha_fundo() -> void:
 	var leitura := 0
 	if estado == "menu" or (estado == "fim" and duelo.vencedor != 0):
@@ -979,7 +980,7 @@ func _desenha_fundo() -> void:
 		var chega := 0.05 * (1.0 - pintura_t) * (1.0 - pintura_t) if par[0] == pintura else 0.0
 		var e := maxf(tela.x / tx.get_width(), tela.y / tx.get_height()) * (1.05 + 0.03 * sin(t * 0.12) + chega)
 		var tam := tx.get_size() * e
-		fundo.draw_texture_rect(tx, Rect2(-position + (tela - tam) * Vector2(0.5 - leitura * 0.4, 0.35), tam), false, Color(1, 1, 1, par[1]))
+		fundo.draw_texture_rect(tx, Rect2(-position + (tela - tam) * Vector2(0.5 - leitura * 0.4, 0.06), tam), false, Color(1, 1, 1, par[1]))
 
 
 ## Escurece por cima da pintura, para os textos lerem.
