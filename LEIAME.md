@@ -22,9 +22,11 @@ Toda jogada passa por `duelo.manda()` e fica gravada em `duelo.ordens`. Refazer 
 Antes do online, conferir se o celular e o PC dão o mesmo resultado, porque as contas usam números quebrados.
 
 ## Falta
-Arte pintada, som, evolução entre partidas, gravação do progresso, versão Android e online.
+Arte pintada, som, evolução entre partidas, gravação do progresso e online.
 
-## Celular (Android)
-Cada envio para a `main` gera o APK no GitHub (`.github/workflows/construir.yml`) e o publica na página de versões:
+## Celular
+Cada envio para a `main` publica as duas versões (`.github/workflows/construir.yml`):
+- navegador (iPhone, Android e PC): https://oveelhafps-bit.github.io/Dark-Fort-Duel/
+- APK para Android:
 https://github.com/oveelhafps-bit/Dark-Fort-Duel/releases/latest
 A chave em `android/` serve só para esses APKs de teste. Para a Play Store, criar outra e guardar fora do repositório.

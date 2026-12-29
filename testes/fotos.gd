@@ -140,5 +140,19 @@ func _roda() -> void:
 		await adianta(25)
 		await foto(f[1])
 		cena.estado = "menu"
+	# iPhone deitado e em pé
+	root.size = Vector2i(844, 390)
+	for i in 5:
+		await process_frame
+	await toca(cena._r_nivel(0).get_center())
+	confere("toque certo no iPhone deitado", cena.estado == "jogo")
+	await adianta(20)
+	await toca(D.LUGARES[4])
+	await foto("10_iphone")
+	root.size = Vector2i(390, 844)
+	for i in 8:
+		await process_frame
+	confere("em pé: pausa e pede para girar", cena.em_pe and cena.estado == "pausa")
+	await foto("11_em_pe")
 	print("TELA: %d erros" % erros)
 	quit(1 if erros > 0 else 0)

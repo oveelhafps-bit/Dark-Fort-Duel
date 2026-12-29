@@ -1,5 +1,5 @@
-# Gera o APK do Dark Fort Duel a cada envio para a main e põe na página de versões.
-name: Construir APK
+# A cada envio para a main: versão de navegador no GitHub Pages (iPhone, Android e PC) e APK na página de versões.
+name: Construir e publicar
 
 on:
   push:
@@ -8,6 +8,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: construir
@@ -30,7 +32,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT }}-stable-android-v1
+          key: godot-${{ env.GODOT }}-stable-web-android-v1
 
       - name: Baixar o Godot oficial (só quando não está guardado)
         if: steps.modelos.outputs.cache-hit != 'true'
@@ -47,7 +49,7 @@ jobs:
           done
           unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
           mv Godot_v${GODOT}-stable_linux.x86_64 godot
-          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d $modelos
+          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/web_nothreads_*' 'templates/version.txt' -d $modelos
           rm -f *.zip *.tpz
 
       # Chave só para os APKs de teste: sempre a mesma, para a versão nova instalar por cima da antiga.
@@ -78,6 +80,20 @@ jobs:
           ~/godot/godot --headless --path . --import || true
           ~/godot/godot --headless --path . -s res://testes/regras.gd
 
+      - name: Gerar a versão de navegador
+        run: |
+          set -e
+          mkdir -p construcao/site
+          touch construcao/.gdignore android/.gdignore
+          ~/godot/godot --headless --path . --export-release "Web" construcao/site/index.html
+          test -s construcao/site/index.html && test -s construcao/site/index.wasm && test -s construcao/site/index.pck
+          touch construcao/site/.nojekyll
+          ls -la construcao/site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: construcao/site
+
       - name: Gerar o APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/teste.keystore
@@ -88,7 +104,6 @@ jobs:
           n=${{ github.run_number }}
           sed -i "s/^version\/code=.*/version\/code=$n/; s/^version\/name=.*/version\/name=\"0.$n\"/" export_presets.cfg
           mkdir -p construcao
-          touch construcao/.gdignore android/.gdignore
           ~/godot/godot --headless --path . --export-release "Android" construcao/DarkFortDuel.apk
           test -s construcao/DarkFortDuel.apk
 
@@ -107,3 +122,13 @@ jobs:
           gh release delete ultima-versao --yes --cleanup-tag || true
           gh release create ultima-versao construcao/DarkFortDuel.apk --target "$(git rev-parse HEAD)" \
             --title "Dark Fort Duel 0.${{ github.run_number }}" --notes "APK de teste para Android." --latest
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - id: pagina
+        uses: actions/deploy-pages@v4

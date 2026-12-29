@@ -35,6 +35,7 @@ var aviso := ""
 var aviso_t := 0.0
 var espada_t := 0.0
 var heroi_lado := 1.0
+var em_pe := false
 
 var fundo: Node2D
 var mundo: Node2D
@@ -75,6 +76,9 @@ func _fonte(parte: String) -> Font:
 
 func _ajusta() -> void:
 	var v := get_viewport_rect().size
+	em_pe = v.y > v.x
+	if em_pe and estado == "jogo":
+		estado = "pausa"
 	position = Vector2(maxf(v.x - 1280.0, 0) / 2.0, maxf(v.y - 720.0, 0) / 2.0).round()
 
 
@@ -113,7 +117,7 @@ func _avisa(texto: String, tempo := 2.2) -> void:
 
 func _notification(o_que: int) -> void:
 	if (o_que == NOTIFICATION_APPLICATION_PAUSED or o_que == NOTIFICATION_APPLICATION_FOCUS_OUT) and estado == "jogo" \
-			and OS.has_feature("mobile"):
+			and (OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")):
 		estado = "pausa"
 
 
@@ -313,6 +317,9 @@ func _caixa(r: Rect2, cor := PAINEL, borda := BORDA) -> void:
 
 
 func _desenha_hud() -> void:
+	if em_pe:
+		_desenha_girar()
+		return
 	if estado == "menu":
 		_desenha_menu()
 		return
@@ -335,9 +342,9 @@ func _desenha_hud() -> void:
 		var nomes := []
 		for g in D.ONDAS[duelo.onda]:
 			nomes.append("%s x%d" % [D.INIMIGOS[g[0]].nome, g[1]] if g[1] > 1 else D.INIMIGOS[g[0]].nome)
-		_meio(Vector2(600, 54), "Em %d s: %s" % [ceili(falta), ", ".join(nomes)], 17, A.FOGO if falta < 5.0 else APAGADO)
+		_meio(Vector2(600, 54), "Em %d s: %s" % [ceili(falta), ", ".join(nomes)], 20, A.FOGO if falta < 5.0 else APAGADO)
 	else:
-		_meio(Vector2(600, 54), "Segure até o fim", 17, APAGADO)
+		_meio(Vector2(600, 54), "Segure até o fim", 20, APAGADO)
 	_caixa(R_VELOCIDADE)
 	_meio(R_VELOCIDADE.get_center() + Vector2(0, 8), "%dx" % velocidade, 24, PAPEL if velocidade == 1 else A.FOGO, f_forte)
 	_caixa(R_PAUSA)
@@ -405,9 +412,9 @@ func _desenha_envios(c: Campo) -> void:
 		var m := r.get_center()
 		_modelo(d.tipo, m + Vector2(-14, 14))
 		_texto(m + Vector2(18, 0), "x%d" % d.quantos, 20, PAPEL if pode else APAGADO, f_forte)
-		_texto(r.position + Vector2(6, 104), d.nome, 17, PAPEL if pode else APAGADO)
-		A.alma(hud, r.position + Vector2(84, 98), t, 0.6)
-		_texto(r.position + Vector2(94, 104), str(d.custo), 19, PAPEL if pode else APAGADO, f_forte)
+		_texto(r.position + Vector2(6, 104), d.nome, 20, PAPEL if pode else APAGADO)
+		A.alma(hud, r.position + Vector2(88, 98), t, 0.6)
+		_texto(r.position + Vector2(97, 104), str(d.custo), 21, PAPEL if pode else APAGADO, f_forte)
 		if c.envio_espera > 0.0:
 			hud.draw_rect(Rect2(r.position, Vector2(r.size.x * c.envio_espera / D.ENVIO_ESPERA, 4)), A.ALMA)
 
@@ -444,7 +451,7 @@ func _desenha_poderes(c: Campo) -> void:
 			hud.draw_arc(p, RAIO_PODER - 5, -PI / 2, -PI / 2 + TAU * (1.0 - par[2] / par[3]), 40, A.FOGO, 5)
 			hud.draw_circle(p, 24, Color(0, 0, 0, 0.7))
 			_meio(p + Vector2(0, 10), str(ceili(par[2])), 28, PAPEL, f_forte)
-		_meio(p + Vector2(0, 74), par[1], 19, PAPEL if pronto else APAGADO)
+		_meio(p + Vector2(0, 74), par[1], 23, PAPEL if pronto else APAGADO)
 	if h.volta > 0.0:
 		_meio(Vector2(1142, 560), "Guardião volta em %d" % ceili(h.volta), 20, VERMELHO, f_forte)
 	else:
@@ -455,14 +462,14 @@ func _desenha_poderes(c: Campo) -> void:
 
 func _r_menu(quantos: int) -> Rect2:
 	var p: Vector2 = D.LUGARES[menu_lugar]
-	var w := quantos * 118.0 + 8.0
-	var y := p.y - 250.0 if p.y > 330.0 else p.y + 40.0
-	return Rect2(clampf(p.x - w / 2.0, 8, 1000 - w), y, w, 142)
+	var w := quantos * 158.0 + 8.0
+	var y := maxf(p.y - 285.0, 72.0) if p.y > 330.0 else p.y + 40.0
+	return Rect2(clampf(p.x - w / 2.0, 8, 1000 - w), y, w, 172)
 
 
 func _r_opcao(i: int, quantos: int) -> Rect2:
 	var r := _r_menu(quantos)
-	return Rect2(r.position + Vector2(8 + i * 118, 8), Vector2(110, 126))
+	return Rect2(r.position + Vector2(8 + i * 158, 8), Vector2(150, 156))
 
 
 func _desenha_menu_torre(c: Campo) -> void:
@@ -475,12 +482,12 @@ func _desenha_menu_torre(c: Campo) -> void:
 			var r := _r_opcao(i, 4)
 			var pode: bool = c.ouro >= d.custo[0]
 			_caixa(r, Color("2b2620") if pode else PAINEL)
-			A.torre(hud, r.position + Vector2(55, 66), tipo, 0, t, false, 0.0, 0.62)
-			var x := r.position.x - 445
-			_meio(Vector2(x + 500, r.position.y + 90), d.nome, 17, PAPEL if pode else APAGADO, f_forte)
-			_meio(Vector2(x + 500, r.position.y + 104), d.dica, 12, APAGADO)
-			A.moeda(hud, r.position + Vector2(38, 115), 0.6)
-			_texto(r.position + Vector2(49, 121), str(d.custo[0]), 18, PAPEL if pode else VERMELHO, f_forte)
+			A.torre(hud, r.position + Vector2(75, 74), tipo, 0, t, false, 0.0, 0.7)
+			var x := r.position.x - 425
+			_meio(Vector2(x + 500, r.position.y + 104), d.nome, 24, PAPEL if pode else APAGADO, f_forte)
+			_meio(Vector2(x + 500, r.position.y + 123), d.dica, 17, APAGADO)
+			A.moeda(hud, r.position + Vector2(52, 140), 0.75)
+			_texto(r.position + Vector2(66, 148), str(d.custo[0]), 24, PAPEL if pode else VERMELHO, f_forte)
 		return
 	var d: Dictionary = D.TORRES[tr.tipo]
 	_caixa(_r_menu(2), Color(0.05, 0.05, 0.07, 0.95), A.FOGO)
@@ -490,20 +497,20 @@ func _desenha_menu_torre(c: Campo) -> void:
 		var custo: int = d.custo[tr.nivel + 1]
 		var pode: bool = c.ouro >= custo
 		_caixa(r1, Color("2b2620") if pode else PAINEL)
-		_meio(Vector2(m1, r1.position.y + 26), "Melhorar", 21, PAPEL if pode else APAGADO, f_forte)
-		_meio(Vector2(m1, r1.position.y + 52), "nível %d" % (tr.nivel + 2), 16, APAGADO)
-		_meio(Vector2(m1, r1.position.y + 76), "dano %d > %d" % [d.dano[tr.nivel], d.dano[tr.nivel + 1]], 16, A.FOGO_CLARO)
-		A.moeda(hud, r1.position + Vector2(34, 106), 0.75)
-		_texto(r1.position + Vector2(48, 113), str(custo), 22, PAPEL if pode else VERMELHO, f_forte)
+		_meio(Vector2(m1, r1.position.y + 34), "Melhorar", 28, PAPEL if pode else APAGADO, f_forte)
+		_meio(Vector2(m1, r1.position.y + 63), "nível %d" % (tr.nivel + 2), 22, APAGADO)
+		_meio(Vector2(m1, r1.position.y + 92), "dano %d > %d" % [d.dano[tr.nivel], d.dano[tr.nivel + 1]], 22, A.FOGO_CLARO)
+		A.moeda(hud, r1.position + Vector2(50, 128), 1.0)
+		_texto(r1.position + Vector2(68, 138), str(custo), 30, PAPEL if pode else VERMELHO, f_forte)
 	else:
 		_caixa(r1)
-		_meio(Vector2(m1, r1.position.y + 56), "Nível", 20, APAGADO, f_forte)
-		_meio(Vector2(m1, r1.position.y + 80), "máximo", 20, APAGADO, f_forte)
+		_meio(Vector2(m1, r1.position.y + 72), "Nível", 28, APAGADO, f_forte)
+		_meio(Vector2(m1, r1.position.y + 102), "máximo", 28, APAGADO, f_forte)
 	var r2 := _r_opcao(1, 2)
 	_caixa(r2, Color("2b2620"))
-	_meio(Vector2(r2.get_center().x, r2.position.y + 26), "Vender", 21, PAPEL, f_forte)
-	A.moeda(hud, r2.position + Vector2(34, 106), 0.75)
-	_texto(r2.position + Vector2(48, 113), "+%d" % int(tr.gasto * D.VENDA), 22, PAPEL, f_forte)
+	_meio(Vector2(r2.get_center().x, r2.position.y + 34), "Vender", 28, PAPEL, f_forte)
+	A.moeda(hud, r2.position + Vector2(44, 128), 1.0)
+	_texto(r2.position + Vector2(62, 138), "+%d" % int(tr.gasto * D.VENDA), 30, PAPEL, f_forte)
 
 
 # ---------- menu, pausa e fim ----------
@@ -535,7 +542,7 @@ func _desenha_menu() -> void:
 		_meio(r.get_center() + Vector2(0, -4), D.RIVAIS[k].nome, 30, PAPEL, f_forte)
 		_meio(r.get_center() + Vector2(0, 30), dicas[k], 22, A.FOGO)
 		i += 1
-	_meio(Vector2(640, 640), "Toque no chão: o Guardião anda. Toque no +: constrói. Almas mandam monstros ao rival.", 20, APAGADO)
+	_meio(Vector2(640, 640), "Toque no chão: o Guardião anda. Toque no +: constrói. Almas mandam monstros ao rival.", 25, APAGADO)
 
 
 func _botao(r: Rect2, s: String) -> void:
@@ -564,6 +571,21 @@ func _desenha_fim() -> void:
 	_botao(_r_fim(1), "Menu")
 
 
+func _desenha_girar() -> void:
+	hud.draw_rect(Rect2(-800, -2000, 2900, 4800), Color("0d0c12"))
+	A.brilho(hud, Vector2(640, 200), 420, Color(1, 0.45, 0.12, 0.35))
+	A.chama(hud, Vector2(640, 40), 110, t)
+	# Um celular que deita e volta
+	var giro := -PI / 2.0 * clampf(sin(t * 2.0) + 0.5, 0.0, 1.0)
+	hud.draw_set_transform(Vector2(640, 330), giro)
+	hud.draw_rect(Rect2(-75, -140, 150, 280), PAPEL, false, 14)
+	hud.draw_line(Vector2(-22, 112), Vector2(22, 112), PAPEL, 9)
+	hud.draw_set_transform(Vector2.ZERO)
+	_meio(Vector2(640, 640), "Deite o celular", 130, PAPEL, f_titulo)
+	_meio(Vector2(640, 730), "Se a tela não girar, desligue o", 58, APAGADO)
+	_meio(Vector2(640, 800), "bloqueio de rotação do aparelho.", 58, APAGADO)
+
+
 # ---------- toque ----------
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -585,6 +607,8 @@ func _volta() -> void:
 
 ## "p" já vem na medida do jogo (1280 x 720).
 func toca(p: Vector2) -> void:
+	if em_pe:
+		return
 	match estado:
 		"menu":
 			for i in 3:
