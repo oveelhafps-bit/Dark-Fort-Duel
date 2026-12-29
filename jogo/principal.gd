@@ -78,6 +78,8 @@ var entrada := {}
 const ENTRADA_DURA := 4.0
 ## A queda do rival passa em câmera lenta
 var lento_t := 0.0
+var clarao_t := 0.0
+var clarao_cor := Color.WHITE
 const LENTO_DURA := 1.1
 var espada_t := 0.0
 var heroi_lado := 1.0
@@ -332,9 +334,10 @@ func _troca_cena(mapa: int) -> void:
 	add_child(cena)
 	# Telefone e tablet já começam na versão leve: na tela pequena não se nota, e esquenta menos
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
+		cena.minimo = 1
 		cena.alivia(1)
 	move_child(cena, onde)
-	if leveza > 0:
+	if leveza > cena.leveza:
 		cena.alivia(leveza)
 	_ajusta()
 
@@ -352,6 +355,7 @@ func _limpa() -> void:
 	contas.clear()
 	ferida = 0.0
 	cena.limpa()
+	cena.nova_chance()
 	aviso = ""
 	aviso_t = 0.0
 	entrada = {}
@@ -403,6 +407,7 @@ func _process(dt: float) -> void:
 			entrada = {}
 	tremor = maxf(tremor - dt * 14.0, 0.0)
 	ferida = maxf(ferida - dt * 1.5, 0.0)
+	clarao_t = maxf(clarao_t - dt * 1.4, 0.0)
 	alarme = maxf(alarme - dt, 0.0)
 	toque_t = maxf(toque_t - dt * 4.0, 0.0)
 	for k in contas:
@@ -528,7 +533,9 @@ func _ouve(c: Campo, lado: int) -> void:
 				_mostra_poder(ev)
 			"morreu":
 				if Partida3D.COR_RIVAL.has(ev.tipo):
-					_efeito("queda", ev.p, 1.5, {"raio": 3.4, "cor": Partida3D.COR_RIVAL[ev.tipo]})
+					clarao_cor = Partida3D.COR_RIVAL[ev.tipo]
+					clarao_t = 1.0
+					_efeito("queda", ev.p, 2.0, {"raio": 4.2, "cor": Partida3D.COR_RIVAL[ev.tipo]})
 					tremor = 10.0
 				if ev.ouro > 0:
 					var junto := false
@@ -588,7 +595,9 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				som.toca("rei", 0.0)
 				tremor = 8.0
 				if vendo == 0:
-					_efeito("praga", ev.p, 1.2, {"raio": 2.6, "cor": Partida3D.COR_RIVAL[ev.tipo]})
+					_efeito("queda", ev.p, 1.4, {"raio": 2.8, "cor": Partida3D.COR_RIVAL[ev.tipo]})
+					clarao_cor = Partida3D.COR_RIVAL[ev.tipo]
+					clarao_t = 0.8
 		"morreu":
 			if Partida3D.COR_RIVAL.has(ev.tipo) and not duelo.campos[0].inimigos.any(func(e): return e.tipo == ev.tipo and not e.morto):
 				entrada = {}
@@ -627,6 +636,9 @@ func _mostra_poder(ev: Dictionary) -> void:
 	if ev.has("de"):
 		var cor: Color = Partida3D.COR_RIVAL[duelo.chefe_de(0)]
 		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": cor})
+		clarao_cor = cor
+		clarao_t = 1.0
+		tremor = maxf(tremor, 8.0)
 		match ev.id:
 			"gelo": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 1.5})
 			"teia", "machado": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 0.8})
@@ -698,11 +710,13 @@ func _desenha_mundo() -> void:
 		var a := clampf((0.9 - x.t) * 3.0, 0.0, 1.0)
 		mundo.draw_string_outline(f_forte, p - Vector2(40, 0), "+%d" % x.n, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, 7, Color(0.12, 0.06, 0.02, a))
 		mundo.draw_string(f_forte, p - Vector2(40, 0), "+%d" % x.n, HORIZONTAL_ALIGNMENT_CENTER, 80, 26, Color(1.0, 0.82, 0.35, a))
-	# Clarão vermelho nas bordas quando a chama perde vida
-	if ferida > 0.0:
+	# Clarão vermelho nas bordas quando a chama perde vida; na cor do chefe quando o poder dele sai
+	for par in [[Color(0.8, 0.08, 0.02), 0.6 * ferida], [clarao_cor, 0.5 * clarao_t]]:
+		if par[1] <= 0.0:
+			continue
 		var v := Rect2(-position, get_viewport_rect().size)
-		var forte := Color(0.8, 0.08, 0.02, 0.6 * ferida)
-		var nada := Color(0.8, 0.08, 0.02, 0.0)
+		var forte := Color(par[0], par[1])
+		var nada := Color(par[0], 0.0)
 		for l in [[v.position, Vector2(v.end.x, v.position.y), Vector2(0, 170)], [Vector2(v.position.x, v.end.y), v.end, Vector2(0, -170)],
 				[v.position, Vector2(v.position.x, v.end.y), Vector2(220, 0)], [Vector2(v.end.x, v.position.y), Vector2(v.end.x, v.end.y), Vector2(-220, 0)]]:
 			mundo.draw_polygon(PackedVector2Array([l[0], l[1], l[1] + l[2], l[0] + l[2]]), PackedColorArray([forte, forte, nada, nada]))

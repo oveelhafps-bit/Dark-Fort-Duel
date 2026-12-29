@@ -73,15 +73,16 @@ func _ready() -> void:
 	_copias("chama", malha_chama(), m_chama, 220, false)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
-	for par in [["mancha", 0, 260], ["anel", 1, 60], ["rastro", 2, 420]]:
+	for par in [["mancha", 0, 520], ["anel", 1, 90], ["rastro", 2, 760]]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://jogo/brilho3d.gdshader")
 		m.set_shader_parameter("forma", par[1])
+		m_brilho.append(m)
 		_copias(par[0], q, m, par[2], false)
 	var ms := ShaderMaterial.new()
 	ms.shader = load("res://jogo/sombra3d.gdshader")
 	ms.render_priority = -1
-	_copias("sombra", q, ms, 170, false)
+	_copias("sombra", q, ms, 230, false)
 	for i in M.lugares.size():
 		var no := MeshInstance3D.new()
 		no.position = lugar3(M.lugares[i])
@@ -200,7 +201,81 @@ func _risco(a: Vector3, b: Vector3, larg: float, cor: Color) -> void:
 	_rastro(b, a, larg, cor)
 
 
+# ---------- faíscas, brasas, almas ----------
+
+## Tudo que voa por um instante: {p, v, t, dura, cor, r, g (gravidade), risca (vira traço)}
+var cacos: Array[Dictionary] = []
+## O que fica no chão e some devagar: queimado, poça de ácido, geada
+var marcas: Array[Dictionary] = []
+var m_brilho: Array[ShaderMaterial] = []
+
+func _solta(p: Vector3, n: int, cor: Color, forca := 2.0, sobe := 2.4, g := 9.0, r := 0.10, dura := 0.6, risca := true) -> void:
+	# Aparelho mais fraco solta menos, mas nunca deixa de soltar
+	n = maxi(2, int(n * [1.0, 1.0, 0.7, 0.5][leveza]))
+	for i in n:
+		if cacos.size() >= [260, 220, 150, 100][leveza]:
+			return
+		var a := randf() * TAU
+		var f := forca * randf_range(0.35, 1.0)
+		cacos.append({"p": p + Vector3(cos(a), 0.0, sin(a)) * 0.08, "v": Vector3(cos(a) * f, sobe * randf_range(0.5, 1.15), sin(a) * f), "t": 0.0,
+			"dura": dura * randf_range(0.65, 1.2), "cor": cor, "r": r * randf_range(0.7, 1.3), "g": g, "risca": risca})
+
+
+## Poeira e brasas que o fogo leva: sobem devagar e balançam.
+func _sobe(p: Vector3, n: int, cor: Color, raio := 0.5, r := 0.12, dura := 1.1) -> void:
+	for i in n:
+		_solta(p + Vector3(randf_range(-raio, raio), randf_range(0.0, 0.3), randf_range(-raio, raio)), 1, cor, 0.25, 1.3, -0.6, r, dura, false)
+
+
+func _marca(p: Vector2, r: float, dura: float, cor: Color, luz := false) -> void:
+	if marcas.size() >= 40:
+		marcas.pop_front()
+	marcas.append({"p": lugar3(p), "r": r, "t": 0.0, "dura": dura, "cor": cor, "luz": luz})
+
+
+func _desenha_cacos(dt: float) -> void:
+	for m in marcas:
+		m.t += dt
+		var some := 1.0 - smoothstep(0.5, 1.0, m.t / m.dura)
+		if m.luz:
+			_poca(m.p, m.r, Color(m.cor, m.cor.a * some))
+		else:
+			_sombra(m.p, m.r, m.cor.a * some)
+	marcas = marcas.filter(func(m): return m.t < m.dura)
+	for x in cacos:
+		x.t += dt
+		x.v.y -= x.g * dt
+		x.p += x.v * dt
+		if x.g > 0.0 and x.p.y < 0.06 and x.v.y < 0.0:
+			x.p.y = 0.06
+			x.v = Vector3(x.v.x * 0.55, -x.v.y * 0.35, x.v.z * 0.55)
+		var a := 1.0 - smoothstep(0.45, 1.0, x.t / x.dura)
+		var cor := Color(x.cor, x.cor.a * a)
+		if x.risca:
+			_rastro(x.p - x.v * 0.075, x.p, x.r, cor)
+		else:
+			x.p.x += sin(t * 5.0 + x.p.y * 4.0) * 0.25 * dt
+			_mancha(x.p, x.r, cor)
+	cacos = cacos.filter(func(x): return x.t < x.dura)
+
+
+## A hora em que o tiro acerta: uma vez só por tiro.
+func _acertou(ef: Dictionary, p: Vector3) -> bool:
+	if ef.has("bateu"):
+		return false
+	ef.bateu = true
+	return p.is_finite()
+
+
 # ---------- qualidade ----------
+
+var _folgados := 0
+var _subiu := false
+
+## Partida nova: o aparelho pode recuperar os efeitos outra vez.
+func nova_chance() -> void:
+	_subiu = false
+	_folgados = 0
 
 ## Aparelho que não dá conta (menos de 28 quadros por segundo) perde enfeite aos poucos.
 func _process(dt: float) -> void:
@@ -214,16 +289,27 @@ func _process(dt: float) -> void:
 	if _quadros >= 75:
 		if _lentos > 50 and leveza < 3:
 			alivia(leveza + 1)
+			_folgados = 0
+		elif leveza > minimo and not _subiu:
+			# O aperto passou (o aparelho estava ocupado): devolve os efeitos, uma vez só
+			_folgados = _folgados + 1 if _lentos <= 2 else 0
+			if _folgados >= 6:
+				_subiu = true
+				alivia(leveza - 1)
 		_quadros = 0
 		_lentos = 0
 
 
+var minimo := 0
+
 func alivia(n: int) -> void:
 	leveza = n
+	for m in m_brilho:
+		m.set_shader_parameter("halo", 0.0 if n < 2 else 1.0)
 	get_viewport().msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
 	get_viewport().scaling_3d_scale = [1.0, 0.85, 0.65, 0.5][n]
 	ambiente.glow_enabled = n < 2
-	particulas[0].visible = n < 2
+	particulas[0].visible = n < 3
 	for f in fachos:
 		f.visible = n < 2
 	sol.shadow_enabled = n < 3
@@ -276,6 +362,8 @@ func limpa() -> void:
 	nevoa.clear()
 	desvio.clear()
 	gelada.clear()
+	cacos.clear()
+	marcas.clear()
 	ferida = 0.0
 
 
@@ -284,8 +372,16 @@ func ouve(ev: Dictionary) -> void:
 		"tiro":
 			var d: Vector2 = ev.p - ev.de
 			giro_torre[ev.lugar] = atan2(d.x, d.y)
+			# Clarão na boca da torre
+			var boca := lugar3(ev.de, _boca(ev.tipo, 1))
+			var cb: Color = COR_TIRO[ev.tipo] if ev.caminho < 0 else COR_CAMINHO[ev.tipo][ev.caminho]
+			if ev.tipo in ["balista", "braseiro", "caldeirao", "obelisco"]:
+				_solta(boca, 5, Color(cb, 1.6), 1.1, 1.8, 5.0, 0.07, 0.4)
+			elif ev.tipo == "sino":
+				_sobe(lugar3(ev.de, 1.4), 5, Color(cb, 1.2), 0.5, 0.13, 0.9)
 		"morreu":
 			mortos.append({"tipo": ev.tipo, "p": ev.p, "t": 0.0, "g": rumo.get(ev.get("id", -1), 0.0), "id": ev.get("id", 0)})
+			_estilhaca(ev)
 		"ergueu":
 			for m in mortos:
 				if m.p.distance_to(ev.p) < 4.0:
@@ -294,11 +390,92 @@ func ouve(ev: Dictionary) -> void:
 			for i in M.lugares.size():
 				if M.lugares[i] == ev.p:
 					nasce[i] = 0.0
+			_solta(lugar3(ev.p, 0.3), 16, Color(1.0, 0.78, 0.35, 1.7), 2.2, 3.4, 8.0, 0.09, 0.8)
+			_sobe(lugar3(ev.p, 0.5), 8, Color(1.0, 0.7, 0.3, 1.2), 0.7, 0.13, 1.2)
+		"espada":
+			_solta(lugar3(ev.p, 0.7), 7, Color(1.0, 0.82, 0.5, 2.0), 2.6, 2.0, 9.0, 0.07, 0.35)
+		"golpe":
+			_solta(lugar3(ev.p, 0.4), 26, Color(1.0, 0.5, 0.14, 1.9), 4.2, 3.6, 8.0, 0.11, 0.9)
+			_marca(ev.p, 1.9, 3.5, Color(0, 0, 0, 0.6))
+			_marca(ev.p, 2.0, 1.6, Color(1.0, 0.35, 0.08, 0.8), true)
+		"estourou":
+			_solta(lugar3(ev.p, 0.6), 18, Color(1.0, 0.6, 0.15, 1.8), 3.4, 3.4, 9.0, 0.12, 0.8)
+			_marca(ev.p, 1.5, 5.0, Color(0, 0, 0, 0.6))
+			_marca(ev.p, 1.6, 1.8, Color(0.75, 0.9, 0.2, 0.6), true)
+		"chefe":
+			var cor: Color = COR_RIVAL[ev.tipo]
+			_solta(lugar3(ev.p, 0.2), 30, Color(cor, 1.8), 3.8, 4.2, 7.0, 0.13, 1.2)
+			_sobe(lugar3(ev.p), 16, Color(cor.lightened(0.3), 1.3), 1.3, 0.2, 1.8)
+			_marca(ev.p, 3.2, 3.0, Color(cor, 0.9), true)
 		"poder":
 			if ev.has("lugar"):
 				gelada[ev.lugar] = true
+			if ev.has("de"):
+				_bate_no_chao(ev)
 		"chegou":
 			ferida = 1.0
+			_solta(lugar3(M.forte, 0.6), 20, Color(1.0, 0.25, 0.08, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
+
+
+## A cor do tiro de cada torre sem caminho escolhido
+const COR_TIRO := {"arqueiros": Color(1.0, 0.92, 0.75), "braseiro": Color(1.0, 0.5, 0.15), "sino": Color(0.62, 0.42, 1.0),
+	"balista": Color(1.0, 0.8, 0.5), "obelisco": Color(0.45, 0.8, 1.0), "caldeirao": Color(0.4, 1.0, 0.18)}
+## O que espirra de cada monstro quando cai
+const COR_CACO := {"esqueleto": Color(0.95, 0.88, 0.7), "cao": Color(1.0, 0.45, 0.2), "cavaleiro": Color(1.0, 0.75, 0.4), "corvo": Color(0.55, 0.35, 1.0),
+	"coveiro": Color(0.3, 1.0, 0.6), "inchado": Color(0.75, 0.9, 0.25), "fantasma": Color(0.5, 0.85, 1.0), "bruxa": Color(0.8, 0.35, 1.0)}
+
+func _estilhaca(ev: Dictionary) -> void:
+	var alto := VOO if ev.tipo in ["corvo", "dragao"] else 0.6
+	var p := lugar3(ev.p, alto)
+	if COR_RIVAL.has(ev.tipo) or D.CHEFES.has(ev.tipo):
+		var cor: Color = COR_RIVAL.get(ev.tipo, Color(0.6, 0.3, 1.0))
+		if cor.get_luminance() > 0.6:
+			cor = Color(cor.r * 0.45, cor.g * 0.6, cor.b * 0.8)
+		_solta(p, 46, Color(cor, 2.0), 5.0, 5.4, 8.0, 0.14, 1.6)
+		_solta(p, 16, Color(1.0, 0.95, 0.85, 2.0), 3.4, 4.0, 8.0, 0.09, 1.1)
+		_sobe(lugar3(ev.p), 26, Color(cor.lightened(0.35), 1.4), 1.5, 0.22, 2.4)
+		_marca(ev.p, 2.6, 6.0, Color(0, 0, 0, 0.7))
+		_marca(ev.p, 3.4, 3.0, Color(cor, 0.9), true)
+		return
+	_solta(p, 9, Color(COR_CACO.get(ev.tipo, Color.WHITE), 1.6), 2.3, 2.6, 9.0, 0.085, 0.65)
+	# A alma escapa e sobe
+	cacos.append({"p": p, "v": Vector3(0, 0.7, 0), "t": 0.0, "dura": 1.1, "cor": Color(0.35, 1.0, 0.85, 1.5), "r": 0.24, "g": -2.4, "risca": false})
+	for k in 3:
+		cacos.append({"p": p - Vector3(0, 0.16 * (k + 1), 0), "v": Vector3(0, 0.6, 0), "t": 0.0, "dura": 1.0 - k * 0.12, "cor": Color(0.3, 0.95, 0.85, 0.9 - k * 0.2), "r": 0.17 - k * 0.03, "g": -2.3, "risca": false})
+
+
+## O chefe acerta o chão e o poder chega: cada um com a sua matéria.
+func _bate_no_chao(ev: Dictionary) -> void:
+	var cor: Color = COR_RIVAL.get(chefe, Color.WHITE)
+	var pe := lugar3(ev.de, 0.15)
+	_solta(pe, 22, Color(cor, 1.9), 4.4, 3.0, 9.0, 0.12, 0.9)
+	_marca(ev.de, 2.6, 2.2, Color(cor, 0.9), true)
+	_marca(ev.de, 1.7, 4.0, Color(0, 0, 0, 0.55))
+	var la := lugar3(ev.p, 0.6)
+	match ev.id:
+		"gelo":
+			la = lugar3(ev.p, 1.3)
+			_solta(la, 24, Color(0.75, 0.95, 1.0, 2.0), 2.6, 3.4, 8.0, 0.11, 1.0)
+			_sobe(la, 12, Color(0.8, 0.95, 1.0, 1.2), 0.8, 0.16, 1.6)
+			_marca(ev.p, 1.9, 7.0, Color(0.5, 0.85, 1.0, 0.8), true)
+		"machado":
+			_solta(la, 26, Color(1.0, 0.35, 0.2, 2.0), 3.6, 3.4, 9.0, 0.11, 0.9)
+			_marca(ev.p, 1.4, 4.0, Color(0, 0, 0, 0.6))
+		"teia":
+			_solta(la, 18, Color(0.95, 0.95, 1.0, 1.6), 2.4, 2.0, 5.0, 0.07, 0.9)
+		"imposto":
+			# Moedas pulam do forte e outras caem em volta dele
+			_solta(lugar3(M.forte, 1.6), 20, Color(1.0, 0.8, 0.25, 2.1), 2.4, 4.6, 9.0, 0.13, 1.2)
+			_solta(lugar3(ev.de, 2.0), 16, Color(1.0, 0.8, 0.25, 2.0), 1.6, 2.4, 8.0, 0.12, 1.2)
+		"guarda", "caes":
+			for k in 4:
+				_solta(pe + Vector3(cos(k * 1.6), 0, sin(k * 1.6)) * 1.1, 8, Color(cor, 1.7), 1.2, 3.8, 9.0, 0.11, 0.9)
+		"mare":
+			for k in 10:
+				var a := k * TAU / 10.0
+				_solta(pe + Vector3(cos(a), 0, sin(a)) * 1.6, 4, Color(0.4, 0.95, 1.0, 1.7), 1.6, 4.2, 9.0, 0.12, 1.0)
+		"choro", "ferro", "cego":
+			_sobe(pe, 22, Color(cor.lightened(0.25), 1.4), 1.8, 0.2, 1.9)
 
 
 ## Ponta da arma ou topo da torre, de onde sai o tiro.
@@ -343,6 +520,7 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	_brasas(c)
 	for ef in efeitos:
 		_efeito3(ef, c)
+	_desenha_cacos(dt)
 	for k in copias:
 		copias[k].visible_instance_count = conta[k]
 
@@ -609,6 +787,8 @@ static func preparo(e) -> float:
 	return q if q >= 0.0 and q <= 1.25 else -1.0
 
 
+var passos := {}
+
 func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
 	var c: Color = COR_RIVAL[e.tipo]
 	# Perto de soltar o golpe a luz cresce
@@ -617,6 +797,11 @@ func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
 	_mancha(p + Vector3(0, 1.3, -1.2), 1.7 + perto * 0.5, Color(c, 0.10 + 0.16 * perto))
 	_poca(p, 1.9, Color(c, 0.22 + 0.25 * perto))
 	_anel(p + Vector3(0, 0.03, 0), 0.85 + 0.06 * sin(t * 3.0), Color(c, 1.1))
+	if not e.preso and e.tipo != "irmas" and leveza < 3:
+		var pisa := int(e.prog * (0.16 / PI))
+		if pisa != passos.get(e.id, pisa):
+			_solta(p + Vector3(0, 0.05, 0), 6, Color(c.lerp(Color(0.75, 0.66, 0.6), 0.6), 0.7), 1.5, 0.9, 5.0, 0.14, 0.5, false)
+		passos[e.id] = pisa
 	if perto > 0.0:
 		# Anel que fecha sobre ele: quando encosta, o golpe sai
 		_anel(p + Vector3(0, 0.04, 0), lerpf(2.6, 0.85, perto), Color(c, 0.5 + 1.6 * perto))
@@ -778,20 +963,32 @@ func _efeito3(ef: Dictionary, c) -> void:
 					_rastro(b + (de - ate).normalized() * minf(0.9 if cam < 1 else 2.2, de.distance_to(b)), b, 0.09 if cam < 0 else 0.15, cor)
 					if cam >= 0:
 						_mancha(b, 0.22, cor)
+					if k > 0.7 and not ef.has("bateu"):
+						_solta(ate, 4, Color(cor, 1.7), 1.7, 1.5, 9.0, 0.06, 0.35)
+				if k > 0.7:
+					ef.bateu = true
 			elif cam == 0:
 				# Lança: um risco reto até o fim do alcance
 				ate = lugar3(ef.pontos[0], 0.55)
 				ate.y = de.y * 0.75
+				if _acertou(ef, ate):
+					for s in 5:
+						_solta(de.lerp(ate, 0.3 + s * 0.17), 4, Color(0.5, 0.8, 1.0, 1.9), 1.8, 1.8, 7.0, 0.07, 0.5)
 				var some := 1.0 - k
 				_risco(de, ate, 0.75 * some + 0.05, Color(0.25, 0.6, 1.0, 1.6 * some))
 				_risco(de, ate, 0.20 * some + 0.03, Color(1.0, 1.0, 1.0, 2.4 * some))
 				_mancha(ate, 0.8 * some + 0.1, Color(0.6, 0.85, 1.0, 1.4 * some))
 			elif cam == 1:
+				if _acertou(ef, ate):
+					_solta(ate, 20, Color(1.0, 0.35, 0.2, 2.0), 3.6, 3.0, 9.0, 0.10, 0.7)
 				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.44 * (1.0 - k) + 0.06, Color(1.0, 0.25, 0.15, 2.4 * (1.0 - k)))
 				_mancha(ate, 1.3 * (1.0 - k) + 0.2, Color(1.0, 0.25, 0.12, 1.7 * (1.0 - k)))
 				_anel(p, 1.1 * sqrt(k), Color(1.0, 0.3, 0.2, 1.6 * (1.0 - k)))
 			else:
+				if _acertou(ef, ate):
+					_solta(ate, 10, Color(1.0, 0.8, 0.5, 1.9), 2.8, 2.4, 9.0, 0.08, 0.5)
 				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.26 * (1.0 - k) + 0.05, Color(1.0, 0.85, 0.6, 2.2 * (1.0 - k)))
+				_anel(p, 0.6 * sqrt(k), Color(1.0, 0.8, 0.5, 1.1 * (1.0 - k)))
 				_mancha(ate, 0.7 * (1.0 - k) + 0.2, Color(1.0, 0.75, 0.4, 1.3 * (1.0 - k)))
 		"braseiro":
 			var tr = c.torres[ef.lugar]
@@ -806,6 +1003,11 @@ func _efeito3(ef: Dictionary, c) -> void:
 			else:
 				var q := (k - 0.35) / 0.65
 				var g := 1.48 if ef.get("caminho", -1) == 0 else 1.0
+				if _acertou(ef, p):
+					_solta(p + Vector3(0, 0.25, 0), int(12 * g), Color(1.0, 0.55, 0.15, 1.9), 3.0 * g, 3.2, 8.0, 0.10, 0.8)
+					_sobe(p, 5, Color(1.0, 0.45, 0.12, 1.2), 0.6 * g, 0.13, 1.1)
+					_marca(ef.p, 0.95 * g, 2.6, Color(0, 0, 0, 0.5))
+				_mancha(p + Vector3(0, 0.4, 0), 0.9 * g * (1.0 - q), Color(1.0, 0.9, 0.6, 1.5 * maxf(1.0 - q * 3.0, 0.0)))
 				_mancha(p + Vector3(0, 0.25, 0), (1.0 + 0.7 * q) * g, Color(1.0, 0.42, 0.1, 1.1 * (1.0 - q)))
 				_anel(p, 1.24 * g * sqrt(q), Color(1.0, 0.55, 0.2, 1.1 * (1.0 - q)))
 				for i in (6 if g == 1.0 else 11):
@@ -818,6 +1020,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 			var cor := Color(0.62, 0.42, 1.0) if cam < 0 else COR_CAMINHO.sino[cam] as Color
 			for q in (2 if cam < 0 else 4):
 				_anel(lugar3(ef.de), r * k * (1.0 - 0.2 * q), Color(cor, (1.3 - 0.3 * q) * (1.0 - k)))
+			_poca(lugar3(ef.de), r * sqrt(k), Color(cor, 0.35 * (1.0 - k)))
+			_mancha(lugar3(ef.de, 1.5), 0.9 * (1.0 - k) + 0.2, Color(cor, 0.9 * (1.0 - k)))
 		"obelisco":
 			var tr = c.torres[ef.lugar]
 			var de := lugar3(ef.de, _boca("obelisco", tr.nivel if tr != null else 0))
@@ -832,6 +1036,9 @@ func _efeito3(ef: Dictionary, c) -> void:
 					_risco(antes, pt, 0.95, Color(0.35, 0.6, 1.0, 1.0 * brilha))
 					_risco(antes, pt, 0.30, Color(0.95, 0.98, 1.0, 2.8 * brilha))
 					antes = pt
+				if _acertou(ef, bate):
+					_solta(bate + Vector3(0, 0.3, 0), 26, Color(0.7, 0.9, 1.0, 2.1), 4.0, 3.8, 9.0, 0.09, 0.8)
+					_marca(ef.pontos[0], 1.1, 4.0, Color(0, 0, 0, 0.6))
 				_mancha(bate + Vector3(0, 0.4, 0), 1.7, Color(0.7, 0.85, 1.0, 1.8 * brilha))
 				_anel(bate, 1.5 * sqrt(k), Color(0.7, 0.88, 1.0, 1.8 * brilha))
 				_mancha(de, 0.9, Color(0.7, 0.88, 1.0, 1.6 * brilha))
@@ -849,7 +1056,10 @@ func _efeito3(ef: Dictionary, c) -> void:
 					_risco(ant, pt, 0.10, Color(0.85, 0.97, 1.0, 2.4 * brilha))
 					ant = pt
 				_mancha(ate, 0.55, Color(0.4, 0.8, 1.0, 1.5 * brilha))
+				if not ef.has("bateu"):
+					_solta(ate, 6, Color(0.6, 0.9, 1.0, 2.0), 2.6, 2.2, 8.0, 0.06, 0.45)
 				de = ate
+			ef.bateu = true
 		"caldeirao":
 			var tr = c.torres[ef.lugar]
 			var de := lugar3(ef.de, _boca("caldeirao", tr.nivel if tr != null else 0))
@@ -863,6 +1073,9 @@ func _efeito3(ef: Dictionary, c) -> void:
 				_mancha(b, 0.42, Color(cv, 1.4))
 			else:
 				var q := (k - 0.35) / 0.65
+				if _acertou(ef, p):
+					_solta(p + Vector3(0, 0.2, 0), 11, Color(cv, 1.7), 2.2, 3.0, 9.0, 0.11, 0.7)
+					_marca(ef.p, D.TORRES.caldeirao.raio / 50.0 * 1.1, 2.4, Color(cv, 0.5), true)
 				_poca(p, D.TORRES.caldeirao.raio / 50.0 * 1.5 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				_anel(p, D.TORRES.caldeirao.raio / 50.0 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				for i in 7:
@@ -918,7 +1131,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 				_anel(lugar3(ef.p), 0.9 * (k - 0.4) / 0.6, Color(ef.cor, 1.6 * some))
 		"queda":
 			# O chefe se desfaz numa coluna de luz da cor dele
-			var some := 1.0 - k
+			# Cor clara (Rainha, Viúva) estoura em branco: leva menos luz
+			var some := (1.0 - k) * (0.55 if ef.cor.get_luminance() > 0.6 else 1.0)
 			var abre := sqrt(k)
 			for s in 3:
 				_anel(p, ef.raio * abre * (1.0 - s * 0.28), Color(ef.cor, 2.2 * some))
