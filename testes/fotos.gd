@@ -128,7 +128,11 @@ func _roda() -> void:
 	cena.duelo.campos[0].eventos.append({"e": "chegou", "p": cena.D.FORTE, "enviado": false, "dano": 1})
 	cena._process(0.06)
 	cena._process(0.06)
-	confere("volta sozinho se a sua chama é atacada", cena.vendo == 0)
+	confere("chama atacada: avisa e continua mostrando o ataque", cena.vendo == 1 and cena.alarme > 0.0)
+	await foto("4c_alarme")
+	for i in 210:
+		cena._process(0.1)
+	confere("volta sozinho depois de um tempo", cena.vendo == 0)
 	cena._ve(0)
 	cena.ferida = 0.0
 	cena.cena.ferida = 0.0

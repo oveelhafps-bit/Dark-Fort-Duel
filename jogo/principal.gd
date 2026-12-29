@@ -45,6 +45,7 @@ var menu_lugar := -1
 ## Que campo está na tela: 0 o seu, 1 o do rival. "vendo_t" é quanto falta para voltar sozinho.
 var vendo := 0
 var vendo_t := 0.0
+var alarme := 0.0
 var mirando := false
 var recuos := {}
 var efeitos: Array[Dictionary] = []
@@ -183,6 +184,7 @@ func _process(dt: float) -> void:
 	aviso_t = maxf(aviso_t - dt, 0.0)
 	tremor = maxf(tremor - dt * 14.0, 0.0)
 	ferida = maxf(ferida - dt * 1.5, 0.0)
+	alarme = maxf(alarme - dt, 0.0)
 	toque_t = maxf(toque_t - dt * 4.0, 0.0)
 	for k in contas:
 		contas[k].pulo = maxf(contas[k].pulo - dt * 5.0, 0.0)
@@ -334,8 +336,11 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 		return ev.e in ["invasao", "onda"]
 	match ev.e:
 		"chegou":
-			# Sua chama está sendo atacada: volta para casa na hora
-			_ve(0)
+			# Olhando o rival: avisa em vermelho, mas quem decide voltar é o jogador
+			if vendo == 1:
+				ferida = 1.0
+				alarme = 2.5
+				som.toca("perdeu_chama")
 		"rei":
 			_avisa("O Rei apagou suas torres!")
 		"heroi_caiu":
@@ -493,9 +498,9 @@ func _desenha_visita() -> void:
 	var esq := -position.x
 	var baixo := get_viewport_rect().size.y - position.y
 	hud.draw_rect(Rect2(esq + 3, 67, 1002 - esq, baixo - 70), A.ALMA, false, 6)
-	var s := "Campo do rival: toque para voltar"
+	var s := "Campo do rival: toque para voltar" if alarme <= 0.0 else "Sua chama está apanhando! Toque para voltar"
 	var larg := f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 48
-	_caixa(Rect2(500 - larg / 2, 76, larg, 46), Color("173532"), A.ALMA)
+	_caixa(Rect2(500 - larg / 2, 76, larg, 46), Color("173532") if alarme <= 0.0 else Color("5a1a12"), A.ALMA if alarme <= 0.0 else VERMELHO)
 	_meio(Vector2(500, 108), s, 26, PAPEL, f_forte)
 
 
