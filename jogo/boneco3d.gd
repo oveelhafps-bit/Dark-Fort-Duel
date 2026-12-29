@@ -44,6 +44,9 @@ const PECAS := {
 
 ## Rivais que entram em pessoa: só carregam no duelo deles. As pernas de três são emprestadas
 const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
+const CAJADO := ["monge", "rainha", "bispo", "senhor", "afogado"]
+## "golpe" a partir daqui é o golpe especial do chefe (some 0 a 1,25)
+const GOLPE_CHEFE := 10.0
 const PERNAS := {"escudeiro": "esqueleto", "barao": "cavaleiro", "senhor": "cavaleiro"}
 
 
@@ -143,15 +146,43 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 		arma = (-1.5 * sobe + 2.5 * desce) * (1.0 - volta)
 		torce = (-0.35 * sobe + 0.75 * desce) * (1.0 - volta)
 	var quica := absf(c) * 0.045 * anda if not flutua else sin(t * 2.0 + fase) * 0.03
-	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira, 0.10 * s * anda - torce, 0.045 * s * anda), Vector3(0, quica, 0))
+	var inclina := 0.0
+	var ergue := Vector3.ZERO
+	var outro := 0.0
+	var balanco := 0.28
+	if RIVAIS.has(tipo):
+		if tipo == "irmas":
+			# As Irmãs não pisam no chão: flutuam e balançam, uma no contratempo da outra
+			quica = 0.13 + sin(t * 2.3 + x.origin.x * 2.0) * 0.06
+			inclina = 0.06
+		elif flutua:
+			quica = absf(c) * 0.05 * anda
+		var apoia := tipo in CAJADO
+		if apoia:
+			balanco = 0.07  # quem tem cajado anda com ele em pé
+		if golpe >= GOLPE_CHEFE:
+			# O golpe anunciado: ergue tudo devagar, treme, e bate no chão na hora em que o poder cai
+			var q := golpe - GOLPE_CHEFE
+			var sobe := smoothstep(0.0, 0.35, q)
+			var desce := smoothstep(0.90, 1.0, q)
+			var volta := smoothstep(1.06, 1.25, q)
+			var fica := 1.0 - volta
+			var treme := sin(t * 46.0) * 0.02 * sobe * (1.0 - desce)
+			torce = 0.0
+			arma = ((-0.45 if apoia else -1.45) * sobe + (0.70 if apoia else 2.35) * desce) * fica + treme
+			ergue = Vector3(0, (0.24 * sobe - 0.36 * desce) * fica, 0.10 * desce * fica)
+			outro = (-1.15 * sobe + 1.35 * desce) * fica - treme
+			inclina += (-0.20 * sobe + 0.48 * desce) * fica
+			quica += (0.10 * sobe - 0.10 * desce) * fica * (2.0 if tipo == "irmas" else 1.0)
+	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira + inclina, 0.10 * s * anda - torce, 0.045 * s * anda), Vector3(0, quica, 0))
 	# O Inchado balança a barriga de um lado para o outro
 	if tipo == "inchado":
 		tronco = tronco * Transform3D(_g(0, 0, 0.07 * s * anda) * Basis.from_scale(Vector3(1.0 + 0.02 * respira, 1.0 - 0.015 * respira, 1.0 + 0.02 * respira)), Vector3.ZERO)
 	r.append(["corpo", tronco])
 	r.append(["cabeca", tronco * Transform3D(_g(-0.22 - 0.05 * anda + 0.03 * respira, -0.08 * s * anda + torce * 0.6, 0.05 * c * anda) * Basis.from_scale(Vector3.ONE * 1.22), d.pescoco)])
 	var o: Vector3 = d.ombro
-	r.append(["braco", tronco * Transform3D(_g(-0.28 * s * anda + 0.03 * respira + arma, 0, 0.10), o)])
-	r.append(["bracoe", tronco * Transform3D(_g(0.22 * s * anda - 0.03 * respira - 0.25 * maxf(torce, 0.0), 0, -0.10), Vector3(-o.x, o.y, o.z))])
+	r.append(["braco", tronco * Transform3D(_g(-balanco * s * anda + 0.03 * respira + arma, 0, 0.10), o + ergue)])
+	r.append(["bracoe", tronco * Transform3D(_g(0.22 * s * anda - 0.03 * respira - 0.25 * maxf(torce, 0.0) + outro, 0, -0.10), Vector3(-o.x, o.y, o.z))])
 	if flutua:
 		return r
 	for l in [-1.0, 1.0]:

@@ -76,6 +76,9 @@ var aviso_t := 0.0
 ## A faixa do rival entrando em campo: quem é e quanto tempo falta para sumir
 var entrada := {}
 const ENTRADA_DURA := 4.0
+## A queda do rival passa em câmera lenta
+var lento_t := 0.0
+const LENTO_DURA := 1.1
 var espada_t := 0.0
 var heroi_lado := 1.0
 var em_pe := false
@@ -352,6 +355,7 @@ func _limpa() -> void:
 	aviso = ""
 	aviso_t = 0.0
 	entrada = {}
+	lento_t = 0.0
 
 
 ## Troca o campo na tela. Só muda o que se vê: os dois continuam lutando.
@@ -416,13 +420,15 @@ func _process(dt: float) -> void:
 	logo.visible = estado == "menu" and not em_pe
 	pintura_t = minf(pintura_t + dt * 2.2, 1.0)
 	if estado == "jogo":
-		acumulado += minf(dt, 0.1) * velocidade
+		lento_t = maxf(lento_t - dt, 0.0)
+		acumulado += minf(dt, 0.1) * (0.3 if lento_t > 0.0 else float(velocidade))
 		while acumulado >= D.PASSO:
 			acumulado -= D.PASSO
 			duelo.anda()
 			for lado in 2:
 				_ouve(duelo.campos[lado], lado)
-		if duelo.vencedor != -1:
+		# O fim espera o rival terminar de cair
+		if duelo.vencedor != -1 and lento_t <= 0.0:
 			_ve(0)
 			estado = "fim"
 			_pinta("heroi" if duelo.vencedor == 0 else _retrato(_cara()))
@@ -521,6 +527,9 @@ func _ouve(c: Campo, lado: int) -> void:
 			"poder":
 				_mostra_poder(ev)
 			"morreu":
+				if Partida3D.COR_RIVAL.has(ev.tipo):
+					_efeito("queda", ev.p, 1.5, {"raio": 3.4, "cor": Partida3D.COR_RIVAL[ev.tipo]})
+					tremor = 10.0
 				if ev.ouro > 0:
 					var junto := false
 					for x in numeros:
@@ -580,6 +589,12 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				tremor = 8.0
 				if vendo == 0:
 					_efeito("praga", ev.p, 1.2, {"raio": 2.6, "cor": Partida3D.COR_RIVAL[ev.tipo]})
+		"morreu":
+			if Partida3D.COR_RIVAL.has(ev.tipo) and not duelo.campos[0].inimigos.any(func(e): return e.tipo == ev.tipo and not e.morto):
+				entrada = {}
+				lento_t = LENTO_DURA
+				_avisa({"rainha": "A ", "viuva": "A ", "irmas": "As "}.get(ev.tipo, "O ") + D.INIMIGOS[ev.tipo].nome + (" caíram!" if ev.tipo == "irmas" else " caiu!"), 3.0)
+				som.toca("golpe", 0.0)
 		"vem_poder":
 			if ev.has("chefe"):
 				entrada = {}
@@ -610,7 +625,19 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 func _mostra_poder(ev: Dictionary) -> void:
 	tremor = maxf(tremor, 4.0)
 	if ev.has("de"):
-		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": Partida3D.COR_RIVAL[duelo.chefe_de(0)]})
+		var cor: Color = Partida3D.COR_RIVAL[duelo.chefe_de(0)]
+		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": cor})
+		match ev.id:
+			"gelo": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 1.5})
+			"teia", "machado": _efeito("fio", ev.p, 0.9, {"de": ev.de, "cor": cor, "alto": 0.8})
+			"imposto": _efeito("fio", ev.de, 0.9, {"de": ev.p, "cor": Color(1.0, 0.78, 0.25), "alto": 1.6})
+			"cego", "mare": _efeito("praga", ev.de, 1.3, {"raio": 9.0, "cor": cor, "so_anel": true})
+			"choro", "ferro":
+				# Um fio para cada um dos seis mais perto dele
+				var perto := duelo.campos[0].inimigos.filter(func(x): return not D.CHEFES.has(x.tipo) and not x.sumido)
+				perto.sort_custom(func(x, y): return x.pos.distance_squared_to(ev.de) < y.pos.distance_squared_to(ev.de))
+				for e in perto.slice(0, 6):
+					_efeito("fio", e.pos, 0.9, {"de": ev.de, "cor": cor})
 	match ev.id:
 		"machado":
 			_efeito("machado", ev.p, 0.7)

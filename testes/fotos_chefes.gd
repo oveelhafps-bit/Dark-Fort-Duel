@@ -48,7 +48,7 @@ func _roda() -> void:
 		cena.duelo.campos[1].chama = 20
 		var prazo := 0.0
 		var ultimo := ""
-		while prazo < 26.0 and viu.size() < 4:
+		while prazo < 40.0 and viu.size() < 5:
 			c.chama = 20
 			cena._process(0.033)
 			prazo += 0.033
@@ -67,6 +67,17 @@ func _roda() -> void:
 				viu["cai"] = true
 				cena._process(0.15)
 				await _foto("c%s_3cai" % n)
+			if viu.size() == 4 and not viu.has("fim"):
+				# A queda, em três tempos
+				viu["fim"] = true
+				for x in c.inimigos.duplicate():
+					if x.tipo == chefe:
+						c.ferir(x, 99999.0, true)
+				for q in [["a", 0.25], ["b", 0.45], ["c", 0.5]]:
+					for k in int(q[1] / 0.033):
+						c.chama = 20
+						cena._process(0.033)
+					await _foto("c%s_5cai%s" % [n, q[0]])
 			if e != null and e.prog > 330.0 and not viu.has("anda"):
 				viu["anda"] = true
 				await _foto("c%s_4anda" % n)
@@ -77,6 +88,6 @@ func _roda() -> void:
 				var lado := Vector2(300, 300) * esc
 				im.get_region(Rect2i(Rect2(meio - lado / 2.0, lado).intersection(Rect2(Vector2.ZERO, im.get_size())))).save_png(pasta.path_join("z%s.png" % n))
 			ultimo = str(viu)
-		print("certo: " if viu.size() == 4 else "ERRO: ", chefe, " ", ultimo)
+		print("certo: " if viu.size() == 5 else "ERRO: ", chefe, " ", ultimo)
 	print("CHEFES prontos")
 	quit()

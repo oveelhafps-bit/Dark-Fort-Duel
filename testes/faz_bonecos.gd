@@ -15,7 +15,7 @@ const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_brac
 
 const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
 ## Só um deles por partida: podem ser mais caprichados que a tropa
-const RIVAL := {"corpo": 5200, "cabeca": 3000, "braco": 2200, "bracoe": 2000}
+const RIVAL := {"corpo": 9000, "cabeca": 4600, "braco": 2600, "bracoe": 2400}
 
 
 func _init() -> void:

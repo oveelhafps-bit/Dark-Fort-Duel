@@ -561,7 +561,7 @@ func _inimigo(e, passo: float, dt: float) -> void:
 	else:
 		var golpe := fmod(t * 1.25 + e.id * 0.37, 1.0) if e.preso else -1.0
 		if COR_RIVAL.has(e.tipo) and preparo(e) >= 0.0:
-			golpe = preparo(e)  # ergue a arma enquanto anuncia o golpe
+			golpe = B.GOLPE_CHEFE + preparo(e)  # ergue a arma enquanto anuncia o golpe
 		_corpo(e.tipo, Transform3D(pe, p), fase, golpe, cor, 0.0 if e.preso else 1.0, e.id)
 		if COR_RIVAL.has(e.tipo):
 			_aura_do_rival(e, p, gira)
@@ -605,16 +605,25 @@ const COR_RIVAL := {
 ## De 0 a 1 enquanto o rival prepara o golpe dele; -1 fora disso.
 static func preparo(e) -> float:
 	var passou: float = D.INIMIGOS[e.tipo].cada - e.relogio
-	return passou / D.PODER_AVISO if passou >= 0.0 and passou <= D.PODER_AVISO else -1.0
+	var q := passou / D.PODER_AVISO
+	return q if q >= 0.0 and q <= 1.25 else -1.0
 
 
 func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
 	var c: Color = COR_RIVAL[e.tipo]
 	# Perto de soltar o golpe a luz cresce
-	var perto := maxf(preparo(e), 0.0)
+	var q := preparo(e)
+	var perto := q if q >= 0.0 and q <= 1.0 else 0.0
 	_mancha(p + Vector3(0, 1.3, -1.2), 1.7 + perto * 0.5, Color(c, 0.10 + 0.16 * perto))
 	_poca(p, 1.9, Color(c, 0.22 + 0.25 * perto))
 	_anel(p + Vector3(0, 0.03, 0), 0.85 + 0.06 * sin(t * 3.0), Color(c, 1.1))
+	if perto > 0.0:
+		# Anel que fecha sobre ele: quando encosta, o golpe sai
+		_anel(p + Vector3(0, 0.04, 0), lerpf(2.6, 0.85, perto), Color(c, 0.5 + 1.6 * perto))
+		for k in 8:
+			var b := k * TAU / 8.0 + t * 2.0
+			var longe := fmod(perto * 3.0 + k * 0.125, 1.0)
+			_mancha(p + Vector3(cos(b), 0, sin(b)) * lerpf(2.2, 0.3, longe) + Vector3(0, 0.3 + longe * 1.8, 0), 0.16, Color(c.lightened(0.3), 1.5 * longe))
 	for k in 5:
 		# Poeira que sobe em volta: neve na Rainha, gotas no Afogado, brasas nos outros
 		var v := fmod(t * 0.45 + k * 0.2 + e.id * 0.13, 1.0)
@@ -628,6 +637,28 @@ func _aura_do_rival(e, p: Vector3, gira: Basis) -> void:
 
 
 func _morto(m: Dictionary) -> void:
+	var esc: float = B.CORPOS[m.tipo].esc
+	if COR_RIVAL.has(m.tipo):
+		# O rival primeiro cai de joelhos; só depois tomba e se desfaz
+		if m.t < CAI_CHEFE:
+			var q: float = m.t / CAI_CHEFE
+			var g := Basis(Vector3.UP, m.g) * Basis(Vector3.RIGHT, 0.32 * smoothstep(0.0, 0.5, q)) * Basis(Vector3.BACK, sin(m.t * 38.0) * 0.03)
+			var onde := lugar3(m.p) - Vector3(0, 0.55 * smoothstep(0.0, 0.4, q), 0)
+			_corpo(m.tipo, Transform3D(g.scaled(Vector3.ONE * esc), onde), 0.0, -1.0, Color.WHITE.lerp(Color(2.6, 2.4, 2.2), absf(sin(m.t * 14.0)) * 0.5 + 0.4 * q), 0.0)
+			return
+		var resto := m.duplicate()
+		resto.t = m.t - CAI_CHEFE
+		resto.tipo = m.tipo
+		_tomba(resto)
+		if resto.t > 90.0:
+			m.t = 99.0
+		return
+	_tomba(m)
+
+
+const CAI_CHEFE := 0.8
+
+func _tomba(m: Dictionary) -> void:
 	var esc: float = B.CORPOS[m.tipo].esc
 	var cai := minf(m.t / 0.45, 1.0)
 	var afunda := maxf(m.t - (1.0 if m.tipo in ["corvo", "inchado"] or D.CHEFES.has(m.tipo) else D.CORPO_DURA - 1.2), 0.0)
@@ -869,11 +900,42 @@ func _efeito3(ef: Dictionary, c) -> void:
 			_mancha(alto, 0.7, Color(1.0, 0.35, 0.2, 1.4 * (1.0 - k)))
 			if k > 0.4:
 				_anel(p, 1.5 * (k - 0.4) / 0.6, Color(1.0, 0.35, 0.2, 1.8 * (1.0 - k)))
+		"fio":
+			# O poder sai do chefe e vai até quem ele atinge
+			var a := lugar3(ef.de, 1.9)
+			var b := lugar3(ef.p, ef.get("alto", 0.7))
+			var chega := minf(k / 0.4, 1.0)
+			var some := 1.0 - smoothstep(0.55, 1.0, k)
+			var ant := a
+			for s in range(1, 9):
+				var u := chega * s / 8.0
+				var pt := a.lerp(b, u) + Vector3(sin(u * 9.0 + t * 7.0) * 0.10, sin(u * PI) * 0.9, cos(u * 8.0 + t * 6.0) * 0.08)
+				_risco(ant, pt, 0.42, Color(ef.cor, 0.75 * some))
+				_risco(ant, pt, 0.12, Color(ef.cor.lightened(0.6), 1.8 * some))
+				ant = pt
+			_mancha(ant, 0.45 + 0.5 * smoothstep(0.35, 0.5, k), Color(ef.cor, 1.5 * some))
+			if chega >= 1.0:
+				_anel(lugar3(ef.p), 0.9 * (k - 0.4) / 0.6, Color(ef.cor, 1.6 * some))
+		"queda":
+			# O chefe se desfaz numa coluna de luz da cor dele
+			var some := 1.0 - k
+			var abre := sqrt(k)
+			for s in 3:
+				_anel(p, ef.raio * abre * (1.0 - s * 0.28), Color(ef.cor, 2.2 * some))
+			_risco(p + Vector3(0, 0.1, 0), p + Vector3(0, 7.0, 0), 1.5 * some, Color(ef.cor, 0.9 * some))
+			_risco(p + Vector3(0, 0.1, 0), p + Vector3(0, 7.0, 0), 0.5 * some, Color(ef.cor.lightened(0.7), 2.0 * some))
+			_mancha(p + Vector3(0, 1.0, 0), 2.2, Color(ef.cor, 0.9 * some))
+			for s in 14:
+				var ang := s * 2.4
+				var r: float = (0.6 + 0.5 * absf(sin(s * 5.1))) * ef.raio * abre
+				var q := p + Vector3(cos(ang) * r, 0.3 + 2.6 * sin(k * PI) * (0.4 + 0.6 * absf(cos(s * 3.7))), sin(ang) * r)
+				_rastro(q - Vector3(cos(ang), 0.4, sin(ang)) * 0.6 * some, q, 0.22 * some, Color(ef.cor.lightened(0.3), 1.8 * some))
 		"praga":
 			# Golpe do rival que pega o campo todo ou um ponto dele
 			_anel(p, ef.raio * sqrt(k), Color(ef.cor, 1.8 * (1.0 - k)))
 			_anel(p, ef.raio * 0.7 * sqrt(k), Color(ef.cor, 1.0 * (1.0 - k)))
-			_mancha(p + Vector3(0, 0.6, 0), ef.raio * 0.8, Color(ef.cor, 0.9 * (1.0 - k)))
+			if not ef.has("so_anel"):
+				_mancha(p + Vector3(0, 0.6, 0), ef.raio * 0.8, Color(ef.cor, 0.9 * (1.0 - k)))
 		"corte":
 			_mancha(p + Vector3(0, 0.6, 0.2), 0.5, Color(1.0, 0.7, 0.35, 1.2 * (1.0 - k)))
 		"golpe":
