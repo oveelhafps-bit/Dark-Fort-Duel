@@ -780,10 +780,10 @@ func _vira(id: int, de: Vector2, para: Vector2, dt: float) -> float:
 
 
 ## golpe: -1 sem atacar, senão 0 a 1 ao longo do ataque. Devolve onde ficou o braço da arma.
-func _corpo(tipo: String, x: Transform3D, fase: float, golpe: float, cor: Color, anda: float, id := 0) -> Transform3D:
+func _corpo(tipo: String, x: Transform3D, fase: float, golpe: float, cor: Color, anda: float, id := 0, antes := "") -> Transform3D:
 	var braco := x
 	for p in B.pose(tipo, x, fase, anda, golpe, t):
-		_poe(tipo + "_" + B.qual(tipo, p[0], id), p[1], cor)
+		_poe(antes + tipo + "_" + B.qual(tipo, p[0], id), p[1], cor)
 		if p[0] == "braco":
 			braco = p[1]
 	return braco
@@ -1027,6 +1027,17 @@ func _pedacos(m: Dictionary, tomba: Transform3D, esc: float, afunda: float, cor:
 ## A luz de cada herói: anel no chão, brilho e tiro
 const COR_HEROI := {"heroi": Color(1.0, 0.55, 0.2), "arqueira": Color(0.55, 1.0, 0.4), "mago": Color(0.4, 0.8, 1.0)}
 
+## O herói do rival na Guerra veste roxo, como o castelo dele: cópias próprias, com o pano trocado.
+func _veste_rival(corpo: String) -> void:
+	if copias.has("rival_" + corpo + "_" + B.PECAS[corpo][0]):
+		return
+	var m := m_gente.duplicate()
+	m.set_shader_parameter("roxo", 1.0)
+	m.next_pass = m_gente.next_pass
+	for p in B.PECAS[corpo]:
+		_copias("rival_" + corpo + "_" + p, B.malha(corpo + "_" + p), m, 8, true)
+
+
 func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem := "guardiao", dono := 0) -> void:
 	var corpo := "heroi" if quem == "guardiao" else quem
 	var luz: Color = COR_HEROI[corpo] if dono == 0 else Color(0.75, 0.3, 1.0)
@@ -1044,7 +1055,9 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem 
 	var x := Transform3D(Basis(Vector3.UP, g).scaled(Vector3.ONE * B.CORPOS[corpo].esc), p)
 	# "espada" vai de 1 a 0 durante o corte
 	var golpe := 1.0 - espada if espada > 0.0 else -1.0
-	var braco := _corpo(corpo, x, t * 11.0, golpe, Color.WHITE if dono == 0 else Color(0.95, 0.7, 1.15), 1.0 if anda else 0.0)
+	if dono == 1:
+		_veste_rival(corpo)
+	var braco := _corpo(corpo, x, t * 11.0, golpe, Color.WHITE, 1.0 if anda else 0.0, 0, "rival_" if dono == 1 else "")
 	if corpo == "mago":
 		_mancha(braco * Vector3(0, 0.58, 0.27), 0.42 + 0.35 * espada, Color(0.35, 0.8, 1.0, 0.75 + espada))
 		for k in 3:

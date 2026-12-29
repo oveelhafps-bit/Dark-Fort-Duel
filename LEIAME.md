@@ -79,5 +79,7 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - Mudou regra, número ou mapa? Some 1 em `VERSAO`, em `regras/dados.gd`: as gravações antigas saem de cena.
 - Ranking do Sem Fim: tabela `semfim` e caminhos `/semfim/abre`, `/semfim/fecha` e `/semfim/painel`. O servidor confere pelo relógio dele se a onda era possível. Tabela nova: rode `npx wrangler d1 execute dark-fort-duel --remote --file esquema.sql` antes do deploy.
 - Publicar o servidor: `cd servidor && npm install && npx wrangler deploy`. Conferir o que está no ar: `node servidor/no_ar.js <endereço>`.
+- Pente fino: `testes/macaco.gd -- C:/pasta semente [segundos]` toca ao acaso em todas as telas e cobra regras que nunca podem quebrar;
+  `testes/pente.gd` fotografa todas as telas com o recorte de câmera do iPhone; `testes/custo.gd` mede quanto pesa cada quadro.
 - Testar tudo no PC: `bash testes/roda_online.sh C:/pasta` (cerca de 1 minuto).
 - Guarda só apelido sorteado, pontos e partidas. O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.

@@ -22,6 +22,7 @@ const VERMELHO := Color("e0563f")
 const FERRO_ESCURO := Color("3a3f4a")
 
 const RAIO_PODER := 45.0
+const PINTURA_HEROI := {"guardiao": "heroi", "arqueira": "varqueira", "mago": "vmago"}
 ## O painel da partida não tem fundo: as peças ficam presas às bordas da tela, em qualquer formato.
 ## "lado" é quanto o grupo da direita anda para a borda; "topo", quanto o de cima sobe; "esquerda", onde a tela começa.
 var lado := 0.0
@@ -156,6 +157,8 @@ func _fonte(parte: String) -> Font:
 			# Algarismos todos da mesma altura
 			var v := FontVariation.new()
 			v.base_font = load("res://fontes/" + a)
+			# O espaço destas letras é estreito: as palavras grudavam em tamanho de celular
+			v.spacing_space = 3
 			v.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1}
 			return v
 	push_warning("Fonte não encontrada: " + parte)
@@ -171,7 +174,7 @@ func _ajusta() -> void:
 		estado = "pausa"
 	position = Vector2(maxf(v.x - 1280.0, 0) / 2.0, maxf(v.y - 720.0, 0) / 2.0).round()
 	# Celular comprido: deixa livre o recorte da câmera
-	var folga := minf(position.x, 44.0)
+	var folga := minf(position.x, maxf(44.0, _recorte() * v.y))
 	lado = position.x - folga
 	esquerda = -position.x + folga
 	topo = -position.y
@@ -180,8 +183,18 @@ func _ajusta() -> void:
 	R_PAUSA = Rect2(1222 + lado, 8 + topo, 48, 48)
 	R_VELOCIDADE = Rect2(1168 + lado, 8 + topo, 48, 48)
 	R_RIVAL = Rect2(872 + lado, 8 + topo, 288, 50)
-	R_GOLPE = Vector2(1118 + lado, baixo - 68)
-	R_MURALHA = Vector2(1222 + lado, baixo - 68)
+	R_GOLPE = Vector2(1118 + lado, baixo - 78)
+	R_MURALHA = Vector2(1222 + lado, baixo - 78)
+
+
+## Quanto da altura da tela o recorte da câmera come de cada lado (iPhone deitado: perto de 0,14).
+static var recorte := 0.0
+
+func _recorte() -> float:
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("(()=>{const e=document.createElement('div');e.style.cssText='position:fixed;visibility:hidden;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';document.body.append(e);const s=getComputedStyle(e);const m=Math.max(parseFloat(s.paddingLeft)||0,parseFloat(s.paddingRight)||0);e.remove();return m/Math.max(innerHeight,1)})()", true)
+		return clampf(float(q), 0.0, 0.25) if q is float or q is int else 0.0
+	return recorte
 
 
 ## No menu a partida fica parada: quem aparece é a pintura do mapa escolhido.
@@ -233,6 +246,11 @@ func _abre_semfim() -> void:
 	if progresso.conta.is_empty() or not Rede.tem():
 		return
 	var esta := duelo
+	# A anterior ainda está sendo guardada: abrir outra antes jogaria fora o recibo dela
+	while _mandando:
+		await get_tree().process_frame
+	if duelo != esta:
+		return
 	var r := await rede.pede("/semfim/abre", _com_conta())
 	if duelo == esta and r.codigo == 200 and r.get("bilhete") is String:
 		recibo = r.bilhete
@@ -512,23 +530,7 @@ func _process(dt: float) -> void:
 				break
 		# O fim espera o rival terminar de cair
 		if duelo.vencedor != -1 and lento_t <= 0.0:
-			_ve(0)
-			estado = "fim"
-			_pinta("semfim" if duelo.modo == "semfim" else ("heroi" if duelo.vencedor == 0 else _retrato(_cara())))
-			if duelo.modo == "semfim":
-				ganho = progresso.fecha_semfim(duelo.onda)
-				_fecha_semfim(duelo.onda, duelo.campos[0].mortes)
-			elif duelo.modo == "guerra":
-				ganho = progresso.premia(duelo.vencedor, mini(duelo.onda, D.TOTAL_ONDAS), numero)
-			elif online:
-				ganho = progresso.premia(duelo.vencedor, duelo.onda)
-				_manda_resultado(duelo.vencedor)
-			else:
-				ganho = progresso.fecha(numero, duelo.vencedor, duelo.onda)
-			missoes_fim = progresso.conta_missoes(duelo)
-			som.toca("vitoria" if duelo.vencedor == 0 or ganho.get("recorde", false) else "derrota", 0.0)
-			menu_lugar = -1
-			mirando = false
+			_acaba()
 		elif not duelo.oferta[0].is_empty():
 			# A partida para até a pessoa escolher
 			_ve(0)
@@ -550,6 +552,27 @@ func _process(dt: float) -> void:
 	fundo.visible = not em_pe and (_no_menu() or estado == "fim")
 	if fundo.visible:
 		fundo.queue_redraw()
+
+
+## Fecha a partida: paga, guarda e mostra a tela do fim.
+func _acaba() -> void:
+	_ve(0)
+	estado = "fim"
+	_pinta("semfim" if duelo.modo == "semfim" else (PINTURA_HEROI[duelo.campos[0].heroi_tipo] if duelo.vencedor == 0 else _retrato(_cara())))
+	if duelo.modo == "semfim":
+		ganho = progresso.fecha_semfim(duelo.onda)
+		_fecha_semfim(duelo.onda, duelo.campos[0].mortes)
+	elif duelo.modo == "guerra":
+		ganho = progresso.premia(duelo.vencedor, mini(duelo.onda, D.TOTAL_ONDAS), numero)
+	elif online:
+		ganho = progresso.premia(duelo.vencedor, duelo.onda)
+		_manda_resultado(duelo.vencedor)
+	else:
+		ganho = progresso.fecha(numero, duelo.vencedor, duelo.onda)
+	missoes_fim = progresso.conta_missoes(duelo)
+	som.toca("vitoria" if duelo.vencedor == 0 or ganho.get("recorde", false) else "derrota", 0.0)
+	menu_lugar = -1
+	mirando = false
 
 
 func _no_menu() -> bool:
@@ -762,7 +785,8 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				if not com_chefe:
 					cena.traz_chefe(_proximo_chefe())
 			else:
-				_avisa("Onda %d" % duelo.onda if duelo.onda < duelo.total else "Última onda: %s!" % D.INIMIGOS[duelo.chefe_de(0)].nome, 2.5)
+				var chefe: String = D.INIMIGOS[duelo.chefe_de(0)].nome
+				_avisa("Última onda: %s!" % chefe if duelo.onda >= duelo.total else ("Onda %d: %s!" % [duelo.onda, chefe] if com_chefe else "Onda %d" % duelo.onda), 2.5)
 			for g in duelo.tropa_da_onda(duelo.onda):
 				if D.CHEFES.has(g[0]) and duelo.chefe_de(0) != g[0]:
 					continue
@@ -778,7 +802,8 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 func _mostra_poder(ev: Dictionary) -> void:
 	tremor = maxf(tremor, 4.0)
 	if ev.has("de"):
-		var cor: Color = Partida3D.COR_RIVAL[duelo.chefe_de(0)]
+		# A cor é a de quem tem este poder: no Sem Fim, o chefe em campo pode não ser mais o da vez
+		var cor: Color = Partida3D.COR_RIVAL[D.RIVAIS_EM_CAMPO.filter(func(q): return D.INIMIGOS[q].poder == ev.id)[0]]
 		_efeito("praga", ev.de, 0.7, {"raio": 1.7, "cor": cor})
 		clarao_cor = cor
 		clarao_t = 1.0
@@ -1153,7 +1178,7 @@ func _desenha_rival() -> void:
 	var tam := _cabe(nome, f_forte, 23, 152)
 	_rosto(Rect2(r.position + Vector2(4, 4), Vector2(40, 40)), 19.9, _cara())
 	_texto(r.position + Vector2(54, 23), nome, tam, PAPEL, f_forte)
-	_texto(r.position + Vector2(54, 43), "Castelo da direita" if duelo.modo == "guerra" else ("Ver campo" if vendo == 0 else "Voltar"), 21, A.ALMA if duelo.modo != "guerra" else Color("d59bff"), f_forte)
+	_texto(r.position + Vector2(54, 43), "Castelo roxo" if duelo.modo == "guerra" else ("Ver campo" if vendo == 0 else "Voltar"), 21, A.ALMA if duelo.modo != "guerra" else Color("d59bff"), f_forte)
 	_arte("chama", Rect2(r.position + Vector2(208, 6), Vector2(38, 38)))
 	_texto(r.position + Vector2(244, 34 + 3.0 * pulo), str(duelo.campos[1].chama), 25 + int(10.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
 
@@ -1307,7 +1332,7 @@ func _desenha_menu_torre(c: Campo) -> void:
 			_carta(_aperta(r), 12, "carta_%s.jpg" % tipo, pode, A.FOGO_CLARO)
 			var mx := r.get_center().x
 			_meio_contornado(Vector2(mx, r.position.y + 132), d.nome, 28, PAPEL if pode else APAGADO)
-			_meio(Vector2(mx, r.position.y + 155), d.dica, 22, PAPEL.darkened(0.15) if pode else APAGADO, f_forte)
+			_meio(Vector2(mx, r.position.y + 155), d.dica, _cabe(d.dica, f_forte, 22, r.size.x - 16.0), PAPEL.darkened(0.15) if pode else APAGADO, f_forte)
 			_arte("ouro", Rect2(r.position + Vector2(50, 160), Vector2(29, 29)))
 			_texto(r.position + Vector2(82, 184), str(d.custo[0]), 27, PAPEL if pode else VERMELHO, f_forte)
 		return
@@ -1953,7 +1978,7 @@ func _desenha_forja() -> void:
 		for k in D.FORJA_MAX:
 			hud.draw_rect(Rect2(x + k * 20.1, r.end.y - 20, 17, 6), A.FOGO if k < n else Color(1, 1, 1, 0.20))
 		if cheia:
-			_meio(Vector2(r.end.x - 60, r.position.y + 34), "No máximo", 23, A.FOGO_CLARO, f_forte)
+			_meio(Vector2(r.end.x - 66, r.position.y + 34), "No máximo", 23, A.FOGO_CLARO, f_forte)
 		else:
 			var preco := Rect2(r.end.x - 108, r.position.y + 10, 98, 46)
 			if pode:
@@ -2000,7 +2025,7 @@ func _desenha_pausa() -> void:
 	_esquerda(Vector2(x, 324 + k), "Sua chama %d     Onda %d     Recorde %d" % [duelo.campos[0].chama, duelo.onda, progresso.recorde] if duelo.modo == "semfim" else "Sua chama %d     Do rival %d     Onda %d" % [duelo.campos[0].chama, duelo.campos[1].chama, duelo.onda], 25, PAPEL.darkened(0.15), f_forte)
 	_botao(_r_final(0), "Continuar", true)
 	_botao(_r_final(1), "Som: sim" if progresso.som else "Som: não")
-	_botao(_r_final(2), "Desistir")
+	_botao(_r_final(2), "Encerrar" if duelo.modo == "semfim" else "Desistir")
 
 
 func _desenha_fim() -> void:
@@ -2188,6 +2213,11 @@ func toca(p: Vector2) -> void:
 			elif _r_final(1).has_point(p):
 				_troca_som()
 			elif _r_final(2).has_point(p):
+				if duelo.modo == "semfim" and duelo.onda > 0:
+					# Parar no meio vale o que já foi feito
+					duelo.vencedor = 1
+					_acaba()
+					return
 				if online:
 					# Desistir conta como derrota
 					_manda_resultado(1)
@@ -2253,8 +2283,11 @@ func _toca_jogo(p: Vector2) -> void:
 		if duelo.modo == "semfim":
 			_avisa("Próximo chefe: " + D.INIMIGOS[_proximo_chefe()].nome)
 			return
-		_ve(1 - vendo, 20.0)
 		som.toca("toque")
+		if duelo.modo == "guerra":
+			_avisa("O castelo roxo é o do rival: apague a chama dele", 3.0)
+			return
+		_ve(1 - vendo, 20.0)
 		return
 	var tem: Array = duelo.campos[vendo].reliquias
 	for i in tem.size():
