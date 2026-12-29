@@ -1,5 +1,5 @@
 extends SceneTree
-## Fotografa as quatro torres nos três níveis. Rodar: godot --path . --position 6000,6000 -s res://testes/torres.gd -- C:/pasta
+## Fotografa as torres nos três níveis. Rodar: godot --path . --position 6000,6000 -s res://testes/torres.gd -- C:/pasta
 
 const B = preload("res://jogo/boneco3d.gd")
 
@@ -41,7 +41,7 @@ func _roda() -> void:
 	v.add_child(cam)
 	var mt := B.torre_material()
 	var mp := B.material()
-	for par in [["torres_a", ["arqueiros", "braseiro"]], ["torres_b", ["sino", "balista"]]]:
+	for par in [["torres_a", ["arqueiros", "braseiro"]], ["torres_b", ["sino", "balista"]], ["torres_c", ["obelisco", "caldeirao"]]]:
 		var g := Node3D.new()
 		v.add_child(g)
 		for t in 2:

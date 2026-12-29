@@ -20,7 +20,7 @@ func _novo_plano(duelo, c) -> Dictionary:
 		p.lugar = livres[rng.randi_range(0, livres.size() - 1)]
 		# Quem lê a dica "acerta voador" ainda compra arqueiros; o resto é no gosto
 		if c.ouro < D.OURO and rng.randf() < 0.5:
-			p.tipo = D.ORDEM_TORRES[rng.randi_range(0, 3)]
+			p.tipo = D.ORDEM_TORRES[rng.randi_range(0, D.ORDEM_TORRES.size() - 1)]
 	return p
 
 
@@ -36,5 +36,5 @@ func _ataca(duelo, c) -> void:
 	if envio < 0:
 		# Junta para os caros, que o rival mata com mais dificuldade
 		envio = 2 if duelo.onda < 5 else 3 - rng.randi_range(0, 1)
-	if duelo.manda(lado, {"o": "enviar", "qual": envio}):
+	if duelo.manda(lado, {"o": "enviar", "qual": D.CARTAS[duelo.mapa][envio]}):
 		envio = -1

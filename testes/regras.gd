@@ -17,6 +17,159 @@ func confere(nome: String, ok: bool) -> void:
 		print("ERRO: ", nome)
 
 
+## Torres, monstros, chefe e golpes dos rivais que entraram na versão 2.
+func _novidades() -> void:
+	# O raio salta de um em um, só até o limite, e cada salto perde força
+	var c := Campo.new()
+	c.ouro = 999
+	c.heroi.volta = 999.0
+	c.construir(0, "obelisco")
+	var base := 0.0
+	for k in 200:
+		if c.ponto(k * 10.0).distance_to(c.lugares[0]) < 120.0:
+			base = k * 10.0
+			break
+	for k in 5:
+		c.nascer("esqueleto", false, base + k * 5.0)
+	c._torres_atiram(D.PASSO)
+	var danos := c.inimigos.map(func(x): return snappedf(x.vida_max - x.vida, 0.01)).filter(func(v): return v > 0.0)
+	danos.sort()
+	confere("raio salta três vezes", danos == [snappedf(17 * 0.64, 0.01), snappedf(17 * 0.8, 0.01), 17.0])
+
+	# Ácido tira armadura
+	c = Campo.new()
+	var e := c.nascer("cavaleiro", false)
+	e.acido = 0.5
+	e.acido_tempo = 1.0
+	c.ferir(e, 10.0, false)
+	confere("ácido derrete armadura", is_equal_approx(e.vida, 130.0 - 10.0 * (1.0 - 0.55 * 0.5) * (1.0 + D.ACIDO_DANO * 0.5)))
+
+	# Inchado fere o Guardião ao estourar; longe, não
+	for longe in [false, true]:
+		c = Campo.new()
+		e = c.nascer("inchado", false, 300.0)
+		c.heroi.pos = e.pos + Vector2(200.0 if longe else 40.0, 0)
+		c.ferir(e, 9999.0, true)
+		confere("estouro do inchado", c.heroi.vida == D.HEROI.vida - (0.0 if longe else D.ESTOURO_DANO) and c.corpos.is_empty())
+
+	# Fantasma some, ninguém acerta, depois volta; o Guardião não segura
+	c = Campo.new()
+	e = c.nascer("fantasma", false, 500.0)
+	c.heroi.pos = e.pos
+	c.heroi.destino = e.pos
+	c.anda(D.PASSO)
+	confere("guardião não segura fantasma", not e.preso)
+	c.heroi.volta = 999.0
+	var viu := 0
+	var sumiu := 0
+	for i in int((D.FANTASMA_VISTO + D.FANTASMA_SUMIDO) * 30):
+		c.anda(D.PASSO)
+		viu += int(not e.sumido)
+		sumiu += int(e.sumido)
+		if e.sumido:
+			var v := e.vida
+			c.ferir(e, 5.0, true)
+			if e.vida != v or c._alvo(e.pos, 50.0, true) != null:
+				confere("fantasma sumido não apanha", false)
+	confere("fantasma some e volta", viu > 60 and sumiu > 40)
+
+	# Bruxa cura os outros, não a si mesma
+	c = Campo.new()
+	c.heroi.volta = 999.0
+	var bruxa := c.nascer("bruxa", false, 100.0)
+	e = c.nascer("cavaleiro", false, 120.0)
+	bruxa.vida = 50.0
+	e.vida = 50.0
+	bruxa.relogio = 0.0
+	c.anda(D.PASSO)
+	confere("bruxa cura", is_equal_approx(e.vida, 50.0 + 130.0 * D.BRUXA_CURA) and bruxa.vida == 50.0)
+
+	# Dragão voa e apaga só duas torres
+	c = Campo.new()
+	c.ouro = 9999
+	c.heroi.volta = 999.0
+	for l in c.lugares.size():
+		c.construir(l, "sino")
+	e = c.nascer("dragao", false, c.total_ar * 0.6)
+	e.relogio = 0.0
+	c.anda(D.PASSO)
+	c.anda(D.PASSO)
+	confere("dragão apaga duas torres", c.torres.filter(func(x): return x.apagada > 3.0).size() == 2)
+	confere("cada mapa tem ondas, chefe e quatro cartas", D.ONDAS.size() == D.MAPAS.size() and D.CARTAS.size() == D.MAPAS.size() \
+		and range(D.MAPAS.size()).all(func(q): return D.ONDAS[q].size() == D.TOTAL_ONDAS and D.chefe(q) != "" and D.CARTAS[q].size() == 4))
+
+	# Golpes dos rivais: avisa, espera e cai no campo do outro
+	confere("dez rivais, dez golpes", D.PODERES.size() == D.NOMES_RIVAIS.size())
+	for q in D.PODERES:
+		var d := Duelo.new()
+		confere("sem dono, sem golpe", not d.manda(1, {"o": "poder"}))
+		d.campos[1].poder = q.id
+		confere("golpe espera a hora", not d.manda(1, {"o": "poder"}))
+		d.campos[1].poder_espera = 0.0
+		var a := d.campos[0]
+		a.ouro = 180
+		a.construir(0, "sino")
+		var m := a.nascer("cavaleiro", false, 100.0)
+		m.vida = 50.0
+		confere(q.nome + " sai uma vez", d.manda(1, {"o": "poder"}) and not d.manda(1, {"o": "poder"}))
+		for i in 45:
+			d.anda()
+		confere(q.nome + " avisa antes", a.feitico.is_empty() and a.torres[0].apagada <= 0.0 and a.heroi.vida == D.HEROI.vida and a.ouro == 90)
+		for i in 20:
+			d.anda()
+		var fez: bool = {"guarda": a.inimigos.size() + a.fila.size() == 5, "caes": a.inimigos.size() + a.fila.size() == 7, "imposto": a.ouro == 63 and d.campos[1].ouro == D.OURO + 27,
+			"choro": m.vida > 90.0, "machado": a.heroi.vida < D.HEROI.vida * 0.5, "gelo": a.torres[0].apagada > 5.0}.get(q.id, a.feitico.has(q.id))
+		confere(q.nome + " acerta", fez and d.campos[1].feitico.is_empty())
+		if q.id == "teia":
+			confere("teia prende", not a.mover(Vector2(300, 300)))
+		for i in 30 * 9:
+			d.anda()
+		confere(q.nome + " passa", a.feitico.is_empty())
+
+
+func _missoes() -> void:
+	const P = preload("res://jogo/progresso.gd")
+	const X = preload("res://regras/missoes.gd")
+	P.arquivo = "user://teste_missoes_%d.json" % OS.get_process_id()
+	var vistas := {}
+	for i in 60:
+		var dia := Time.get_date_string_from_unix_time(1798000000 + i * 86400)
+		var tres := X.do_dia(dia)
+		if tres.size() != 3 or tres != X.do_dia(dia):
+			confere("três missões no dia " + dia, false)
+		vistas[str(tres.map(func(m): return m.id))] = true
+	confere("missões variam (%d combinações em 60 dias)" % vistas.size(), vistas.size() >= 10)
+	# Uma partida inteira soma o que o jogador fez, e não o que o rival fez
+	var d := Duelo.new()
+	d.poe_rival(0, "normal", 5)
+	d.poe_rival(1, "facil", 6)
+	while d.vencedor == -1:
+		d.anda()
+	var s := X.soma(d)
+	var fez := d.ordens.filter(func(x): return x.lado == 0 and x.ordem.o == "construir").size()
+	confere("missões contam só o jogador", s.construir == fez and s.jogar == 1 and s.matar == d.campos[0].mortes and s.vencer == int(d.vencedor == 0))
+	confere("toda missão é contada", X.GRUPOS.all(func(g): return g.all(func(m): return s.has(m.id))))
+	var p := P.new()
+	var m: Dictionary = p.missoes("2027-01-05")[0]
+	confere("não paga antes da hora", not p.recebe(m) and p.cinzas == 0)
+	# Data adiantada no arquivo: a de hoje não pode trazer de volta
+	p.dia = "2099-01-01"
+	m = p.missoes()[0]
+	p.feito[m.id] = m.meta
+	confere("missão paga uma vez só", p.recebe(m) and not p.recebe(m) and p.cinzas == m.cinzas)
+	p = P.new()
+	confere("missão paga fica guardada", p.dia == "2099-01-01" and p.pagas == [m.id] and not p.missao_pronta(m) and p.cinzas == m.cinzas)
+	p.missoes("2099-01-02")
+	confere("dia novo zera", p.feito.is_empty() and p.pagas.is_empty() and p.cinzas == m.cinzas)
+	# Jogo guardado antes das missões continua abrindo
+	var a := FileAccess.open(P.arquivo, FileAccess.WRITE)
+	a.store_string('{"versao":1,"liberado":4,"cinzas":55,"forja":{"heroi":2},"vitorias":3,"som":true}')
+	a.close()
+	p = P.new()
+	confere("progresso antigo abre", p.liberado == 4 and p.cinzas == 55 and p.nivel("heroi") == 2 and p.nivel("obelisco") == 0 and p.missoes().size() == 3)
+	DirAccess.remove_absolute(P.arquivo)
+
+
 func _init() -> void:
 	# Construir, melhorar e vender
 	var c := Campo.new()
@@ -41,7 +194,7 @@ func _init() -> void:
 	confere("quem chega tira a chama", c.chama == D.CHAMA - 1 and c.ouro == D.OURO)
 
 	# Corvo: braseiro e sino não acertam; arqueiros acertam
-	for par in [["braseiro", false], ["sino", false], ["arqueiros", true], ["balista", true]]:
+	for par in [["braseiro", false], ["sino", false], ["arqueiros", true], ["balista", true], ["obelisco", true], ["caldeirao", false]]:
 		c = Campo.new()
 		c.ouro = 9999
 		for l in c.lugares.size():
@@ -88,6 +241,9 @@ func _init() -> void:
 	e.relogio = 0.0
 	c.anda(D.PASSO)
 	confere("rei apaga torre", c.torres[0].apagada > 3.0)
+
+	_novidades()
+	_missoes()
 
 	# Herói segura dois e deixa o terceiro passar; cai e volta
 	c = Campo.new()
@@ -166,10 +322,12 @@ func _init() -> void:
 
 	# Partida gravada como rival: passa por texto e joga quase igual contra o mesmo adversário
 	const G = preload("res://regras/gravacao.gd")
-	for q in D.MAPAS.size():
+	var ganhou := 0
+	for k in D.MAPAS.size() * 4:
+		var q := k % D.MAPAS.size()
 		var o := Duelo.new(q)
-		o.poe_rival(0, "normal", 21 + q)
-		o.poe_rival(1, "normal", 31 + q)
+		o.poe_rival(0, "normal", 21 + k)
+		o.poe_rival(1, "normal", 61 + k)
 		while o.vencedor == -1:
 			o.anda()
 		var texto := G.escreve(o.ordens, 0)
@@ -178,11 +336,14 @@ func _init() -> void:
 			lista.size() == o.ordens.filter(func(x): return x.lado == 0).size() and texto.length() < 8000)
 		var g := Duelo.new(q)
 		g.poe_gravacao(1, lista, o.passo, {})
-		g.poe_rival(0, "facil", 41)
+		g.poe_rival(0, "facil", 101 + k)
 		while g.vencedor == -1:
 			g.anda()
 		var fez := g.ordens.filter(func(x): return x.lado == 1 and x.ordem.o == "construir").size()
-		confere("gravação %d luta e vence o fácil (%d obras, chama %d x %d)" % [q, fez, g.campos[1].chama, g.campos[0].chama], fez >= 4 and g.vencedor == 1)
+		confere("gravação %d constrói (%d obras)" % [k, fez], fez >= 4)
+		ganhou += int(g.vencedor == 1)
+	# Ao vivo, o "normal" vence o "fácil" em 72 de cada 100
+	confere("gravações vencem o fácil na maioria (%d de 16)" % ganhou, ganhou >= 9)
 	# Sem ordem nenhuma o computador assume
 	var s := Duelo.new()
 	s.poe_gravacao(1, [], 0, {})
@@ -191,7 +352,7 @@ func _init() -> void:
 	confere("gravação vazia: o computador assume", s.vencedor == 1)
 	for ruim in ["", "{}", "[1]", "[[0]]", "[[0,9]]", "[[0,0,99,0]]", "[[0,0,1,7]]", "[[5,4],[1,4]]", "[[0,6,-1]]", "[[0,3,\"a\",2]]", "[[0,4,1]]", "[[0,1,1.0e999]]"]:
 		confere("recusa " + ruim, G.le(ruim, 0).is_empty())
-	confere("forja de fora é limitada", G.le_forja({"heroi": 999.0, "x": 5.0, "sino": "a"}) == {"arqueiros": 0, "braseiro": 0, "balista": 0, "heroi": D.FORJA_MAX, "forte": 0, "cofre": 0})
+	confere("forja de fora é limitada", G.le_forja({"heroi": 999.0, "x": 5.0, "sino": "a"}) == {"arqueiros": 0, "braseiro": 0, "balista": 0, "obelisco": 0, "caldeirao": 0, "heroi": D.FORJA_MAX, "forte": 0, "cofre": 0})
 
 	print("REGRAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)

@@ -2,6 +2,7 @@ extends RefCounted
 ## O que fica guardado no aparelho entre uma partida e outra.
 
 const D = preload("res://regras/dados.gd")
+const Missoes = preload("res://regras/missoes.gd")
 
 ## Os testes trocam este nome para não mexer no jogo de ninguém.
 static var arquivo := "user://progresso.json"
@@ -13,6 +14,10 @@ var vitorias := 0
 var som := true
 ## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
 var conta := {}
+## Missões do dia: a data, quanto já foi feito de cada uma e as que já pagaram
+var dia := ""
+var feito := {}
+var pagas: Array = []
 
 
 func _init() -> void:
@@ -29,6 +34,14 @@ func _init() -> void:
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
+	var m = d.get("missoes", {})
+	if m is Dictionary and m.get("dia") is String:
+		dia = m.dia
+		if m.get("feito") is Dictionary:
+			for k in m.feito:
+				feito[k] = maxi(int(m.feito[k]), 0)
+		if m.get("pagas") is Array:
+			pagas = m.pagas
 	var f = d.get("forja", {})
 	if f is Dictionary:
 		for i in D.FORJA:
@@ -40,7 +53,8 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta}))
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta,
+		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 
 
@@ -57,6 +71,45 @@ func forjar(id: String) -> bool:
 		return false
 	cinzas -= D.forja_custo(nivel(id))
 	forja[id] = nivel(id) + 1
+	guarda()
+	return true
+
+
+## As três de hoje. Dia novo zera a contagem; relógio atrasado não traz missão de volta.
+func missoes(hoje := Time.get_date_string_from_system()) -> Array:
+	if hoje > dia:
+		dia = hoje
+		feito = {}
+		pagas = []
+	return Missoes.do_dia(dia)
+
+
+func missao_pronta(m: Dictionary) -> bool:
+	return int(feito.get(m.id, 0)) >= m.meta and not pagas.has(m.id)
+
+
+func tem_missao_pronta() -> bool:
+	return missoes().any(missao_pronta)
+
+
+## Soma a partida que acabou. Devolve quantas missões ela completou.
+func conta_missoes(duelo) -> int:
+	var hoje := missoes()
+	var s := Missoes.soma(duelo)
+	var novas := 0
+	for m in hoje:
+		var antes := missao_pronta(m)
+		feito[m.id] = mini(int(feito.get(m.id, 0)) + int(s.get(m.id, 0)), m.meta)
+		novas += int(missao_pronta(m) and not antes)
+	guarda()
+	return novas
+
+
+func recebe(m: Dictionary) -> bool:
+	if not missoes().has(m) or not missao_pronta(m):
+		return false
+	pagas.append(m.id)
+	cinzas += m.cinzas
 	guarda()
 	return true
 

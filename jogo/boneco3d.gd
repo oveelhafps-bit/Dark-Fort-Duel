@@ -12,6 +12,10 @@ const CORPOS := {
 	"rei": {"esc": 2.1, "alto": 3.7, "pescoco": Vector3(0, 0.98, 0.03), "ombro": Vector3(0.30, 0.88, 0.03), "passo": 0.0},
 	"cao": {"esc": 1.5, "alto": 1.45, "passo": 0.75},
 	"corvo": {"esc": 1.5, "alto": 2.0, "passo": 0.0},
+	"inchado": {"esc": 1.6, "alto": 2.25, "pescoco": Vector3(0, 0.92, 0.09), "ombro": Vector3(0.30, 0.84, 0.02), "quadril": Vector3(0.14, 0.34, 0), "joelho": 0.15, "passo": 0.42},
+	"fantasma": {"esc": 1.5, "alto": 2.2, "pescoco": Vector3(0, 0.84, 0.02), "ombro": Vector3(0.18, 0.76, 0.04), "passo": 0.0},
+	"bruxa": {"esc": 1.5, "alto": 2.35, "pescoco": Vector3(0, 0.86, 0.02), "ombro": Vector3(0.16, 0.74, 0.04), "passo": 0.0},
+	"dragao": {"esc": 1.9, "alto": 3.1, "passo": 0.0},
 	"heroi": {"esc": 1.6, "alto": 2.2, "pescoco": Vector3(0, 0.90, 0.01), "ombro": Vector3(0.235, 0.83, 0.02), "quadril": Vector3(0.09, 0.44, 0), "joelho": 0.20, "passo": 0.6},
 }
 const PECAS := {
@@ -21,6 +25,10 @@ const PECAS := {
 	"rei": ["corpo", "cabeca", "braco", "bracoe"],
 	"cao": ["corpo", "pata", "patat"],
 	"corvo": ["corpo", "asa", "asae"],
+	"inchado": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"fantasma": ["corpo", "cabeca", "braco", "bracoe"],
+	"bruxa": ["corpo", "cabeca", "braco", "bracoe"],
+	"dragao": ["corpo", "asa", "asae"],
 	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
 }
 
@@ -81,6 +89,14 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 		r.append(["asa", corpo * Transform3D(_g(0, 0.1, 0.15 + bate * 0.7), Vector3(0.06, 0.03, 0.02))])
 		r.append(["asae", corpo * Transform3D(_g(0, -0.1, -0.15 - bate * 0.7), Vector3(-0.06, 0.03, 0.02))])
 		return r
+	if tipo == "dragao":
+		# Bate as asas devagar; o corpo sobe quando elas descem
+		var bate := sin(t * 3.4 + fase)
+		var corpo := x * Transform3D(_g(0.06 - 0.05 * cos(t * 3.4 + fase), 0, 0.06 * sin(t * 0.9)), Vector3(0, -0.10 * bate, 0))
+		r.append(["corpo", corpo])
+		r.append(["asa", corpo * Transform3D(_g(0, 0.05, 0.22 + bate * 0.55), Vector3(0.12, 0.13, 0.12))])
+		r.append(["asae", corpo * Transform3D(_g(0, -0.05, -0.22 - bate * 0.55), Vector3(-0.12, 0.13, 0.12))])
+		return r
 	if tipo == "cao":
 		# Galope: as patas de trás empurram quando as da frente esticam
 		var pula := absf(sin(fase * 0.5)) * 0.10 * anda
@@ -104,6 +120,9 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 		torce = (-0.35 * sobe + 0.75 * desce) * (1.0 - volta)
 	var quica := absf(c) * 0.045 * anda if not flutua else sin(t * 2.0 + fase) * 0.03
 	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira, 0.10 * s * anda - torce, 0.045 * s * anda), Vector3(0, quica, 0))
+	# O Inchado balança a barriga de um lado para o outro
+	if tipo == "inchado":
+		tronco = tronco * Transform3D(_g(0, 0, 0.07 * s * anda) * Basis.from_scale(Vector3(1.0 + 0.02 * respira, 1.0 - 0.015 * respira, 1.0 + 0.02 * respira)), Vector3.ZERO)
 	r.append(["corpo", tronco])
 	r.append(["cabeca", tronco * Transform3D(_g(-0.22 - 0.05 * anda + 0.03 * respira, -0.08 * s * anda + torce * 0.6, 0.05 * c * anda) * Basis.from_scale(Vector3.ONE * 1.22), d.pescoco)])
 	var o: Vector3 = d.ombro
@@ -136,7 +155,7 @@ static func monta(tipo: String, mat: Material, fase := 0.8, anda := 0.6, golpe :
 
 ## Altura em que a peça que se mexe (arqueiro, sino, balista) encaixa em cada nível.
 static func encaixe(tipo: String, nivel: int) -> float:
-	return {"arqueiros": 1.28 + nivel * 0.18, "sino": 1.66 + nivel * 0.12, "balista": 0.92 + nivel * 0.2}.get(tipo, 0.0)
+	return {"arqueiros": 1.28 + nivel * 0.18, "sino": 1.66 + nivel * 0.12, "balista": 0.92 + nivel * 0.2, "obelisco": 1.92 + nivel * 0.17}.get(tipo, 0.0)
 
 
 static func torre_material() -> ShaderMaterial:
@@ -148,7 +167,7 @@ static func torre_material() -> ShaderMaterial:
 static func monta_torre(tipo: String, nivel: int, mat: Material, mat_peca: Material) -> Node3D:
 	var g := Node3D.new()
 	for q in [["%s_%d" % [tipo, nivel], 0.0, mat], ["%s_peca_%d" % [tipo, nivel], encaixe(tipo, nivel), mat_peca]]:
-		if q[1] == 0.0 and "_peca_" in q[0]:
+		if q[1] == 0.0 and "_peca_" in q[0]:  # braseiro e caldeirão são uma peça só
 			continue
 		var i := MeshInstance3D.new()
 		i.mesh = malha(q[0], "_p")

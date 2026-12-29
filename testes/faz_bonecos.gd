@@ -8,7 +8,10 @@ const PASTA := "res://arte/cena/bonecos/"
 const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_braco": 380, "esqueleto_bracoe": 420, "esqueleto_coxa": 110, "esqueleto_canela": 160,
 	"cavaleiro_corpo": 1900, "cavaleiro_cabeca": 750, "cavaleiro_braco": 450, "cavaleiro_bracoe": 450, "cavaleiro_coxa": 150, "cavaleiro_canela": 200,
 	"coveiro_corpo": 1500, "coveiro_cabeca": 900, "coveiro_braco": 500, "coveiro_bracoe": 600,
-	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500, "esqueleto_cabeca2": 700, "esqueleto_cabeca3": 750, "esqueleto_braco2": 420, "esqueleto_bracoe2": 380, "cavaleiro_cabeca2": 750}
+	"cao_corpo": 1700, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 900, "corvo_asa": 500, "esqueleto_cabeca2": 700, "esqueleto_cabeca3": 750, "esqueleto_braco2": 420, "esqueleto_bracoe2": 380, "cavaleiro_cabeca2": 750,
+	"inchado_corpo": 1900, "inchado_cabeca": 700, "inchado_braco": 650, "inchado_bracoe": 450, "inchado_coxa": 110, "inchado_canela": 200,
+	"fantasma_corpo": 1300, "fantasma_cabeca": 700, "fantasma_braco": 420, "fantasma_bracoe": 420, "bruxa_corpo": 1500, "bruxa_cabeca": 900, "bruxa_braco": 600, "bruxa_bracoe": 450,
+	"dragao_corpo": 5000, "dragao_asa": 1800}
 
 
 func _init() -> void:
@@ -42,7 +45,7 @@ func _init() -> void:
 				cus.append(clampi(int(x * 255.0), 0, 255))
 		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
 		_grava(cheia, nome + "_p")
-		var torre: bool = nome.get_slice("_", 0) in ["arqueiros", "braseiro", "sino", "balista", "forte", "circulo", "seca", "lapide", "cruz", "pedra"]
+		var torre: bool = nome.get_slice("_", 0) in ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "forte", "circulo", "seca", "lapide", "cruz", "pedra"]
 		var alvo: int = ({"forte_0": 13000, "forte_1": 15000, "forte_2": 14000, "circulo": 2600, "seca": 2400}.get(nome, 2600 if "_peca" in nome else 1500 if nome.get_slice("_", 0) in ["lapide", "cruz", "pedra"] else 9000)) if torre else ALVO.get(nome, mini(ni / 3 / 5, 5200))
 		var magra := _enxuga(v, n, c, uv, uv2, cus, idx, alvo)
 		total += magra.surface_get_array_index_len(0) / 3
@@ -54,7 +57,7 @@ func _init() -> void:
 		if nome.begins_with("pedra"):
 			# Pedrinhas da beira da estrada
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, 160), nome + "_l")
-		if nome == "corvo_asa":
+		if nome in ["corvo_asa", "dragao_asa"]:
 			# A outra asa é um espelho de verdade (escala negativa viraria a malha do avesso)
 			for i in nv:
 				v[i].x = -v[i].x
@@ -63,9 +66,9 @@ func _init() -> void:
 				var g := idx[i]
 				idx[i] = idx[i + 1]
 				idx[i + 1] = g
-			_grava(_monta(v, n, c, uv, uv2, cus, idx), "corvo_asae_p")
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo), "corvo_asae")
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), "corvo_asae_l")
+			_grava(_monta(v, n, c, uv, uv2, cus, idx), nome + "e_p")
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo), nome + "e")
+			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), nome + "e_l")
 	print("BONECOS: %d triângulos na partida (um de cada)" % total)
 	quit()
 

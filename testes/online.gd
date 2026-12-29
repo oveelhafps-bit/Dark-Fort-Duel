@@ -147,7 +147,7 @@ func _roda() -> void:
 	for i in 10:
 		await process_frame
 	await foto("o10_iphone")
-	await toca(cena._r_forja(7).get_center())
+	await toca(cena.R_VOLTAR.get_center())
 	confere("Voltar vai ao menu", cena.estado == "menu")
 	await foto("o11_menu_iphone")
 	Rede.endereco = ""

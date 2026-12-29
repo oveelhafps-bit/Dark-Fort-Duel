@@ -111,7 +111,7 @@ static func le(texto: String, mapa: int) -> Array:
 				o.p = Vector2(clampf(k[2], 0, 1280), clampf(k[3], 0, 720))
 			"enviar":
 				o.qual = int(k[2])
-				if o.qual < 0 or o.qual >= D.ENVIOS.size():
+				if not D.CARTAS[mapa].has(o.qual):
 					return []
 		if o.o in ["construir", "melhorar", "vender"]:
 			o.lugar = int(k[2])

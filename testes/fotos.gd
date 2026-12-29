@@ -80,13 +80,13 @@ func _roda() -> void:
 	await toca(cena.R_FORJA.get_center())
 	cena.t += 3.0
 	await foto("1b_forja")
-	await toca(cena._r_forja(4).get_center())
-	await toca(cena._r_forja(5).get_center())
+	await toca(cena._r_forja(6).get_center())
+	await toca(cena._r_forja(7).get_center())
 	await toca(cena._r_forja(0).get_center())
 	confere("forja cobra e recusa sem cinzas", cena.progresso.nivel("heroi") == 1 and cena.progresso.nivel("forte") == 1 and cena.progresso.nivel("arqueiros") == 0 and cena.progresso.cinzas == 20)
 	var lido := Progresso.new()
 	confere("progresso fica guardado", lido.cinzas == 20 and lido.nivel("heroi") == 1)
-	await toca(cena._r_forja(7).get_center())
+	await toca(cena.R_VOLTAR.get_center())
 	await toca(cena.R_LUTAR.get_center())
 	confere("começa o duelo 1", cena.estado == "jogo" and cena.numero == 1)
 	confere("melhoria vale na partida", cena.duelo.campos[0].chama == 21 and cena.duelo.campos[0].heroi.vida > 250.0)
@@ -94,10 +94,10 @@ func _roda() -> void:
 	await toca(cena._p_lugar(4))
 	confere("abre o menu de construir", cena.menu_lugar == 4)
 	await foto("2_construir")
-	await toca(cena._r_opcao(0, 4).get_center())
+	await toca(cena._r_opcao(0, 6).get_center())
 	confere("constrói arqueiros", c.torres[4] != null and c.torres[4].tipo == "arqueiros" and cena.menu_lugar == -1)
 	await toca(cena._p_lugar(2))
-	await toca(cena._r_opcao(1, 4).get_center())
+	await toca(cena._r_opcao(1, 6).get_center())
 	confere("constrói braseiro", c.torres[2] != null and c.torres[2].tipo == "braseiro")
 	await toca(cena._p_px(Vector2(500, 330)))
 	confere("herói anda", c.heroi.destino.distance_to(Vector2(500, 330)) < 2.0)
@@ -106,11 +106,11 @@ func _roda() -> void:
 	c.ouro += 2000
 	c.almas += 200
 	await toca(cena._p_lugar(1))
-	await toca(cena._r_opcao(2, 4).get_center())
+	await toca(cena._r_opcao(2, 6).get_center())
 	await toca(cena._p_lugar(5))
-	await toca(cena._r_opcao(3, 4).get_center())
+	await toca(cena._r_opcao(3, 6).get_center())
 	await toca(cena._p_lugar(6))
-	await toca(cena._r_opcao(3, 4).get_center())
+	await toca(cena._r_opcao(3, 6).get_center())
 	confere("constrói sino e balistas", c.torres[1].tipo == "sino" and c.torres[5].tipo == "balista" and c.torres[6].tipo == "balista")
 	await toca(cena._p_lugar(4))
 	await foto("4_melhorar")
@@ -206,6 +206,99 @@ func _roda() -> void:
 	await foto("7c_pausa")
 	await toca(cena._r_final(2).get_center())
 	confere("desiste e volta", cena.estado == "menu")
+	# Missões do dia
+	var tres: Array = cena.progresso.missoes()
+	confere("partidas contaram nas missões", not cena.progresso.feito.is_empty())
+	cena.progresso.pagas = []
+	cena.progresso.feito[tres[0].id] = tres[0].meta
+	cena.progresso.feito[tres[1].id] = 0
+	cena.progresso.feito[tres[2].id] = tres[2].meta
+	await foto("7d_menu_missao")
+	await toca(cena.R_MISSOES.get_center())
+	confere("abre as missões", cena.estado == "missoes")
+	var tinha: int = cena.progresso.cinzas
+	await toca(cena._r_recebe(0).get_center())
+	await toca(cena._r_recebe(0).get_center())
+	await toca(cena._r_recebe(1).get_center())
+	confere("recebe uma vez, e só a pronta", cena.progresso.cinzas == tinha + tres[0].cinzas)
+	cena.t += 3.0
+	cena.toque_t = 0.0
+	await process_frame
+	await foto("7e_missoes")
+	await toca(cena.R_VOLTAR.get_center())
+	confere("Voltar das missões", cena.estado == "menu")
+	# Cada golpe de rival na tela, com monstros e torres em campo
+	for n in 10:
+		cena.progresso.liberado = 10
+		cena.comeca(n + 1)
+		var a = cena.duelo.campos[0]
+		a.ouro = 3000
+		for l in a.lugares.size():
+			a.construir(l, D.ORDEM_TORRES[(l + n) % 6])
+			a.melhorar(l)
+			if l % 2:
+				a.melhorar(l)
+		await adianta(12 + 24 * [3, 5, 8, 3, 8, 5, 6, 7, 8, 9][n] + 8)
+		cena.aviso_t = 0.0
+		cena.duelo.campos[1].poder_espera = 0.0
+		cena.duelo.vencedor = -1
+		confere("golpe de " + cena.rival.nome, cena.duelo.manda(1, {"o": "poder"}))
+		for q in 4:
+			cena._process(0.05)
+		var disse: String = cena.aviso
+		for q in 21:
+			cena._process(0.1)
+		for q in 2:
+			await process_frame
+		confere("avisa: " + disse, disse == D.poder(cena.rival.poder).aviso)
+		await foto("g%02d" % (n + 1))
+		cena.estado = "menu"
+	cena._vai_menu("menu")
+	# O Dragão chegando
+	cena.comeca(4)
+	var z = cena.duelo.campos[0]
+	z.ouro = 9000
+	for l in z.lugares.size():
+		z.construir(l, D.ORDEM_TORRES[[5, 4, 1, 0, 3, 2][l % 6]])
+		z.melhorar(l)
+		z.melhorar(l)
+	z.chama = 500
+	cena.duelo.campos[1].chama = 500
+	while cena.duelo.vencedor == -1 and not z.inimigos.any(func(e): return e.tipo == "dragao" and e.prog > z.total_ar * 0.42):
+		cena.duelo.anda()
+	z.chama = 20
+	cena.aviso_t = 0.0
+	confere("o Dragão aparece", z.inimigos.any(func(e): return e.tipo == "dragao"))
+	z.eventos.clear()
+	for i in 14:
+		await process_frame
+	await foto("g11_dragao")
+	# O sopro, e as torres apagadas por ele
+	while not z.eventos.any(func(e): return e.e == "dragao") and cena.duelo.vencedor == -1:
+		z.chama = 20
+		z.eventos.clear()
+		cena.duelo.anda()
+	for q in 5:
+		cena._process(0.05)
+	await process_frame
+	await foto("g12_sopro")
+	# Uma vitória que cumpre missão: a faixa aparece no fim
+	cena.progresso.dia = ""
+	for m in cena.progresso.missoes():
+		cena.progresso.feito[m.id] = m.meta - 1
+	cena.duelo.campos[0].chama = 18
+	cena.duelo.campos[1].chama = 1
+	while cena.duelo.vencedor == -1:
+		cena.duelo.campos[0].chama = 18
+		cena.duelo.anda()
+	for q in 8:
+		cena._process(0.2)
+	await process_frame
+	confere("o fim avisa a missão cumprida (%d)" % cena.missoes_fim, cena.missoes_fim >= 1)
+	await foto("g13_fim_missao")
+	cena._vai_menu("menu")
+	cena.progresso.liberado = 1
+	cena._escolhe(1)
 	# Celular comprido (20:9) e tablet (4:3)
 	for f in [[Vector2i(1600, 720), "8_comprido"], [Vector2i(1024, 768), "9_tablet"]]:
 		root.size = f[0]
@@ -235,7 +328,7 @@ func _roda() -> void:
 	for i in 5:
 		await process_frame
 	await foto("13_forja_tablet")
-	await toca(cena._r_forja(7).get_center())
+	await toca(cena.R_VOLTAR.get_center())
 	confere("Voltar da Forja no tablet", cena.estado == "menu")
 	cena.estado = "jogo"
 	root.size = Vector2i(390, 844)

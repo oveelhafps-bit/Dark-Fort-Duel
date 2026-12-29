@@ -30,6 +30,7 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 	var perfil: Dictionary = D.RIVAIS[quem] if quem is String else quem
 	rivais[lado] = Rival.new(self, lado, perfil, semente)
 	campos[lado].ouro_mult = perfil.ouro
+	campos[lado].poder = perfil.get("poder", "")
 	if perfil.has("forja"):
 		campos[lado].poe_forja(perfil.forja)
 
@@ -53,13 +54,14 @@ func manda(lado: int, ordem: Dictionary) -> bool:
 		"golpe": ok = c.golpe()
 		"muralha": ok = c.muralha(ordem.p)
 		"enviar": ok = _enviar(lado, ordem.qual)
+		"poder": ok = _poder(lado)
 	if ok:
 		ordens.append({"passo": passo, "lado": lado, "ordem": ordem})
 	return ok
 
 
 func _enviar(lado: int, qual: int) -> bool:
-	if qual < 0 or qual >= D.ENVIOS.size():
+	if not D.CARTAS[mapa].has(qual):
 		return false
 	var c := campos[lado]
 	var d: Dictionary = D.ENVIOS[qual]
@@ -72,8 +74,18 @@ func _enviar(lado: int, qual: int) -> bool:
 	return true
 
 
+## O golpe só do rival: avisa agora e cai no outro campo daqui a pouco.
+func _poder(lado: int) -> bool:
+	var c := campos[lado]
+	if c.poder == "" or c.poder_espera > 0.0:
+		return false
+	c.poder_espera = D.PODER_ESPERA
+	campos[1 - lado].avisa_poder(c.poder, c)
+	return true
+
+
 func falta_onda() -> float:
-	if onda >= D.ONDAS.size():
+	if onda >= D.TOTAL_ONDAS:
 		return 0.0
 	return D.PRIMEIRA_ONDA + onda * D.ENTRE_ONDAS - tempo
 
@@ -86,13 +98,13 @@ func anda() -> void:
 			r.anda(D.PASSO)
 	passo += 1
 	tempo = passo * D.PASSO
-	if onda < D.ONDAS.size() and falta_onda() <= 0.0:
+	if onda < D.TOTAL_ONDAS and falta_onda() <= 0.0:
 		onda += 1
 		for c in campos:
 			c.onda = onda
 			if onda > 1:
 				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
-			for g in D.ONDAS[onda - 1]:
+			for g in D.ONDAS[mapa][onda - 1]:
 				c.por_na_fila(g[0], g[1], g[2], g[3], false)
 			c.eventos.append({"e": "onda", "p": c.caminho[0]})
 	for c in campos:
@@ -106,7 +118,7 @@ func _confere_fim() -> void:
 	if a.chama <= 0 or b.chama <= 0:
 		vencedor = 2 if a.chama == b.chama else (1 if a.chama <= 0 else 0)
 		return
-	var limpo := onda >= D.ONDAS.size() and a.fila.is_empty() and b.fila.is_empty() \
+	var limpo := onda >= D.TOTAL_ONDAS and a.fila.is_empty() and b.fila.is_empty() \
 		and a.inimigos.is_empty() and b.inimigos.is_empty()
 	if not limpo and tempo < D.TEMPO_MAXIMO:
 		return

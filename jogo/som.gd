@@ -3,8 +3,9 @@ extends Node
 
 const VOZES := 10
 const VOLUME := {"flecha": -13.0, "espada": -11.0, "morte": -12.0, "fogo": -11.0, "sino": -12.0, "balista": -8.0,
-	"toque": -10.0, "nao": -8.0, "constroi": -6.0, "golpe": -2.0, "muralha": -5.0, "onda": -8.0, "rei": -2.0}
-const ESPERA := {"flecha": 0.09, "espada": 0.12, "morte": 0.10, "fogo": 0.16, "sino": 0.5, "balista": 0.12, "perdeu_chama": 0.3}
+	"toque": -10.0, "nao": -8.0, "constroi": -6.0, "golpe": -2.0, "muralha": -5.0, "onda": -8.0, "rei": -2.0,
+	"raio": -13.0, "acido": -13.0, "estouro": -7.0, "dragao": -3.0, "feitico": -4.0, "cura": -14.0}
+const ESPERA := {"flecha": 0.09, "espada": 0.12, "morte": 0.10, "fogo": 0.16, "sino": 0.5, "balista": 0.12, "raio": 0.18, "acido": 0.2, "estouro": 0.15, "cura": 0.8, "perdeu_chama": 0.3}
 
 var ligado := true
 var _sons := {}

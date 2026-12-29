@@ -26,6 +26,17 @@ func _roda() -> void:
 	cena.progresso.cinzas = 900
 	for q in 70:
 		await process_frame
+	cena.t += 5.0
+	await process_frame
 	await foto("m12")
+	cena._vai_menu("menu")
+	cena.progresso.feito[cena.progresso.missoes()[0].id] = 99
+	cena.estado = "missoes"
+	cena._pinta("missoes")
+	for q in 70:
+		await process_frame
+	cena.t += 5.0
+	await process_frame
+	await foto("m13")
 	DirAccess.remove_absolute(Progresso.arquivo)
 	quit()

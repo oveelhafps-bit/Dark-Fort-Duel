@@ -92,3 +92,11 @@ const fim = Math.round(dur * R);
 for (let i = fim; i < b.length; i++) b[i - fim] += b[i]; // a cauda entra no começo: não dá para ouvir a emenda
 grava('musica', b.slice(0, fim), .7, true);
 for (const f of fs.readdirSync(PASTA).filter(f => f.endsWith('.wav'))) console.log(f, (fs.statSync(path.join(PASTA, f)).size / 1024 | 0) + ' KB');
+
+// Obelisco, Caldeirão, Inchado, Dragão, golpes dos rivais e Bruxa
+b = novo(.5); for (let i = 0; i < 9; i++) ruido(b, i * .022 + .012 * rnd(), .05, 1 - i * .08, .001, .012, () => 8500, 2200); tom(b, 0, .3, .35, .001, .06, t => 1900 - 5200 * t, serra); ruido(b, 0, .4, .5, .002, .09, t => 3000 - 5500 * t, 300); grava('raio', b, .5);
+b = novo(.7); ruido(b, 0, .5, .8, .01, .1, t => 2600 - 3600 * t, 200); for (let i = 0; i < 7; i++) { const f = 240 + 90 * i + 60 * rnd(); tom(b, .06 + i * .06, .09, .55, .004, .03, t => f + 2600 * t); } grava('acido', b, .5);
+b = novo(1); tom(b, 0, .7, 1, .002, .16, t => 120 * Math.exp(-t * 4) + 30); ruido(b, 0, .8, 1, .002, .14, t => 500 + 3000 * Math.exp(-t * 9)); for (let i = 0; i < 8; i++) ruido(b, .08 + i * .05, .08, .5, .003, .02, () => 1500, 200); grava('estouro', b, .75);
+b = novo(2.2); let fz = 0; soma(b, 0, 2, t => { const f = 74 + 40 * Math.sin(Math.min(t * 2.2, 3.1)) + 9 * Math.sin(t * 61); fz += 2 * Math.PI * f / R; return (serra(fz) * .6 + serra(fz * 1.51) * .35 + rnd() * .35) * env(t, .16, .62); }); ruido(b, .1, 1.8, .9, .2, .5, t => 900 + 900 * Math.sin(t * 2)); eco(b, .13, .35, 3); grava('dragao', b, .8);
+b = novo(1.9); for (const m of [1, 1.06, 1.5, 1.59]) tom(b, 0, 1.6, .4, .25, .5, t => 110 * m * (1 + .5 * t)); ruido(b, 0, 1.6, .7, .5, .3, t => 400 + 2600 * t, 200); eco(b, .17, .4, 3); grava('feitico', b, .7);
+b = novo(1); [660, 880, 1320].forEach((f, i) => tom(b, i * .07, .8, .4, .02, .22, () => f)); ruido(b, 0, .6, .15, .1, .15, () => 6000, 2500); grava('cura', b, .45);

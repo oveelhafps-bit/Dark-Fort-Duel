@@ -1,6 +1,6 @@
 extends RefCounted
 ## O rival controlado pelo computador. Joga pelas mesmas ordens do jogador
-## e só enxerga o próprio campo.
+## e só enxerga o próprio campo (menos na hora de soltar o golpe dele).
 
 const D = preload("res://regras/dados.gd")
 
@@ -52,6 +52,22 @@ func anda(dt: float) -> void:
 	_constroi(duelo, c)
 	_luta(duelo, c)
 	_ataca(duelo, c)
+	_poder(duelo, c)
+
+
+## Espera a hora em que o golpe dele dói.
+func _poder(duelo, c) -> void:
+	if c.poder == "" or c.poder_espera > 0.0:
+		return
+	var a = duelo.campos[1 - lado]
+	var serve := true
+	match c.poder:
+		"cego", "ferro", "mare", "choro": serve = a.inimigos.size() >= 4
+		"machado", "teia": serve = a.heroi.volta <= 0.0 and a.inimigos.size() >= 2
+		"gelo": serve = a.inimigos.size() >= 2 and a.torres.any(func(t): return t != null)
+		"imposto": serve = a.ouro >= 60
+	if serve:
+		duelo.manda(lado, {"o": "poder"})
 
 
 func _conta(c, tipos: Array) -> int:
@@ -77,12 +93,12 @@ func _novo_plano(duelo, c) -> Dictionary:
 		tipo = "arqueiros"
 	elif feitas == 1:
 		tipo = "braseiro"
-	elif duelo.onda >= 3 and _conta(c, ["arqueiros", "balista"]) < 2:
-		tipo = "balista" if rng.randf() < 0.5 else "arqueiros"
+	elif duelo.onda >= 3 and _conta(c, ["arqueiros", "balista", "obelisco"]) < 2:
+		tipo = ["balista", "arqueiros", "obelisco"][rng.randi_range(0, 2)]
 	elif _conta(c, ["sino"]) == 0:
 		tipo = "sino"
 	else:
-		tipo = ["arqueiros", "braseiro", "balista", "balista"][rng.randi_range(0, 3)]
+		tipo = ["arqueiros", "braseiro", "balista", "balista", "obelisco", "caldeirao"][rng.randi_range(0, 5)]
 	return {"o": "construir", "lugar": livres[0], "tipo": tipo}
 
 
@@ -93,7 +109,7 @@ func _plano_bom(duelo, c) -> Dictionary:
 	var tipo := ""
 	if feitas < 6 and not livres.is_empty():
 		# Um de cada, voadores antes da onda 5, e balistas para cavaleiros e o Rei
-		tipo = ["arqueiros", "braseiro", "arqueiros", "balista", "sino", "balista"][feitas]
+		tipo = ["arqueiros", "braseiro", "arqueiros", "balista", "obelisco" if D.INIMIGOS[D.chefe(duelo.mapa)].ar else "sino", "caldeirao"][feitas]
 	var melhor := {}
 	var valor := 0.0
 	for l in preferidos:
@@ -102,8 +118,7 @@ func _plano_bom(duelo, c) -> Dictionary:
 			continue
 		var d: Dictionary = D.TORRES[t.tipo]
 		var v: float = (d.dano[t.nivel + 1] / d.espera[t.nivel + 1] - d.dano[t.nivel] / d.espera[t.nivel]) / d.custo[t.nivel + 1]
-		if t.tipo == "braseiro":
-			v *= 2.2
+		v *= {"braseiro": 2.2, "obelisco": 1.8, "caldeirao": 2.5}.get(t.tipo, 1.0)
 		if v > valor:
 			valor = v
 			melhor = {"o": "melhorar", "lugar": l}
@@ -152,9 +167,9 @@ func _ataca(duelo, c) -> void:
 	if envio < 0:
 		if rng.randf() > perfil.envia * 0.5:
 			return
-		envio = rng.randi_range(0, D.ENVIOS.size() - 1)
+		envio = rng.randi_range(0, 3)
 		# Quem joga bem junta almas para os ataques caros
 		if mira > 0.0 and rng.randf() < mira:
 			envio = 2 if duelo.onda < 5 else 3 - rng.randi_range(0, 1)
-	if duelo.manda(lado, {"o": "enviar", "qual": envio}):
+	if duelo.manda(lado, {"o": "enviar", "qual": D.CARTAS[duelo.mapa][envio]}):
 		envio = -1

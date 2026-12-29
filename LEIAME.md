@@ -8,22 +8,22 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 ## Como é
 - Segure 10 ondas sem deixar a chama apagar. Quem apagar primeiro perde; se as duas resistirem, vence a chama maior.
 - Matar rende ouro (torres) e almas (monstros mandados para o rival).
+- Seis torres, sete tipos de ataque (quatro por mapa) e dois chefes: Rei Sem Rosto e Dragão de Ossos (voa).
+- Cada rival da escada tem um golpe só dele (`PODERES`, em `regras/dados.gd`), avisado 2 segundos antes.
+- Três missões por dia, iguais para todos, pagas em cinzas (`regras/missoes.gd`).
 - O herói anda até onde você tocar, segura até 2 inimigos na estrada e tem 2 poderes.
 
 ## Pastas
 - `regras/`: a partida, sem nada de tela. Todos os números estão em `dados.gd`.
 - `jogo/`: tela e toque (`principal.gd`), cenário 3D (`cena3d.gd`), partida em 3D (`partida3d.gd`), som (`som.gd`) e progresso guardado (`progresso.gd`). `desenho.gd` ainda desenha os símbolos do painel.
 - `arte/cena/` e `som/`: tudo criado por código nosso: `testes/faz_texturas.gd` e `faz_sons.js`. Mudou um desses, rode de novo. As pinturas do chão (`arte/cena/pinta_*.jpg`) vêm do gerador local, como as do menu, emendadas para repetir sem marca; quem usa cada uma está em `jogo/climas.gd`.
-- `testes/`: `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` com `pessoa.gd` (dificuldade da escada para novato, médio e bom; rode `bash testes/roda_carreira.sh`, cerca de 1 minuto; os números de cada rival estão em `ESCADA`, em `regras/dados.gd`) e `fotos.gd` (joga pela tela e tira fotos).
+- `testes/`: `confere.sh` (5 segundos, antes de tudo), `regras.gd` (regras), `simula.gd` (equilíbrio, computador contra computador), `carreira.gd` com `pessoa.gd` (dificuldade da escada para novato, médio e bom; rode `bash testes/roda_carreira.sh`, cerca de 1 minuto; os números de cada rival estão em `ESCADA`, em `regras/dados.gd`) e `fotos.gd` (joga pela tela e tira fotos).
 - `fontes/`: Grenze Gotisch e Alegreya Sans, grátis pela licença SIL OFL (textos na pasta).
 
 ## Base para o online
 Toda jogada passa por `duelo.manda()` e fica gravada em `duelo.ordens`. Refazer as mesmas ordens repete a partida
 (conferido em `testes/regras.gd` neste PC). É o que permite jogar contra a gravação de outra pessoa.
-Antes do online, conferir se o celular e o PC dão o mesmo resultado, porque as contas usam números quebrados.
-
-## Falta
-Online (duelo contra a gravação de outra pessoa).
+Mudou torre, monstro ou número das regras: aumente `VERSAO` em `regras/dados.gd`. O servidor só junta gravações da mesma versão.
 
 ## Celular
 Cada envio para a `main` publica as duas versões (`.github/workflows/construir.yml`):
