@@ -12,7 +12,7 @@ const PARTES_FORTE := [["forte_0", Vector3(0, 0, -0.75)], ["forte_1", Vector3(-1
 
 const CHAO := Rect2(-20, -15, 44, 26)
 const INCLINA := 52.0
-const CAMPO_VISAO := 26.0
+const CAMPO_VISAO := 22.2
 const LONGE := 31.5
 
 ## Qual campo de batalha. Escolha antes de pôr na árvore.
@@ -174,8 +174,11 @@ func _luz() -> void:
 	camera.fov = CAMPO_VISAO
 	camera.far = 90
 	var ang := deg_to_rad(INCLINA)
-	# Mira o meio do campo, deslocado porque o painel cobre a direita da tela
-	var alvo := Vector3(3.35, 0, 0.1)
+	# O campo enche a tela; desce a mira só o bastante para o lugar mais baixo ficar acima das cartas
+	var fundo := 0.0
+	for l in M.lugares:
+		fundo = maxf(fundo, (l.y - 360.0) / 50.0)
+	var alvo := Vector3(1.15, 0, maxf(0.35, fundo - 4.7))
 	camera.position = alvo + Vector3(0, sin(ang), cos(ang)) * LONGE
 	camera.rotation = Vector3(-ang, 0, 0)
 	add_child(camera)
