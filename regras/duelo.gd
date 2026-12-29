@@ -20,6 +20,10 @@ var ordens: Array[Dictionary] = []
 ## As ondas deste duelo (as do mapa, com a tropa do rival) e o chefe que vem em cada campo ("" = o do mapa)
 var ondas: Array = []
 var chefes := ["", ""]
+## Relíquias: quem recebe a escolha, e as três que estão na mesa de cada lado (vazio: nada a escolher)
+var com_reliquia := [false, false]
+var oferta := [[], []]
+var _sorte := RandomNumberGenerator.new()
 
 
 ## Os dois lados lutam no mesmo mapa.
@@ -41,6 +45,30 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 		ondas[k] = tropa[k]
 	if perfil.has("forja"):
 		campos[lado].poe_forja(perfil.forja)
+
+
+func liga_reliquias(eu: bool, rival: bool, semente: int) -> void:
+	com_reliquia = [eu, rival]
+	_sorte.seed = semente
+
+
+func _oferece() -> void:
+	for lado in 2:
+		if not com_reliquia[lado] or (lado == 1 and onda == D.RELIQUIA_ONDAS[0]):
+			continue
+		var livres := D.RELIQUIAS.map(func(r): return r.id).filter(func(id): return not campos[lado].reliquias.has(id))
+		var mesa := []
+		while mesa.size() < 3 and not livres.is_empty():
+			mesa.append(livres.pop_at(_sorte.randi_range(0, livres.size() - 1)))
+		oferta[lado] = mesa
+
+
+func _pega(lado: int, qual: int) -> bool:
+	if qual < 0 or qual >= oferta[lado].size():
+		return false
+	campos[lado].pega_reliquia(oferta[lado][qual])
+	oferta[lado] = []
+	return true
 
 
 ## Quem fecha o duelo no campo deste lado.
@@ -68,6 +96,7 @@ func manda(lado: int, ordem: Dictionary) -> bool:
 		"muralha": ok = c.muralha(ordem.p)
 		"enviar": ok = _enviar(lado, ordem.qual)
 		"poder": ok = _poder(lado)
+		"reliquia": ok = _pega(lado, ordem.qual)
 	if ok:
 		ordens.append({"passo": passo, "lado": lado, "ordem": ordem})
 	return ok
@@ -127,6 +156,8 @@ func anda() -> void:
 				else:
 					c.por_na_fila(g[0], g[1], g[2], g[3], false)
 			c.eventos.append({"e": "onda", "p": c.caminho[0]})
+		if D.RELIQUIA_ONDAS.has(onda):
+			_oferece()
 	for c in campos:
 		c.anda(D.PASSO)
 	_confere_fim()

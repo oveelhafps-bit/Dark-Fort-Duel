@@ -12,6 +12,10 @@ const Pessoa = preload("res://testes/pessoa.gd")
 
 const LIMITE := 12
 
+## Para comparar: sem relíquias, ou o rival com elas a partir de outro duelo (quinto e sexto argumentos)
+var a_seco := false
+var rival_de := D.RELIQUIA_RIVAL
+
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -19,6 +23,9 @@ func _init() -> void:
 	var ate := int(a[1]) if a.size() > 1 else 10
 	var de := int(a[2]) if a.size() > 2 else 0
 	var pessoas := int(a[3]) if a.size() > 3 else 4
+	if a.size() > 4:
+		rival_de = int(a[4])
+		a_seco = rival_de < 0
 	for s in range(de, de + pessoas):
 		_sobe(quem, ate, s)
 	quit()
@@ -42,6 +49,8 @@ func _sobe(quem: String, ate: int, semente: int) -> void:
 			d.rivais[0] = Pessoa.new(d, 0, Pessoa.GENTE[quem], semente * 10007 + total * 2)
 			d.campos[0].poe_forja(forja)
 			d.poe_rival(1, D.rival_do_duelo(n), semente * 10007 + total * 2 + 1)
+			if not a_seco:
+				d.liga_reliquias(true, n >= rival_de, semente * 10007 + total)
 			while d.vencedor == -1:
 				d.anda()
 			cinzas += D.premio(n, d.vencedor, d.onda)

@@ -17,6 +17,7 @@ func _roda() -> void:
 	seed(7)
 	Progresso.arquivo = "user://teste_%d.json" % OS.get_process_id()
 	var cena = load("res://jogo/principal.tscn").instantiate()
+	cena.reliquias = false
 	root.add_child(cena)
 	await process_frame
 	cena.progresso.liberado = 9

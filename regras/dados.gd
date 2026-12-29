@@ -250,6 +250,25 @@ const FORJA := [
 const FORJA_MAX := 10
 const FORJA_PASSO := 0.06
 
+## Relíquias: no começo destas ondas a partida para e cada um escolhe uma de três. Só na escada; no online ninguém tem.
+const RELIQUIA_ONDAS := [2, 5, 8]
+## A partir deste duelo o rival também pega as dele, menos a da primeira vez: você sai na frente
+const RELIQUIA_RIVAL := 4
+const RELIQUIAS := [
+	{"id": "flecha", "nome": "Flecha de Brasa", "dica": "Arqueiros põem fogo nos monstros", "queima": [5.0, 9.0, 15.0], "tempo": 2.5},
+	{"id": "renasce", "nome": "Pena de Fênix", "dica": "O Guardião caído volta em 3 segundos", "volta": 3.0},
+	{"id": "sede", "nome": "Lâmina Sedenta", "dica": "Espada mais forte, e cada corte cura", "dano": 1.8, "cura": 9.0},
+	{"id": "furia", "nome": "Punho da Fúria", "dica": "Golpe e Muralha voltam bem mais cedo", "espera": 0.5},
+	{"id": "moeda", "nome": "Moeda Maldita", "dica": "Monstro morto paga 30% mais ouro", "ouro": 1.3},
+	{"id": "almas", "nome": "Foice de Almas", "dica": "Monstro morto dá o dobro de almas", "almas": 2},
+	{"id": "tambor", "nome": "Tambor de Guerra", "dica": "Suas torres atiram 15% mais rápido", "espera": 0.87},
+	{"id": "olho", "nome": "Olho do Corvo", "dica": "Suas torres alcançam 20% mais longe", "alcance": 1.2},
+	{"id": "vela", "nome": "Vela Negra", "dica": "O castelo ganha 4 de chama agora", "chama": 4},
+	{"id": "ossos", "nome": "Ossos Malditos", "dica": "Monstro morto explode e fere os vizinhos", "dano": 14.0, "raio": 70.0},
+	{"id": "geada", "nome": "Geada Eterna", "dica": "Os monstros andam 15% mais devagar", "vel": 0.85},
+	{"id": "reis", "nome": "Fim dos Reis", "dica": "Metade a mais de dano em chefes", "dano": 1.5},
+]
+
 ## A escada de duelos: cada número tem um rival, um pouco mais forte que o anterior.
 const NOMES_RIVAIS := ["Escudeiro", "Monge Cego", "Barão Negro", "Irmãs do Poço", "Carrasco", "Rainha Pálida",
 	"Bispo de Ferro", "Senhor dos Cães", "Viúva Cinzenta", "Rei Afogado"]
@@ -288,6 +307,13 @@ const ESCADA := [
 	{"pensa": 1.9, "ouro": 0.78, "envia": 0.60, "mira": 0.40, "forja": 7},
 	{"pensa": 1.6, "ouro": 0.85, "envia": 0.80, "mira": 0.55, "forja": 9},
 ]
+
+
+static func reliquia(id: String) -> Dictionary:
+	for r in RELIQUIAS:
+		if r.id == id:
+			return r
+	return {}
 
 
 static func poder(id: String) -> Dictionary:

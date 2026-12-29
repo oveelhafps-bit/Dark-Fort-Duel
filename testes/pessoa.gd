@@ -24,6 +24,19 @@ func _novo_plano(duelo, c) -> Dictionary:
 	return p
 
 
+## Quem joga bem pega a que mais ajuda; os outros, a que acham bonita.
+func _reliquia(duelo) -> void:
+	if not perfil.esperto:
+		super(duelo)
+		return
+	var qual := 0
+	for id in ["tambor", "ossos", "olho", "geada", "moeda", "flecha", "reis", "almas", "furia", "vela", "sede", "renasce"]:
+		if duelo.oferta[lado].has(id):
+			qual = duelo.oferta[lado].find(id)
+			break
+	duelo.manda(lado, {"o": "reliquia", "qual": qual})
+
+
 func _luta(duelo, c) -> void:
 	if rng.randf() < perfil.poder:
 		super(duelo, c)

@@ -6,6 +6,7 @@ func _roda() -> void:
 	await process_frame
 	Progresso.arquivo = "user://teste_peso_%d.json" % OS.get_process_id()
 	cena = load("res://jogo/principal.tscn").instantiate()
+	cena.reliquias = false
 	root.add_child(cena)
 	cena.progresso.liberado = 10
 	cena.comeca(2)

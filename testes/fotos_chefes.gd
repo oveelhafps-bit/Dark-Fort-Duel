@@ -23,6 +23,7 @@ func _roda() -> void:
 	var a := OS.get_cmdline_user_args()
 	pasta = a[0]
 	cena = load("res://jogo/principal.tscn").instantiate()
+	cena.reliquias = false
 	root.add_child(cena)
 	await process_frame
 	cena.som.set_process(false)

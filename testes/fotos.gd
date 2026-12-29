@@ -63,6 +63,7 @@ func _roda() -> void:
 	Progresso.arquivo = "user://teste_%d.json" % OS.get_process_id()
 	DirAccess.remove_absolute(Progresso.arquivo)
 	cena = load("res://jogo/principal.tscn").instantiate()
+	cena.reliquias = false
 	root.add_child(cena)
 	await process_frame
 	if not cena.has_method("_p_lugar"):

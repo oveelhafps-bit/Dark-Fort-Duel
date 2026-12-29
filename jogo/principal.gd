@@ -35,9 +35,11 @@ var baixo := 720.0
 
 var duelo: Duelo
 var numero := 1
+## Os testes que adiantam o relógio desligam a escolha das relíquias
+var reliquias := true
 var rival := {}
 var ganho := {}
-var estado := "menu"  # menu, forja, online, missoes, jogo, pausa, fim
+var estado := "menu"  # menu, forja, online, missoes, jogo, escolha, pausa, fim
 var progresso: Progresso
 var som: Som
 var rede: Rede
@@ -190,6 +192,7 @@ func comeca(n: int) -> void:
 	duelo = Duelo.new(rival.mapa)
 	duelo.campos[0].poe_forja(progresso.forja)
 	duelo.poe_rival(1, rival, randi())
+	duelo.liga_reliquias(reliquias, reliquias and numero >= D.RELIQUIA_RIVAL, randi())
 	estado = "jogo"
 	_limpa()
 	dadas.clear()
@@ -415,7 +418,7 @@ func _process(dt: float) -> void:
 	for x in numeros:
 		x.t += dt
 	numeros = numeros.filter(func(x): return x.t < 0.9)
-	som.clima(estado == "jogo")
+	som.clima(estado in ["jogo", "escolha"])
 	for k in recuos.keys():
 		recuos[k] = maxf(recuos[k] - dt * 3.5, 0.0)
 	for e in efeitos:
@@ -432,6 +435,8 @@ func _process(dt: float) -> void:
 			duelo.anda()
 			for lado in 2:
 				_ouve(duelo.campos[lado], lado)
+			if not duelo.oferta[0].is_empty():
+				break
 		# O fim espera o rival terminar de cair
 		if duelo.vencedor != -1 and lento_t <= 0.0:
 			_ve(0)
@@ -446,6 +451,14 @@ func _process(dt: float) -> void:
 			som.toca("vitoria" if duelo.vencedor == 0 else "derrota", 0.0)
 			menu_lugar = -1
 			mirando = false
+		elif not duelo.oferta[0].is_empty():
+			# A partida para até a pessoa escolher
+			_ve(0)
+			estado = "escolha"
+			acumulado = 0.0
+			menu_lugar = -1
+			mirando = false
+			som.toca("feitico", 0.0)
 	if estado == "jogo":
 		if vendo == 1:
 			vendo_t -= dt
@@ -488,9 +501,9 @@ func _mostra(dt: float) -> void:
 	var c := duelo.campos[vendo]
 	var alcance := 0.0
 	if menu_lugar >= 0 and c.torres[menu_lugar] != null:
-		alcance = D.num(c.torres[menu_lugar], "alcance")
+		alcance = c.alcance_de(c.torres[menu_lugar])
 	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
-		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor, dt if estado != "pausa" else 0.0)
+		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor, dt if not estado in ["pausa", "escolha"] else 0.0)
 
 
 ## Onde um ponto do campo aparece no painel (medida 1280 x 720).
@@ -571,6 +584,8 @@ func _ouve(c: Campo, lado: int) -> void:
 ## O que precisa ser dito mesmo com a tela no outro campo. Devolve se o evento acaba aqui.
 func _noticia(ev: Dictionary, lado: int) -> bool:
 	if lado == 1:
+		if ev.e == "reliquia" and aviso_t <= 0.5:
+			_avisa("%s pegou: %s" % [rival.get("nome", "O rival"), D.reliquia(ev.id).nome], 3.0)
 		if ev.e == "chegou" and ev.enviado:
 			_avisa("Suas tropas tiraram %d da chama do rival!" % ev.dano, 2.5)
 			som.toca("golpe")
@@ -613,7 +628,7 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 			if ev.id == "imposto" and ev.ouro > 0:
 				_avisa("O imposto levou %d de ouro" % ev.ouro)
 		"heroi_caiu":
-			_avisa("O Guardião caiu! Volta em %d segundos" % int(D.HEROI.volta))
+			_avisa("O Guardião caiu! Volta em %d segundos" % ceili(duelo.campos[0].heroi.volta))
 		"invasao":
 			if duelo.campos[0].poder_vem.is_empty():  # o aviso do golpe do rival manda mais
 				_avisa("O rival mandou: " + D.ENVIOS[ev.qual].nome)
@@ -804,11 +819,14 @@ func _desenha_hud() -> void:
 		hud.draw_rect(Rect2(R_PAUSA.get_center() + Vector2(q, -8), Vector2(5, 16)), PAPEL)
 	if vendo == 1:
 		_desenha_visita()
+	_desenha_reliquias()
 	_desenha_rival()
 	_desenha_feitico(c)
 	_desenha_envios(c)
 	_desenha_poderes(c)
-	if mirando:
+	if estado == "escolha":
+		pass  # o título da escolha fica no lugar dos avisos
+	elif mirando:
 		_meio_contornado(Vector2(640, 108 + topo), "Toque na estrada para erguer a muralha", 24, A.FOGO_CLARO)
 	elif not entrada.is_empty():
 		_desenha_entrada()
@@ -823,7 +841,58 @@ func _desenha_hud() -> void:
 		_desenha_menu_torre(c)
 	if estado == "pausa":
 		_desenha_pausa()
+	elif estado == "escolha":
+		_desenha_escolha()
 	_desenha_toque()
+
+
+# ---------- relíquias ----------
+
+const COR_RELIQUIA := {
+	"flecha": Color(1.0, 0.5, 0.15), "renasce": Color(1.0, 0.8, 0.35), "sede": Color(1.0, 0.22, 0.2), "furia": Color(1.0, 0.45, 0.2),
+	"moeda": Color(1.0, 0.78, 0.25), "almas": Color(0.3, 0.95, 0.85), "tambor": Color(1.0, 0.55, 0.25), "olho": Color(1.0, 0.7, 0.2),
+	"vela": Color(1.0, 0.65, 0.3), "ossos": Color(1.0, 0.5, 0.2), "geada": Color(0.5, 0.85, 1.0), "reis": Color(1.0, 0.3, 0.25),
+}
+
+func _r_reliquia(i: int) -> Rect2:
+	return Rect2(172 + i * 322, 176, 292, 404)
+
+
+## Três cartas no meio da tela, com a partida parada atrás.
+func _desenha_escolha() -> void:
+	_veu(0.66 * minf((t - entrou) * 5.0, 1.0))
+	A.brilho(hud, Vector2(640, 380), 620, Color(1.0, 0.42, 0.1, 0.20))
+	_titulo(Vector2(640, 112), "Escolha uma relíquia", 72, A.FOGO_CLARO, f_titulo)
+	_meio(Vector2(640, 152), "Ela vale até o fim deste duelo", 25, PAPEL.darkened(0.1), f_forte)
+	var mesa: Array = duelo.oferta[0]
+	for i in mesa.size():
+		var d := D.reliquia(mesa[i])
+		var cor: Color = COR_RELIQUIA[d.id]
+		var k := _surge(i * 2)
+		var r := _aperta(_r_reliquia(i))
+		r.position.y += 90.0 * (1.0 - k) + 4.0 * sin(t * 1.6 + i * 1.9)
+		A.brilho(hud, r.get_center(), 280, Color(cor, 0.22 + 0.06 * sin(t * 2.4 + i)))
+		_carta(r, 20, "reliquia_%s.jpg" % d.id, true, cor, Vector2(0.5, 0.4))
+		var m := r.get_center().x
+		_meio_contornado(Vector2(m, r.end.y - 92), d.nome, _cabe(d.nome, f_forte, 33, 268), cor.lightened(0.55))
+		var alto := f_forte.get_multiline_string_size(d.dica, HORIZONTAL_ALIGNMENT_CENTER, 252, 25).y
+		hud.draw_multiline_string(f_forte, Vector2(m - 126, r.end.y - 56 + (22 if alto < 40 else 8)), d.dica, HORIZONTAL_ALIGNMENT_CENTER, 252, 25, 2, PAPEL)
+
+
+## As que já foram escolhidas ficam em fila embaixo dos recursos; as do rival, quando se olha o campo dele.
+func _r_tem(i: int) -> Rect2:
+	return Rect2(esquerda + 12 + i * 54, 60 + topo, 46, 46)
+
+
+func _desenha_reliquias() -> void:
+	var tem: Array = duelo.campos[vendo].reliquias
+	for i in tem.size():
+		var r := _r_tem(i)
+		var tx := _peca("reliquia_%s.jpg" % tem[i])
+		# As finas chegam mais perto, senão somem no tamanho pequeno
+		var perto: Array = {"sede": [0.6, 0.27, 2.2], "almas": [0.62, 0.2, 1.7], "renasce": [0.55, 0.27, 1.7], "vela": [0.49, 0.32, 1.9], "reis": [0.5, 0.38, 1.6]}.get(tem[i], [0.5, 0.42, 1.3])
+		_quadro(r, 22.9, tx, _corta(tx, r.size, Vector2(perto[0], perto[1]), perto[2]))
+		_vidro(r, 23, Color(COR_RELIQUIA[tem[i]], 0.9), 1.0, Color(0, 0, 0, 0))
 
 
 ## Moldura e faixa enquanto a tela mostra o campo do rival.
@@ -988,7 +1057,7 @@ func _contornado(p: Vector2, s: String, tam: int, cor: Color) -> void:
 
 func _desenha_poderes(c: Campo) -> void:
 	var h := c.heroi
-	for par in [[R_GOLPE, "Golpe", h.golpe, D.GOLPE.espera], [R_MURALHA, "Muralha", h.muralha, D.MURALHA.espera]]:
+	for par in [[R_GOLPE, "Golpe", h.golpe, c.golpe_espera()], [R_MURALHA, "Muralha", h.muralha, c.muralha_espera()]]:
 		var p: Vector2 = par[0]
 		var pronto: bool = par[2] <= 0.0 and h.volta <= 0.0
 		var ativo: bool = mirando and par[1] == "Muralha"
@@ -1810,6 +1879,20 @@ func toca(p: Vector2) -> void:
 				_vai_menu("forja")
 			elif _r_final(2).has_point(p):
 				_vai_menu("menu")
+		"escolha":
+			# Quem está tocando depressa na partida não escolhe sem querer
+			if t - entrou < 0.45:
+				return
+			for i in duelo.oferta[0].size():
+				if _r_reliquia(i).has_point(p):
+					var d := D.reliquia(duelo.oferta[0][i])
+					duelo.manda(0, {"o": "reliquia", "qual": i})
+					estado = "jogo"
+					som.toca("forja", 0.0)
+					_avisa("%s: %s" % [d.nome, d.dica], 3.5)
+					clarao_cor = COR_RELIQUIA[d.id]
+					clarao_t = 1.0
+					break
 		"jogo":
 			_toca_jogo(p)
 
@@ -1848,6 +1931,13 @@ func _toca_jogo(p: Vector2) -> void:
 		_ve(1 - vendo, 20.0)
 		som.toca("toque")
 		return
+	var tem: Array = duelo.campos[vendo].reliquias
+	for i in tem.size():
+		if _r_tem(i).grow(4).has_point(p):
+			var d := D.reliquia(tem[i])
+			_avisa("%s: %s" % [d.nome, d.dica], 3.5)
+			som.toca("toque")
+			return
 	var no_poder := minf(p.distance_to(R_GOLPE), p.distance_to(R_MURALHA)) <= RAIO_PODER + 8
 	var na_carta := range(4).any(func(i): return _r_envio(i).has_point(p))
 	if vendo == 1 and not na_carta and p.y > 60 + topo:

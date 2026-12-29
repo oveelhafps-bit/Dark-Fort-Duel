@@ -451,6 +451,8 @@ func _init() -> void:
 			d.anda()
 		confere(m.nome + ": partida inteira", d.onda >= 5)
 
+	_reliquias()
+
 	# Refazer as ordens gravadas dá a mesma partida
 	d = Duelo.new(1)
 	d.poe_rival(0, "normal", 11)
@@ -504,3 +506,110 @@ func _init() -> void:
 
 	print("REGRAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)
+
+
+func _campo_com(id: String) -> Campo:
+	var c := Campo.new()
+	c.ouro = 99999
+	c.onda = 3
+	if id != "":
+		c.pega_reliquia(id)
+	return c
+
+
+## Cada relíquia faz o que a carta diz, e só ela.
+func _reliquias() -> void:
+	confere("doze relíquias com texto", D.RELIQUIAS.size() == 12 and D.RELIQUIAS.all(func(r): return r.nome != "" and r.dica != ""))
+	var d := Duelo.new()
+	d.poe_rival(1, "normal", 4)
+	while d.onda < 3:
+		d.anda()
+	confere("sem ligar, ninguém recebe relíquia (online)", d.oferta == [[], []] and not d.manda(0, {"o": "reliquia", "qual": 0}))
+	d = Duelo.new()
+	d.poe_rival(1, "normal", 4)
+	d.liga_reliquias(true, true, 9)
+	while d.onda < 2:
+		d.anda()
+	var mesa: Array = d.oferta[0].duplicate()
+	confere("três cartas diferentes na onda 2", mesa.size() == 3 and mesa[0] != mesa[1] and mesa[1] != mesa[2] and mesa[0] != mesa[2])
+	confere("recusa carta que não existe", not d.manda(0, {"o": "reliquia", "qual": 3}) and not d.manda(0, {"o": "reliquia", "qual": -1}))
+	confere("escolhe uma e a mesa some", d.manda(0, {"o": "reliquia", "qual": 1}) and d.campos[0].reliquias == [mesa[1]] and d.oferta[0].is_empty())
+	confere("não escolhe duas vezes", not d.manda(0, {"o": "reliquia", "qual": 0}))
+	for k in 300:
+		d.anda()
+	confere("na primeira vez só você escolhe", d.campos[1].reliquias.is_empty())
+	while d.onda < 5 and d.vencedor == -1:
+		d.anda()
+	confere("não oferece a que já tem", d.oferta[0].size() == 3 and not d.oferta[0].has(mesa[1]))
+	for k in 300:
+		d.anda()
+	confere("o rival também escolhe", d.campos[1].reliquias.size() == 1)
+
+	var a := _campo_com("")
+	confere("vela dá chama", _campo_com("vela").chama == a.chama + 4)
+	var ganho := {}
+	for id in ["", "moeda", "almas"]:
+		var c := _campo_com(id)
+		c.ouro = 0
+		c.ferir(c.nascer("cavaleiro", false, 300.0), 99999.0, true)
+		ganho[id] = [c.ouro, c.almas]
+	confere("moeda paga mais (%d, %d)" % [ganho[""][0], ganho.moeda[0]], ganho.moeda[0] == roundi(ganho[""][0] * 1.3) and ganho.moeda[1] == ganho[""][1])
+	confere("foice dobra as almas", ganho.almas[1] == ganho[""][1] * 2 and ganho.almas[0] == ganho[""][0])
+	var anda := {}
+	for id in ["", "geada"]:
+		var c := _campo_com(id)
+		var e = c.nascer("esqueleto", false)
+		for k in 30:
+			c.anda(D.PASSO)
+		anda[id] = e.prog
+	confere("geada segura os monstros", is_equal_approx(anda.geada, anda[""] * 0.85))
+	var dano := {}
+	for id in ["", "reis"]:
+		for quem in ["rei", "esqueleto"]:
+			var c := _campo_com(id)
+			var e = c.nascer(quem, false, 300.0)
+			c.ferir(e, 10.0, true)
+			dano[id + quem] = e.vida_max - e.vida
+	confere("fim dos reis só em chefe", is_equal_approx(dano.reisrei, dano.rei * 1.5) and is_equal_approx(dano.reisesqueleto, dano.esqueleto))
+	var fura := {}
+	for id in ["", "ossos"]:
+		var c := _campo_com(id)
+		var perto = c.nascer("inchado", false, 320.0)
+		var longe = c.nascer("inchado", false, 600.0)
+		c.ferir(c.nascer("esqueleto", false, 300.0), 999.0, true)
+		fura[id] = [perto.vida_max - perto.vida, longe.vida_max - longe.vida]
+	confere("ossos ferem só o vizinho", fura[""][0] == 0.0 and fura.ossos[0] > 10.0 and fura.ossos[1] == 0.0)
+	var tiros := {}
+	for id in ["", "tambor", "olho", "flecha"]:
+		var c := _campo_com(id)
+		c.construir(0, "arqueiros")
+		var e = c.nascer("inchado", false)
+		e.vida_max = 99999.0
+		e.vida = e.vida_max
+		var melhor := 0.0
+		for m in int(c.total / 10.0):
+			if absf(c.ponto(m * 10.0).distance_to(c.lugares[0]) - 180.0) < absf(c.ponto(melhor).distance_to(c.lugares[0]) - 180.0):
+				melhor = m * 10.0
+		var n := 0
+		for k in 300:
+			e.prog = melhor if id == "olho" else 0.0
+			e.pos = c.ponto(melhor) if id == "olho" else c.lugares[0] + Vector2(60, 0)
+			c._torres_atiram(D.PASSO)
+		n = c.eventos.filter(func(x): return x.e == "tiro").size()
+		tiros[id] = [n, e.queima_tempo]
+	confere("tambor atira mais (%d, %d)" % [tiros[""][0], tiros.tambor[0]], tiros.tambor[0] > tiros[""][0] * 1.1)
+	confere("olho alcança mais longe", tiros.olho[0] > 0)
+	confere("flecha põe fogo", tiros.flecha[1] > 0.0 and tiros[""][1] == 0.0)
+	var b := _campo_com("furia")
+	b.golpe()
+	b.muralha(Vector2(300, 300))
+	confere("fúria encurta a espera", is_equal_approx(b.heroi.golpe, D.GOLPE.espera * 0.5) and is_equal_approx(b.heroi.muralha, D.MURALHA.espera * 0.5))
+	b = _campo_com("renasce")
+	b.heroi.vida = 0.0
+	b.anda(D.PASSO)
+	confere("fênix volta em 3 segundos", b.heroi.volta == 3.0)
+	b = _campo_com("sede")
+	b.heroi.vida = 100.0
+	b.nascer("inchado", false).pos = b.heroi.pos
+	b._heroi(D.PASSO)
+	confere("lâmina cura", b.heroi.vida > 108.0)

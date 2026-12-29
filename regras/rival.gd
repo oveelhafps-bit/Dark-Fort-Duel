@@ -49,6 +49,8 @@ func anda(dt: float) -> void:
 	relogio = perfil.pensa * rng.randf_range(0.7, 1.3)
 	var duelo = duelo_ref.get_ref()
 	var c = duelo.campos[lado]
+	if not duelo.oferta[lado].is_empty():
+		_reliquia(duelo)
 	_constroi(duelo, c)
 	_luta(duelo, c)
 	_ataca(duelo, c)
@@ -68,6 +70,10 @@ func _poder(duelo, c) -> void:
 		"imposto": serve = a.ouro >= 60
 	if serve:
 		duelo.manda(lado, {"o": "poder"})
+
+
+func _reliquia(duelo) -> void:
+	duelo.manda(lado, {"o": "reliquia", "qual": rng.randi_range(0, duelo.oferta[lado].size() - 1)})
 
 
 func _conta(c, tipos: Array) -> int:

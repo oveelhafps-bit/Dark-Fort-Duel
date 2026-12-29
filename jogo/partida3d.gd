@@ -402,6 +402,16 @@ func ouve(ev: Dictionary) -> void:
 			_solta(lugar3(ev.p, 0.6), 18, Color(1.0, 0.6, 0.15, 1.8), 3.4, 3.4, 9.0, 0.12, 0.8)
 			_marca(ev.p, 1.5, 5.0, Color(0, 0, 0, 0.6))
 			_marca(ev.p, 1.6, 1.8, Color(0.75, 0.9, 0.2, 0.6), true)
+		"ossos":
+			var onde := lugar3(ev.p, VOO if ev.ar else 0.5)
+			_solta(onde, 9, Color(1.0, 0.72, 0.4, 1.8), 3.2, 2.4, 8.0, 0.10, 0.55)
+			_solta(onde, 5, Color(0.95, 0.9, 0.78, 1.5), 2.6, 3.2, 9.0, 0.09, 0.7)
+			if not ev.ar:
+				_marca(ev.p, 1.1, 0.8, Color(1.0, 0.45, 0.12, 0.8), true)
+		"reliquia":
+			_solta(lugar3(ev.p, 1.6), 34, Color(1.0, 0.75, 0.35, 1.9), 3.4, 4.6, 7.0, 0.12, 1.3)
+			_sobe(lugar3(ev.p, 0.3), 18, Color(1.0, 0.7, 0.3, 1.3), 1.4, 0.18, 1.9)
+			_marca(ev.p, 3.0, 2.4, Color(1.0, 0.6, 0.2, 0.9), true)
 		"chefe":
 			var cor: Color = COR_RIVAL[ev.tipo]
 			_solta(lugar3(ev.p, 0.2), 30, Color(cor, 1.8), 3.8, 4.2, 7.0, 0.13, 1.2)
