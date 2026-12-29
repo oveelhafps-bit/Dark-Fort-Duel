@@ -353,8 +353,6 @@ func _desenha_hud() -> void:
 	_desenha_rival()
 	_desenha_envios(c)
 	_desenha_poderes(c)
-	if menu_lugar >= 0:
-		_desenha_menu_torre(c)
 	if mirando:
 		_meio(Vector2(500, 110), "Toque na estrada para erguer a muralha", 26, A.FOGO_CLARO, f_forte)
 	elif aviso_t > 0.0:
@@ -363,6 +361,8 @@ func _desenha_hud() -> void:
 		var larg := f_forte.get_string_size(aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 40
 		hud.draw_rect(Rect2(500 - larg / 2, 78, larg, 42), Color(0.03, 0.03, 0.05, 0.75 * cor.a))
 		_meio(Vector2(500, 108), aviso, 26, cor, f_forte)
+	if menu_lugar >= 0:
+		_desenha_menu_torre(c)
 	if estado == "pausa":
 		_desenha_pausa()
 	elif estado == "fim":
