@@ -59,7 +59,7 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 ## Menu
 
 `arte/menu/` (também usado no painel da partida): `tela_r1` a `tela_r10` são os dez rivais, `tela_heroi` a vitória e `tela_forja` a Forja; pinturas e peças feitas no gerador local (FLUX.1-schnell, licença Apache 2.0) e recortadas; `logo.png` sai de
-`testes/faz_marca.py testes/marca arte` (logotipo, ícone e tela de carregamento, a partir das pinturas em `testes/marca`) e o fogo, a lava e os olhos dele são `jogo/logo.gdshader`.
+`testes/faz_marca.py testes/marca arte` (logotipo, ícone e tela de carregamento, a partir do emblema do dono em `testes/marca/emblema.jpg`) e as tochas, o brilho no metal e as faíscas são `jogo/logo.gdshader`.
 
 ## Mapas
 
@@ -94,3 +94,4 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - **Guerra online:** mesma ideia do Duelo gravado, no campo da Guerra. Usa `VERSAO_GUERRA` (1000 para cima); mudou número ou regra da Guerra, suba essa versão. Os pontos são os mesmos do Duelo. Publicar o servidor antes do jogo.
 - Testes: `testes/regras_novas.gd`, `testes/fotos_novas.gd`, `bash testes/roda_online.sh C:/pasta 8792 online_guerra`.
 - **Dificuldade sempre crescente** (regra do jogo): cada onda pesa mais que a anterior em todo modo sem internet (`duelo.crescente`, `peso_da_onda`, `CRESCE`). No online fica desligado, porque as gravações foram jogadas sem isso. A curva do Sem Fim é `peso_semfim`. Medir: `testes/crescente.gd`, `bash testes/roda_carreira.sh` e `bash testes/roda_semfim.sh [forja] [pessoas] [semfim, torre ou desafio] ["mapas ou dias"]`.
+- **Sem engasgo**: `Partida3D.alivia` só pode mudar no meio da luta o que não refaz material (desligar sombra travava 0,8 s; religar o brilho, 0,09 s): por isso a sombra sai pelo `shadow_caster_mask` e a qualidade só sobe no começo da partida (`nova_chance`). No celular o campo é desenhado com no máximo 860 linhas (`_resolucao`). As cartas são lidas antes (`_enche_fila`). Medir no PC: `testes/engasgo.gd`; no navegador trava mais, então confira pelo link.

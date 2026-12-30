@@ -275,49 +275,58 @@ func _acertou(ef: Dictionary, p: Vector3) -> bool:
 # ---------- qualidade ----------
 
 var _folgados := 0
-var _subiu := false
 
-## Partida nova: o aparelho pode recuperar os efeitos outra vez.
+## Partida nova: se a passada sobrou folga, tenta os efeitos de volta. Só aqui, no começo: religar o brilho
+## no meio da luta trava a tela enquanto a placa se prepara.
 func nova_chance() -> void:
-	_subiu = false
+	if _folgados >= 6 and leveza > maxi(minimo, piso):
+		subiu = true
+		alivia(leveza - 1)
 	_folgados = 0
+	_quadros = 0
+	_lentos = 0
 
-## Aparelho que não dá conta (menos de 28 quadros por segundo) perde enfeite aos poucos.
+## Aparelho que não dá conta (menos de 44 quadros por segundo) perde enfeite aos poucos.
+## Com a economia de bateria a tela inteira anda a 30: aí o limite é outro, senão perderia efeito à toa.
 func _process(dt: float) -> void:
 	super(dt)
 	if dt > 0.25 or not visible:
 		return
 	_quadros += 1
 	# Conta quadros lentos em vez da média: um engasgo só não derruba a qualidade
-	if dt > 0.036:
+	if dt > (0.036 if tela_30 else 0.0225):
 		_lentos += 1
 	if _quadros >= 75:
 		if _lentos > 50 and leveza < 3:
 			alivia(leveza + 1)
 			_folgados = 0
-		elif leveza > minimo and not _subiu:
-			# O aperto passou (o aparelho estava ocupado): devolve os efeitos, uma vez só
+			# Já tinha tentado voltar e não deu: fica neste nível até fechar o jogo
+			if subiu:
+				piso = leveza
+		else:
 			_folgados = _folgados + 1 if _lentos <= 2 else 0
-			if _folgados >= 6:
-				_subiu = true
-				alivia(leveza - 1)
 		_quadros = 0
 		_lentos = 0
 
 
 var minimo := 0
+## Valem até fechar o jogo, de uma partida para a outra
+static var subiu := false
+static var piso := 0
+static var tela_30 := false
 
 func alivia(n: int) -> void:
 	leveza = n
 	for m in m_brilho:
 		m.set_shader_parameter("halo", 0.0 if n < 2 else 1.0)
 	get_viewport().msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
-	get_viewport().scaling_3d_scale = [1.0, 0.85, 0.65, 0.5][n]
+	_resolucao()
 	ambiente.glow_enabled = n < 2
 	particulas[0].visible = n < 3
 	for f in fachos:
 		f.visible = n < 2
-	sol.shadow_enabled = n < 3
+	# Desligar a sombra refaz todos os materiais (0,8 s parado): em vez disso, nada mais projeta sombra
+	sol.shadow_caster_mask = 0xFFFFFFFF if n < 3 else 0
 	m_gente.next_pass = B.contorno() if n < 2 else null
 	m_torre.next_pass = m_gente.next_pass
 	m_peca.next_pass = m_gente.next_pass
@@ -334,6 +343,15 @@ func alivia(n: int) -> void:
 		for p in B.pecas(chefe):
 			copias[chefe + "_" + p].mesh = B.malha(chefe + "_" + p, "_l" if n >= 3 else "")
 	print("qualidade: nível ", n)
+
+
+## Tela de celular tem pontos demais: o campo é desenhado com menos linhas; letras e botões continuam nítidos.
+func _resolucao() -> void:
+	var s: float = [1.0, 0.85, 0.65, 0.5][leveza]
+	if minimo > 0:
+		s = minf(s, [1080.0, 860.0, 680.0, 540.0][leveza] / maxf(get_window().size.y, 1.0))
+	if not is_equal_approx(get_viewport().scaling_3d_scale, s):
+		get_viewport().scaling_3d_scale = s
 
 
 # ---------- conversa com a tela ----------
@@ -354,6 +372,7 @@ func chao_em(na_tela: Vector2) -> Vector2:
 func ajusta(altura: float) -> void:
 	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(CAMPO_VISAO / 2.0)) * maxf(altura / 720.0, 1.0)))
 	camera_espelho.fov = camera.fov
+	_resolucao()
 	var v := get_viewport().get_visible_rect().size
 	espelho.size = Vector2i(int(360.0 * v.x / v.y), 360)
 	espelho.render_target_update_mode = SubViewport.UPDATE_ONCE

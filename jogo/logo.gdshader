@@ -1,53 +1,45 @@
 shader_type canvas_item;
 render_mode blend_premul_alpha;
-// O logotipo pintado, com a lava pulsando, os olhos acesos e o fogo subindo da coroa e das letras.
+// O emblema, com as quatro tochas vivas, um brilho que atravessa o metal e faíscas subindo.
 uniform sampler2D ruido : repeat_enable, filter_linear;
 uniform float forca = 1.0;
-// Olhos da caveira, na medida de 0 a 1 da imagem
-uniform vec2 olho_e = vec2(0.448, 0.327);
-uniform vec2 olho_d = vec2(0.580, 0.327);
-
-vec3 cor_fogo(float q) {
-	return mix(mix(vec3(0.45, 0.04, 0.0), vec3(1.0, 0.36, 0.05), smoothstep(0.05, 0.5, q)), vec3(1.0, 0.86, 0.48), smoothstep(0.5, 1.0, q));
-}
-
-float quente(vec4 c) {
-	return smoothstep(0.35, 0.75, c.r - c.b) * c.a;
-}
+// Boca de cada tocha, na medida de 0 a 1 da imagem
+const vec2 TOCHAS[4] = {vec2(0.2046, 0.381), vec2(0.800, 0.383), vec2(0.208, 0.679), vec2(0.789, 0.679)};
 
 void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	float h = quente(c);
-	// A lava respira: ondas claras correm pelas rachaduras
-	float onda = texture(ruido, UV * 0.9 + vec2(TIME * 0.05, TIME * 0.11)).r;
-	float pulso = 0.80 + 0.9 * smoothstep(0.35, 0.75, onda) + 0.10 * sin(TIME * 3.0);
-	vec3 cor = c.rgb * mix(1.12, pulso, h);
-	// Um brilho passa pelo metal de vez em quando
-	float faixa = fract(TIME * 0.14) * 3.4 - 0.6;
-	cor += vec3(1.0, 0.92, 0.75) * smoothstep(0.09, 0.0, abs(UV.x + UV.y * 0.35 - faixa)) * 0.45 * smoothstep(0.12, 0.5, dot(c.rgb, vec3(0.33)));
-	// Línguas de fogo: procura brasa logo abaixo, entortando o caminho com o ruído que sobe
-	float fogo = 0.0;
-	float grao = fract(sin(dot(floor(UV / TEXTURE_PIXEL_SIZE), vec2(12.99, 78.23))) * 43758.5);
-	for (int i = 1; i <= 7; i++) {
-		float k = (float(i) - grao * 0.8) / 7.0;
-		float torto = texture(ruido, vec2(UV.x * 1.1, UV.y * 0.8 + TIME * 0.23)).r - 0.5;
-		float fino = texture(ruido, vec2(UV.x * 3.1 + 0.3, UV.y * 2.0 + TIME * 0.57)).b - 0.5;
-		vec2 onde = UV + vec2((torto * 0.10 + fino * 0.04) * k, k * 0.11);
-		if (onde.y < 1.0) {
-			fogo += quente(texture(TEXTURE, onde)) * (1.0 - k) * 0.42;
-		}
+	vec2 uv = UV;
+	float luz = 0.0;
+	float perto = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec2 d = UV - TOCHAS[i];
+		float fi = float(i);
+		// Da boca para cima a labareda entorta e estica; o metal da tocha fica parado
+		float sobe = clamp(-d.y / 0.085, 0.0, 1.0);
+		float dentro = smoothstep(0.050, 0.030, abs(d.x)) * smoothstep(0.0, 0.012, -d.y) * smoothstep(0.115, 0.085, -d.y);
+		float torto = texture(ruido, vec2(fi * 0.31 + UV.x * 0.7, UV.y * 1.5 + TIME * 0.55)).r - 0.5;
+		float fino = texture(ruido, vec2(fi * 0.17 + UV.x * 2.0, UV.y * 3.0 + TIME * 0.95)).b - 0.5;
+		uv.x += (torto * 0.060 + fino * 0.022) * sobe * dentro;
+		uv.y += (0.10 * sin(TIME * 9.0 + fi * 2.1) + 0.16 * sin(TIME * 5.3 + fi)) * d.y * dentro;
+		float treme = 0.75 + 0.25 * sin(TIME * 8.0 + fi * 1.7 + sin(TIME * 3.1 + fi) * 2.0);
+		perto = max(perto, dentro);
+		luz += exp(-pow(length(d + vec2(0.0, 0.035)) / 0.085, 2.0)) * treme;
 	}
-	float vivo = texture(ruido, vec2(UV.x * 1.6, UV.y * 1.1 + TIME * 0.36)).r * 0.65 + texture(ruido, vec2(UV.x * 4.2, UV.y * 2.6 + TIME * 0.62)).b * 0.5;
-	fogo = clamp(fogo * smoothstep(0.42, 0.85, vivo + fogo * 0.2), 0.0, 1.0) * forca;
-	// Olhos: brasa que tremula lá no fundo
-	vec2 q = vec2(1.0, 0.92);
-	float olho = exp(-pow(length((UV - olho_e) * q) / 0.026, 2.0)) + exp(-pow(length((UV - olho_d) * q) / 0.026, 2.0));
-	float halo = exp(-pow(length((UV - olho_e) * q) / 0.058, 2.0)) + exp(-pow(length((UV - olho_d) * q) / 0.058, 2.0));
-	float treme = 0.82 + 0.18 * sin(TIME * 7.0 + sin(TIME * 2.3) * 3.0);
-	vec3 luz = (vec3(1.0, 0.78, 0.30) * olho + vec3(0.95, 0.16, 0.02) * halo * 0.75) * treme * forca;
-	// Dentro das letras o fogo quase não aparece, para ler bem
-	float letra = smoothstep(0.50, 0.53, UV.y) * c.a;
-	vec3 soma = cor_fogo(fogo) * fogo * mix(0.75, 0.10, max(letra, smoothstep(0.3, 0.9, c.a) * 0.6)) + luz;
-	float a = max(c.a, fogo * 0.5 * (1.0 - c.a));
-	COLOR = vec4(cor * c.a + soma, a) * COLOR.a;
+	vec4 c = texture(TEXTURE, uv);
+	float brasa = smoothstep(0.30, 0.70, c.r - c.b) * perto;
+	vec3 cor = c.rgb * (1.12 + 0.55 * brasa * luz);
+	// O clarão das tochas bate na pedra e no metal em volta
+	cor += vec3(1.0, 0.42, 0.12) * luz * (0.10 + 0.55 * dot(c.rgb, vec3(0.33))) * forca;
+	// De tempos em tempos um brilho atravessa o metal (o que é cinza e claro), da esquerda para a direita
+	float faixa = fract(TIME * 0.13) * 3.2 - 0.5;
+	float cinza = 1.0 - smoothstep(0.10, 0.22, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
+	cor += vec3(1.0, 0.96, 0.86) * smoothstep(0.16, 0.0, abs(UV.x + UV.y * 0.35 - faixa)) * 1.1 * cinza * smoothstep(0.22, 0.65, dot(c.rgb, vec3(0.33)));
+	// Faíscas
+	float f = 0.0;
+	for (int i = 0; i < 10; i++) {
+		float n = float(i);
+		float v = fract(TIME * (0.16 + 0.035 * mod(n, 4.0)) + n * 0.37);
+		vec2 p = TOCHAS[i % 4] + vec2(0.03 * sin(v * 7.0 + n * 2.0) + 0.02 * (mod(n * 3.0, 5.0) - 2.0) * v, -0.05 - 0.30 * v);
+		f += exp(-pow(length(UV - p) / (0.0042 * (1.0 - 0.5 * v)), 2.0)) * (1.0 - v) * smoothstep(0.0, 0.1, v);
+	}
+	COLOR = vec4(cor * c.a + vec3(1.0, 0.55, 0.18) * f * 1.6 * forca, c.a) * COLOR.a;
 }

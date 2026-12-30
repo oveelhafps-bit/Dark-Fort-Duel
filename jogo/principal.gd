@@ -136,14 +136,16 @@ func _ready() -> void:
 	hud = Node2D.new()
 	for n in [cena, mundo, fundo, hud]:
 		add_child(n)
+	_jeito_do_aparelho()
 	logo = TextureRect.new()
 	logo.texture = load("res://arte/menu/logo.png")
 	logo.material = ShaderMaterial.new()
 	logo.material.shader = load("res://jogo/logo.gdshader")
 	logo.material.set_shader_parameter("ruido", load("res://arte/cena/ruido.png"))
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo.size = Vector2(317, 290)
+	logo.size = Vector2(274, 281)
 	add_child(logo)
 	_pinta(_retrato(numero))
 	pintura_t = 1.0
@@ -153,6 +155,7 @@ func _ready() -> void:
 	fundo.draw.connect(_desenha_fundo)
 	get_viewport().size_changed.connect(_ajusta)
 	_ajusta()
+	_enche_fila()
 	_prepara_demo()
 
 
@@ -184,7 +187,7 @@ func _ajusta() -> void:
 	esquerda = -position.x + folga
 	topo = -position.y
 	baixo = 720.0 + position.y
-	logo.position = Vector2(coluna() - 8, -8)
+	logo.position = Vector2(coluna() - 8, -6)
 	R_PAUSA = Rect2(1222 + lado, 8 + topo, 48, 48)
 	R_VELOCIDADE = Rect2(1168 + lado, 8 + topo, 48, 48)
 	R_RIVAL = Rect2(872 + lado, 8 + topo, 288, 50)
@@ -241,6 +244,7 @@ func comeca(n: int, qual := "duelo") -> void:
 		duelo.crescente = true
 	duelo.liga_reliquias(reliquias, reliquias and not duelo.sozinho and numero >= D.RELIQUIA_RIVAL, duelo.dia if qual == "desafio" else randi())
 	estado = "jogo"
+	_enche_fila()
 	_limpa()
 	cena.tamanho = duelo.campos[0].regra.get("grande", 1.0)
 	dadas.clear()
@@ -451,6 +455,14 @@ func _cara() -> int:
 	return int(rival.get("rosto", 1)) if online else numero
 
 
+## Telefone e tablet já começam na versão leve: na tela pequena não se nota, e esquenta menos.
+## Vale também para a cena feita ao abrir o jogo, senão a primeira partida sai pesada.
+func _jeito_do_aparelho() -> void:
+	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
+		cena.minimo = 1
+		cena.alivia(1)
+
+
 ## Cada mapa tem a sua cena; só refaz quando o mapa muda.
 func _troca_cena(mapa: int) -> void:
 	if cena.mapa == mapa:
@@ -458,17 +470,16 @@ func _troca_cena(mapa: int) -> void:
 	var nova := Partida3D.new()
 	nova.mapa = mapa
 	var leveza: int = cena.leveza
+	var folga: int = cena._folgados
 	var onde := cena.get_index()
 	cena.free()
 	cena = nova
 	add_child(cena)
-	# Telefone e tablet já começam na versão leve: na tela pequena não se nota, e esquenta menos
-	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
-		cena.minimo = 1
-		cena.alivia(1)
+	_jeito_do_aparelho()
 	move_child(cena, onde)
 	if leveza > cena.leveza:
 		cena.alivia(leveza)
+	cena._folgados = folga
 	_ajusta()
 
 
@@ -526,6 +537,9 @@ func _notification(o_que: int) -> void:
 
 func _process(dt: float) -> void:
 	t += dt
+	_adianta_cartas(dt)
+	if _no_menu():
+		_mede_tela(dt)
 	if estado != estado_antes:
 		estado_antes = estado
 		entrou = t
@@ -1733,6 +1747,48 @@ func _peca(nome: String) -> Texture2D:
 	if not _pecas.has(nome):
 		_pecas[nome] = load("res://arte/menu/" + nome)
 	return _pecas[nome]
+
+
+## As cartas da partida são lidas antes, uma de cada vez: abrir o menu de torres não pode travar a luta.
+var _fila_cartas: Array = []
+var _fila_t := 1.5
+
+func _enche_fila() -> void:
+	_fila_cartas.clear()
+	var tipos: Array = D.ORDEM_TORRES.filter(func(x): return not progresso.tem_build() or x in progresso.build().torres)
+	for x in tipos + D.ORDEM_TORRES.filter(func(x): return not x in tipos):
+		_fila_cartas.append("carta_%s.jpg" % x)
+	for x in CARTA_ENVIO:
+		_fila_cartas.append("carta_%s.jpg" % x)
+	for h in ["rajada", "nevasca", "meteoro", "espinhos"]:
+		_fila_cartas.append("poder_%s.jpg" % h)
+	_fila_cartas.append("carta_cofre.jpg")
+	for x in tipos:
+		for i in 2:
+			_fila_cartas.append("caminho_%s_%d.jpg" % [x, i])
+	for r in D.RELIQUIAS:
+		_fila_cartas.append("reliquia_%s.jpg" % r.id)
+	_fila_cartas = _fila_cartas.filter(func(n): return not _pecas.has(n) and ResourceLoader.exists("res://arte/menu/" + n))
+
+
+func _adianta_cartas(dt: float) -> void:
+	_fila_t -= dt
+	if _fila_t > 0.0 or _fila_cartas.is_empty():
+		return
+	_fila_t = 0.1 if _no_menu() else 0.3
+	_peca(_fila_cartas.pop_front())
+
+
+## No menu, que é leve, dá para saber se a tela anda a 60 ou a 30 (economia de bateria).
+var _tela := [0, 0]
+
+func _mede_tela(dt: float) -> void:
+	_tela[0] += 1
+	if dt > 0.028 and dt < 0.040:
+		_tela[1] += 1
+	if _tela[0] >= 90:
+		Partida3D.tela_30 = _tela[1] > 70
+		_tela = [0, 0]
 
 
 func _arte(nome: String, r: Rect2, cor := Color.WHITE) -> void:
