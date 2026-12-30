@@ -74,25 +74,32 @@ func _chao(qual: int) -> void:
 				var d := Vector2(x - cx, y - cy).length() / r
 				if d < 1.0:
 					ao[y * W + x] *= 1.0 - b[2] * pow(1.0 - d, 1.3)
-	var pts: Array = []
-	for p in m.caminho:
-		var q: Vector3 = C.lugar3(p)
-		pts.append(Vector2(q.x, q.z))
-	if not m.has("forte2"):
-		pts[0].x = -30.0
-	pts = C.curvas(pts, 0.75)
+	var ruas: Array = []
+	for cam in D.Mapas.estradas(m):
+		var pts: Array = []
+		for p in cam:
+			var q: Vector3 = C.lugar3(p)
+			pts.append(Vector2(q.x, q.z))
+		if not m.has("forte2"):
+			pts[0].x = -30.0
+		ruas.append(C.curvas(pts, 0.75))
+	var pontes: bool = C.Climas.CLIMAS[qual].get("pontes", false)
 	var mas := Image.create(W, H, false, Image.FORMAT_RGB8)
 	for y in H:
 		for x in W:
 			var p := Vector2(x + 0.5, y + 0.5) / Vector2(W, H) * C.CHAO.size + C.CHAO.position
 			var menor := 9.0
-			for i in range(1, pts.size()):
-				menor = minf(menor, p.distance_to(Geometry2D.get_closest_point_to_segment(p, pts[i - 1], pts[i])))
+			for pts in ruas:
+				for i in range(1, pts.size()):
+					menor = minf(menor, p.distance_to(Geometry2D.get_closest_point_to_segment(p, pts[i - 1], pts[i])))
 			var gelo := 0.0
 			for l in C.Climas.CLIMAS[qual].lagos:
 				var e: Vector2 = (p * 50.0 + Vector2(500, 360) - l[0]) / l[1]
 				var ang := e.angle()
 				var borda := 1.0 + 0.10 * sin(ang * 3.0 + 1.0) + 0.06 * sin(ang * 7.0)
 				gelo = maxf(gelo, clampf((borda - e.length()) * 1.6 + 0.5, 0.0, 1.0))
+			if pontes:
+				# A estrada passa por cima do rio
+				gelo *= smoothstep(0.66, 0.80, menor)
 			mas.set_pixel(x, y, Color(clampf(menor / 2.0, 0, 1), ao[y * W + x], gelo))
 	mas.save_png(PASTA + "chao_%d.png" % qual)

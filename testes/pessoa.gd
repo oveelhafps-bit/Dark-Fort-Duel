@@ -13,14 +13,22 @@ const GENTE := {
 
 func _novo_plano(duelo, c) -> Dictionary:
 	if perfil.esperto:
-		return _plano_bom(duelo, c)
-	var p := super(duelo, c)
+		return _permitido(c, _plano_bom(duelo, c))
+	var p := _permitido(c, super(duelo, c))
 	if p.get("o", "") == "construir" and rng.randf() < perfil.erra:
 		var livres: Array = preferidos.filter(func(l): return c.torres[l] == null)
 		p.lugar = livres[rng.randi_range(0, livres.size() - 1)]
 		# Quem lê a dica "acerta voador" ainda compra arqueiros; o resto é no gosto
 		if c.ouro < D.OURO and rng.randf() < 0.5:
 			p.tipo = D.ORDEM_TORRES[rng.randi_range(0, D.ORDEM_TORRES.size() - 1)]
+			p = _permitido(c, p)
+	return p
+
+
+## Desafio do Dia: torre proibida vira outra das que pode.
+func _permitido(c, p: Dictionary) -> Dictionary:
+	if p.get("o", "") == "construir" and not c.pode_torre(p.tipo):
+		p.tipo = c.regra.torres[rng.randi_range(0, c.regra.torres.size() - 1)]
 	return p
 
 
@@ -43,11 +51,11 @@ func _luta(duelo, c) -> void:
 
 
 func _ataca(duelo, c) -> void:
-	if duelo.modo == "semfim":
+	if duelo.sozinho:
 		# Vela se a chama está baixa, Ira no aperto, senão ouro
 		if rng.randf() < perfil.poder:
 			var qual := 2 if c.chama <= 12 else (3 if c.inimigos.size() >= 10 else (1 if c.inimigos.size() >= 6 else 0))
-			duelo.manda(lado, {"o": "prece", "qual": qual})
+			duelo.manda(lado, {"o": "prece", "qual": c.preces[qual]})
 		return
 	if not perfil.esperto:
 		super(duelo, c)

@@ -12,7 +12,7 @@ Dois cliques em `Jogar Dark Fort Duel.bat`.
 - Relíquias (só na escada): nas ondas `RELIQUIA_ONDAS` a partida para e a pessoa escolhe uma de três (`RELIQUIAS` em `regras/dados.gd`; efeito em `Campo.rel()`). A partir do duelo `RELIQUIA_RIVAL` o rival também pega, menos na primeira vez. Cartas: `arte/menu/reliquia_<id>.jpg`. Força de cada uma: `testes/forca_reliquias.gd`; tela: `testes/fotos_reliquias.gd`.
 - Seis torres, sete tipos de ataque (quatro por mapa) e chefes: cada um dos dez rivais entra em pessoa na última onda do duelo dele; o Rei Sem Rosto e o Dragão de Ossos ficam para o online e o campo do rival (voa).
 - Cada rival da escada tem um golpe só dele (`PODERES`, em `regras/dados.gd`), avisado 2 segundos antes.
-- Modos (botão Modos): **Duelo** (a escada), **Guerra** (`regras/guerra.gd`: os dois castelos no mesmo campo, tropas brigam quando se encontram; chefe na onda 6 e na 12; números em `GUERRA`) e **Sem Fim** (`regras/semfim.gd`: ondas sem parar, chefe a cada 5, almas compram preces em vez de ataques; números em `SEMFIM_*` e `PRECES`). Só a escada libera rival.
+- Modos (botão Modos): **Duelo** (a escada), **Guerra** (`regras/guerra.gd`: os dois castelos no mesmo campo, tropas brigam quando se encontram; chefe na onda 6 e na 12; números em `GUERRA`) e **Sem Fim** (`regras/semfim.gd`: ondas sem parar, chefe a cada 5, almas compram preces em vez de ataques; números em `SEMFIM_*` e `PRECES`), **Torre dos Reis** (`regras/torre.gd`: os dez reis em sequência, a chama não volta, uma relíquia entre um e outro; números em `TORRE`) e **Desafio do Dia** (`regras/desafio.gd`: a data escolhe regra, mapa, herói e sorte, iguais para todos; regras em `REGRAS_DIA`; não usa forja nem treino; o dia vira à meia-noite de Brasília). Os três últimos têm um castelo só (`duelo.sozinho`). Só a escada libera rival.
 - Heróis (`HEROIS` em `regras/dados.gd`): Guardião, Arqueira (vence o duelo 2) e Mago (vence o duelo 4). Nos duelos online quem luta é sempre o Guardião, e só saem os quatro primeiros mapas: por isso `VERSAO` continua 3.
 - Partidas seguidas (o campo tem de começar vazio): `testes/seguidas.gd`.
 - Medir modos e heróis: `testes/modos.gd`; regras deles: `testes/regras_modos.gd`; fotos: `testes/fotos_modos.gd`.
@@ -63,7 +63,8 @@ As `_p` não ficam no repositório: `refaz_bonecos.sh` cria de novo.
 
 ## Mapas
 
-O campo de cada duelo está em `MAPA_DO_RIVAL` (`regras/dados.gd`). `MAPAS` são os quatro do online; `EXTRAS` são Cripta Verde, Porto Afundado e Vale da Guerra; `TODOS` junta os dois.
+O campo de cada duelo está em `MAPA_DO_RIVAL` (`regras/dados.gd`). `MAPAS` são os quatro do online; `EXTRAS` são Cripta Verde, Porto Afundado, Vale da Guerra e Ponte Quebrada; `TODOS` junta os dois.
+- Ponte Quebrada tem duas estradas (`caminho` e `caminho2`), que se juntam perto do castelo; cada monstro guarda a sua em `rota`.
 - `regras/mapas.gd`: caminho, forte, lugares de torre e onde o Guardião começa.
 - `jogo/climas.gd`: cores, céu, luz, lagos, árvores e o que cai do céu, na mesma ordem.
 - Mudou caminho, lugar ou lago: rode `testes/faz_texturas.gd` (pinta `arte/cena/chao_N.png`), depois `testes/regras.gd`
@@ -78,6 +79,7 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - O endereço fica em `SERVIDOR`, em `jogo/rede.gd`. Vazio, o botão Online não aparece.
 - Mudou regra, número ou mapa? Some 1 em `VERSAO`, em `regras/dados.gd`: as gravações antigas saem de cena.
 - Ranking do Sem Fim: tabela `semfim` e caminhos `/semfim/abre`, `/semfim/fecha` e `/semfim/painel`. O servidor confere pelo relógio dele se a onda era possível. Tabela nova: rode `npx wrangler d1 execute dark-fort-duel --remote --file esquema.sql` antes do deploy.
+- Ranking do Desafio do Dia: tabela `desafio` e caminhos `/desafio/abre`, `/desafio/fecha` e `/desafio/painel`; vale só o dia de hoje.
 - Publicar o servidor: `cd servidor && npm install && npx wrangler deploy`. Conferir o que está no ar: `node servidor/no_ar.js <endereço>`.
 - Pente fino: `testes/macaco.gd -- C:/pasta semente [segundos]` toca ao acaso em todas as telas e cobra regras que nunca podem quebrar;
   `testes/pente.gd` fotografa todas as telas com o recorte de câmera do iPhone; `testes/custo.gd` mede quanto pesa cada quadro.
@@ -90,4 +92,4 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - **Difícil:** cada rei vencido (duelos 1 a 10) pode ser enfrentado de novo, mais forte. Com metade da vida ele se enfurece e alterna o poder antigo com um novo (`FURIAS`). A primeira vitória dá uma coroa e 150 cinzas. Medir: `bash testes/roda_dificil.sh`.
 - **Guerra online:** mesma ideia do Duelo gravado, no campo da Guerra. Usa `VERSAO_GUERRA` (1000 para cima); mudou número ou regra da Guerra, suba essa versão. Os pontos são os mesmos do Duelo. Publicar o servidor antes do jogo.
 - Testes: `testes/regras_novas.gd`, `testes/fotos_novas.gd`, `bash testes/roda_online.sh C:/pasta 8792 online_guerra`.
-- **Curva do Sem Fim:** até a onda 12 a vida sobe depressa; depois (`SEMFIM_CHEIO`) só `SEMFIM_DEPOIS` por onda, porque as torres já estão no máximo. Antes subia 24% para sempre e a onda 22 virava parede. Medir: `bash testes/roda_semfim.sh [forja] [pessoas]`.
+- **Dificuldade sempre crescente** (regra do jogo): cada onda pesa mais que a anterior em todo modo sem internet (`duelo.crescente`, `peso_da_onda`, `CRESCE`). No online fica desligado, porque as gravações foram jogadas sem isso. A curva do Sem Fim é `peso_semfim`. Medir: `testes/crescente.gd`, `bash testes/roda_carreira.sh` e `bash testes/roda_semfim.sh [forja] [pessoas] [semfim, torre ou desafio] ["mapas ou dias"]`.

@@ -5,6 +5,7 @@ extends RefCounted
 ## A estrada chega ao forte sempre por baixo: é lá que fica o portão.
 ## MAPAS são os do online: a ordem e o conteúdo não mudam sem somar 1 em D.VERSAO. Mapa novo entra em EXTRAS.
 ## "forte2" só existe no campo da Guerra: um castelo de cada lado; a primeira metade dos lugares é do jogador.
+## "caminho2" é uma segunda estrada, do mesmo castelo: os monstros se revezam entre as duas (Ponte Quebrada).
 ## "preferidos" é a ordem em que o rival constrói; sem ela, ele começa por onde a torre alcança mais estrada.
 
 const MAPAS := [
@@ -76,5 +77,33 @@ const EXTRAS := [
 		"lugares": [Vector2(195, 420), Vector2(195, 300), Vector2(300, 170), Vector2(400, 170), Vector2(400, 370), Vector2(400, 490), Vector2(195, 620),
 			Vector2(805, 420), Vector2(805, 300), Vector2(700, 170), Vector2(600, 170), Vector2(600, 370), Vector2(600, 490), Vector2(805, 620)],
 	},
+	{
+		"nome": "Ponte Quebrada",
+		"caminho": [Vector2(-40, 200), Vector2(180, 200), Vector2(180, 330), Vector2(400, 330), Vector2(400, 190),
+			Vector2(640, 190), Vector2(640, 330), Vector2(780, 330), Vector2(780, 560), Vector2(900, 560), Vector2(900, 380)],
+		"caminho2": [Vector2(-40, 480), Vector2(140, 480), Vector2(140, 640), Vector2(360, 640), Vector2(360, 480),
+			Vector2(560, 480), Vector2(560, 640), Vector2(780, 640), Vector2(780, 560), Vector2(900, 560), Vector2(900, 380)],
+		"forte": Vector2(900, 330),
+		"heroi": Vector2(840, 560),
+		"lugares": [Vector2(290, 245), Vector2(270, 420), Vector2(520, 275), Vector2(520, 395), Vector2(470, 575),
+			Vector2(690, 425), Vector2(720, 240), Vector2(670, 555), Vector2(865, 650)],
+	},
 ]
 const TODOS := MAPAS + EXTRAS
+
+
+## As estradas de um campo: quase sempre uma só.
+static func estradas(m: Dictionary) -> Array:
+	return [m.caminho, m.caminho2] if m.has("caminho2") else [m.caminho]
+
+
+## Do ponto até a beira mais perto de qualquer estrada (no meio dela dá zero). "longe" estica a entrada para fora da tela.
+static func ate_a_estrada(m: Dictionary, p: Vector2, longe := false) -> float:
+	var menor := INF
+	for cam in estradas(m):
+		for i in range(1, cam.size()):
+			var a: Vector2 = cam[i - 1]
+			if i == 1 and longe and not m.has("forte2"):
+				a.x = -900
+			menor = minf(menor, Geometry2D.get_closest_point_to_segment(p, a, cam[i]).distance_to(p))
+	return menor

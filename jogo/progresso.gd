@@ -15,6 +15,9 @@ var som := true
 ## Quem luta por você, e a onda mais longe do modo Sem Fim
 var heroi := "guardiao"
 var recorde := 0
+## Torre dos Reis: quantos reis caíram na melhor subida. Desafio do Dia: o dia e a melhor onda dele
+var torre := 0
+var desafio := {"dia": 0, "onda": 0}
 ## Treino de cada herói: {"xp": n, "dons": [-1, -1, -1]}
 var treino := {}
 ## Duelos vencidos no Difícil
@@ -43,6 +46,10 @@ func _init() -> void:
 	vitorias = maxi(int(d.get("vitorias", 0)), 0)
 	som = bool(d.get("som", true))
 	recorde = maxi(int(d.get("recorde", 0)), 0)
+	torre = clampi(int(d.get("torre", 0)), 0, D.RIVAIS_EM_CAMPO.size())
+	var de = d.get("desafio", {})
+	if de is Dictionary:
+		desafio = {"dia": int(de.get("dia", 0)), "onda": maxi(int(de.get("onda", 0)), 0)}
 	if d.get("heroi") is String and D.HEROIS.has(d.heroi) and tem_heroi(d.heroi):
 		heroi = d.heroi
 	var tr = d.get("treino", {})
@@ -81,7 +88,7 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "treino": treino, "coroas": coroas,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "coroas": coroas,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 
@@ -155,6 +162,33 @@ func fecha_semfim(onda: int) -> Dictionary:
 	recorde = maxi(recorde, onda)
 	guarda()
 	return {"cinzas": ganho, "novo": false, "recorde": novo}
+
+
+## Fim da Torre dos Reis: paga por rei derrubado e guarda a melhor subida.
+func fecha_torre(reis: int, vencedor: int) -> Dictionary:
+	var ganho := D.premio_torre(reis)
+	cinzas += ganho
+	vitorias += int(vencedor == 0)
+	var novo := reis > torre
+	torre = maxi(torre, reis)
+	guarda()
+	return {"cinzas": ganho, "novo": false, "recorde": novo}
+
+
+## A melhor onda no desafio deste dia (0: ainda não jogou hoje).
+func desafio_de(qual: int) -> int:
+	return desafio.onda if desafio.dia == qual else 0
+
+
+## Fim do Desafio do Dia: a primeira partida de cada dia paga um pouco mais.
+func fecha_desafio(qual: int, onda: int) -> Dictionary:
+	var antes := desafio_de(qual)
+	var ganho := D.premio_semfim(onda) + (D.DESAFIO_PRIMEIRA if desafio.dia != qual and onda > 0 else 0)
+	cinzas += ganho
+	if onda > 0:
+		desafio = {"dia": qual, "onda": maxi(antes, onda)}
+	guarda()
+	return {"cinzas": ganho, "novo": false, "recorde": onda > antes}
 
 
 func nivel(id: String) -> int:

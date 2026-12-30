@@ -434,8 +434,7 @@ func _init() -> void:
 		var perto := 999.0
 		var vizinho := 999.0
 		for a in m.lugares:
-			for k in range(1, m.caminho.size()):
-				perto = minf(perto, Geometry2D.get_closest_point_to_segment(a, m.caminho[k - 1], m.caminho[k]).distance_to(a))
+			perto = minf(perto, D.Mapas.ate_a_estrada(m, a))
 			for b in m.lugares:
 				if a != b:
 					vizinho = minf(vizinho, a.distance_to(b))
@@ -443,7 +442,9 @@ func _init() -> void:
 		confere("%s: lugares (estrada %.0f, vizinho %.0f)" % [m.nome, perto, vizinho], perto >= 74.0 and vizinho >= 95.0)
 		confere(m.nome + ": tela", m.lugares.all(func(a): return Rect2(60, 160, 900, 530).has_point(a)))
 		confere(m.nome + ": portão por baixo", m.caminho[-1] == m.forte + Vector2(0, 50) and m.caminho[-2].x == m.forte.x)
-		confere(m.nome + ": tamanho %.0f" % c.total, c.total > 1650.0 and c.total < 2350.0)
+		for w in c.estradas.size():
+			confere(m.nome + ": tamanho %.0f" % c.tamanho(w), c.tamanho(w) > 1650.0 and c.tamanho(w) < 2350.0)
+			confere(m.nome + ": as estradas acabam no mesmo portão", c.estradas[w][-1] == m.caminho[-1])
 		d = Duelo.new(q)
 		d.poe_rival(0, "normal", 5)
 		d.poe_rival(1, "normal", 6)

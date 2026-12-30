@@ -29,6 +29,9 @@ func _init() -> void:
 			c.poe_treino(mini(2 + n / 2 + mais / 4, 10), [s % 2, s % 2, s % 2])
 			d.rivais[0] = Pessoa.new(d, 0, Pessoa.GENTE[quem], semente * 2)
 			d.poe_rival(1, D.rival_do_duelo(n, not normal), semente * 2 + 1)
+			d.crescente = true
+			if OS.has_environment("DUREZA"):
+				d.campos[0].dureza = float(OS.get_environment("DUREZA"))
 			d.liga_reliquias(true, n >= D.RELIQUIA_RIVAL, semente)
 			while d.vencedor == -1:
 				d.anda()

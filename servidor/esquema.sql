@@ -42,3 +42,14 @@ CREATE TABLE IF NOT EXISTS semfim (
 	abriu INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS por_onda ON semfim (onda DESC, mortes DESC, jogador) WHERE onda > 0;
+
+-- Desafio do Dia: um só registro por pessoa, com o dia dele. Num dia novo, começa do zero.
+CREATE TABLE IF NOT EXISTS desafio (
+	jogador TEXT PRIMARY KEY,
+	dia INTEGER NOT NULL,
+	onda INTEGER NOT NULL DEFAULT 0,
+	mortes INTEGER NOT NULL DEFAULT 0,
+	bilhete TEXT,
+	abriu INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS do_dia ON desafio (dia, onda DESC, mortes DESC, jogador) WHERE onda > 0;

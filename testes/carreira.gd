@@ -51,6 +51,7 @@ func _sobe(quem: String, ate: int, semente: int) -> void:
 			d.poe_rival(1, D.rival_do_duelo(n), semente * 10007 + total * 2 + 1)
 			if not a_seco:
 				d.liga_reliquias(true, n >= rival_de, semente * 10007 + total)
+			d.crescente = true
 			while d.vencedor == -1:
 				d.anda()
 			cinzas += D.premio(n, d.vencedor, d.onda)

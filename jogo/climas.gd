@@ -134,6 +134,27 @@ const CLIMAS := [
 		"neve": 0.4, "cor_neve": Color(0.24, 0.17, 0.10), "copa": Color(0.20, 0.17, 0.08, 0.6), "tinta": Color(0.95, 0.90, 0.88),
 		"cai": "cinza",
 	},
+	# Ponte Quebrada: noite de lua, urze roxa e um rio que corta as duas estradas; no meio, a ponte que caiu
+	{
+		"lagos": [[Vector2(92, 40), Vector2(70, 100)], [Vector2(80, 170), Vector2(62, 105)], [Vector2(84, 300), Vector2(66, 100)], [Vector2(78, 420), Vector2(62, 100)], [Vector2(62, 550), Vector2(66, 105)], [Vector2(40, 690), Vector2(92, 95)]], "liquido": 1,
+		"margem": false, "pontes": true,
+		"arvores": ["pinheiro_0", "seca", "pinheiro_1", "pinheiro_2", "pinheiro_0"], "mato": [["capim", 120, 1.0], ["junco", 34, 1.0]],
+		"soltos": [["coluna_1", 0.6], ["pedra_1", 1.2]],
+		"fixos": [["ponte_0", Vector3(-9.75, -0.05, -0.45), 0.9, 0.0], ["ponte_0", Vector3(-6.75, -0.05, -0.35), 0.9, PI]],
+		"tochas": [[Vector3(-6.1, 1.28, -0.86), 0.5], [Vector3(-6.1, 1.28, 0.15), 0.5]],
+		"pinta": ["ponte", "terra6", "brejo"], "tom_chao": Color(0.60, 0.58, 0.46), "tom_terra": Color(0.86, 0.80, 0.70), "tom_agua": Color(0.7, 0.9, 1.0),
+		"manto": Color(0.030, 0.045, 0.042, 0.55),
+		"molhado": 0.6,
+		"agua_a": Color(0.010, 0.040, 0.060), "agua_b": Color(0.05, 0.14, 0.19),
+		"faisca": Color(0.2, 0.25, 0.4), "atravessa": Color(0.04, 0.03, 0.08),
+		"ceu_alto": Color(0.05, 0.07, 0.18), "ceu_meio": Color(0.16, 0.18, 0.36), "ceu_baixo": Color(0.42, 0.36, 0.56),
+		"nuvem": Color(0.24, 0.24, 0.42), "ceu_sol": Color(0.62, 0.66, 0.95),
+		"sol": Color(0.90, 0.92, 1.0), "sol_forca": 1.75, "sol_giro": Vector3(-42, -128, 0), "ambiente": 1.15,
+		"nevoa": Color(0.18, 0.20, 0.32), "nevoa_forca": 0.006, "exposicao": 1.12, "saturacao": 1.10,
+		"facho": Color(0.60, 0.70, 1.0), "contorno": Color(0.72, 0.82, 1.0), "frente": Color(0.95, 0.95, 1.0),
+		"neve": 0.4, "cor_neve": Color(0.16, 0.15, 0.28), "copa": Color(0.10, 0.14, 0.20, 0.6), "tinta": Color(0.86, 0.88, 1.0),
+		"cai": "vagalume",
+	},
 ]
 
 

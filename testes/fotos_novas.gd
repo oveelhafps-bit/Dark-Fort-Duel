@@ -1,6 +1,6 @@
 extends "res://testes/fotos_modos.gd"
 ## Treino dos heróis, Difícil e abas do online, no formato do iPhone.
-## Rodar: godot --path . --resolution 932x430 -s res://testes/fotos_novas.gd -- C:/pasta parte   (menus, reis1, reis2)
+## Rodar: godot --path . --resolution 932x430 -s res://testes/fotos_novas.gd -- C:/pasta parte   (menus, reis1, reis2, tres, ponte)
 
 func tira(nome: String) -> void:
 	await process_frame
@@ -112,3 +112,101 @@ func _reis(quais: Array) -> void:
 	await toca(cena._r_final(0).get_center())
 	confere("próximo rei no difícil", cena.numero == mini(quais[-1] + 1, 10) and cena.rival.dificil)
 	fecha()
+
+
+## Os modos novos: cartas, Torre dos Reis, Desafio do Dia e a aba dele no online.
+func _tres() -> void:
+	var p = cena.progresso
+	cena._escolhe(8)
+	p.torre = 4
+	p.recorde = 22
+	await toca(cena.R_MODOS.get_center())
+	await tira("20_modos")
+	await toca(cena._r_modo(3).get_center())
+	confere("começou a torre", cena.duelo.modo == "torre" and cena.rival.is_empty())
+	cena.comeca(8, "torre")
+	var c = cena.duelo.campos[0]
+	c.ouro = 2500
+	for i in 7:
+		c.construir(i, D.ORDEM_TORRES[i % 6])
+		c.melhorar(i)
+	c.eventos.clear()
+	joga(60.0, func(): return c.inimigos.any(func(e): return e.tipo == "escudeiro" and e.prog > 500.0))
+	confere("o rei está no campo e a torre espera", cena.duelo.esperando())
+	await tira("21_torre_rei")
+	c.ouro = 6000
+	joga(40.0, func(): return not cena.duelo.oferta[0].is_empty())
+	confere("rei caído dá relíquia", cena.duelo.oferta[0].size() == 3 and cena.duelo.passados == 1)
+	await tira("22_torre_reliquia")
+	await toca(cena._r_reliquia(0).get_center())
+	confere("pegou a relíquia", c.reliquias.size() == 1)
+	cena.estado = "pausa"
+	await tira("23_torre_pausa")
+	cena.estado = "jogo"
+	c.chama = 0
+	joga(2.0)
+	confere("fim da torre", cena.estado == "fim" and cena.ganho.cinzas == D.premio_torre(1))
+	await tira("24_torre_fim")
+	cena.comeca(8, "torre")
+	cena.duelo.vencedor = 0
+	cena.duelo.passados = 10
+	cena._acaba()
+	confere("torre vencida guarda", p.torre == 10 and Progresso.new().torre == 10)
+	await tira("25_torre_vitoria")
+	# Desafio com torre proibida
+	cena.comeca(8, "desafio")
+	confere("desafio não usa a forja", cena.duelo.modo == "desafio" and cena.duelo.campos[0].forja.is_empty())
+	cena.duelo = cena.Desafio.new(20000)
+	cena._troca_cena(cena.duelo.mapa)
+	cena._avisa("Hoje: %s. %s" % [cena.duelo.regra.nome, cena.duelo.regra.dica], 60.0)
+	cena.menu_lugar = 4
+	await tira("26_desafio_menu")
+	await toca(cena._r_opcao(1, 6).get_center())
+	confere("torre proibida não sai", cena.duelo.campos[0].torres[4] == null)
+	await toca(cena._r_opcao(0, 6).get_center())
+	confere("arqueiros saem", cena.duelo.campos[0].torres[4] != null)
+	cena.duelo = cena.Desafio.new(20004)
+	cena._limpa()
+	cena._troca_cena(cena.duelo.mapa)
+	cena.cena.tamanho = 1.35
+	c = cena.duelo.campos[0]
+	for i in 3:
+		c.construir(i, "arqueiros")
+	c.eventos.clear()
+	joga(46.0)
+	await tira("27_desafio_gigantes")
+	cena.estado = "pausa"
+	await tira("28_desafio_pausa")
+	cena.duelo.vencedor = 1
+	cena._acaba()
+	cena.pontos_fim = "Você está em 3º no ranking de hoje"
+	await tira("29_desafio_fim")
+	cena._vai_menu("online")
+	cena.estado = "online"
+	cena._pinta("heroi")
+	cena.aba = "desafio"
+	cena.rol = {"fase": "pronto", "eu": {"nome": "Lobo das Cinzas 7", "rosto": 3, "onda": 14, "lugar": 2}, "melhores": [{"nome": "Bruxo do Trovão 12", "rosto": 6, "onda": 19}, {"nome": "Lobo das Cinzas 7", "rosto": 3, "onda": 14, "eu": 1}], "texto": ""}
+	await tira("30_online_desafio")
+	fecha()
+
+
+func _ponte() -> void:
+	cena.reliquias = false
+	cena._escolhe(8)
+	await tira("31_ponte_menu")
+	cena.comeca(8)
+	confere("o Senhor dos Cães mora na ponte", D.TODOS[cena.duelo.mapa].nome == "Ponte Quebrada" and cena.duelo.crescente)
+	cena.aviso_t = 0.0
+	await tira("32_ponte_vazia")
+	var c = cena.duelo.campos[0]
+	c.ouro = 1500
+	for i in 7:
+		c.construir(i, D.ORDEM_TORRES[i % 6])
+		if i % 2:
+			c.melhorar(i)
+	c.eventos.clear()
+	joga(170.0, func(): return cena.duelo.onda >= 4 and c.inimigos.size() >= 7 and c.inimigos.any(func(e): return e.prog > 400.0))
+	confere("vêm pelas duas estradas", c.inimigos.any(func(e): return e.rota == 0) and c.inimigos.any(func(e): return e.rota == 1))
+	await tira("33_ponte_luta")
+	fecha()
+

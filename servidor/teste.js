@@ -117,7 +117,30 @@ sf = await pede("/semfim/painel", a);
 confere("ordem por onda e depois mortos", sf.melhores.map((x) => x.onda).join() === "14,12,12" && sf.melhores[2].eu === 1 && sf.eu.lugar === 3);
 confere("ranking não entrega id", !JSON.stringify(sf).includes(b.id));
 for (const x of [{ onda: 501 }, { onda: "9" }, { mortes: -1 }]) confere("Sem Fim recusa " + JSON.stringify(x), (await pede("/semfim/fecha", { ...a, bilhete: "x", onda: 1, mortes: 1, ...x })).codigo === 400);
+// Desafio do Dia
+agora = 1.7e12 - (1.7e12 - 3 * 3600e3) % 86400e3 + 8 * 3600e3; // oito da manhã em Brasília
+const hoje = () => Math.floor((agora / 1000 - 3 * 3600) / 86400);
+const tenta = async (j, onda, mortes, seg) => { const q = await pede("/desafio/abre", { ...j, dia: hoje() }); agora += seg * 1000; return pede("/desafio/fecha", { ...j, bilhete: q.bilhete, onda, mortes }); };
+confere("desafio com data errada", (await pede("/desafio/abre", { ...a, dia: hoje() + 1 })).codigo === 409 && (await pede("/desafio/abre", { ...a, dia: "x" })).codigo === 400);
+confere("desafio impossível no tempo", (await tenta(a, 20, 300, 100)).codigo === 400);
+let dr = await tenta(a, 9, 80, 200);
+confere("desafio guarda", dr.novo && dr.lugar === 1 && dr.onda === 9);
+confere("desafio: vale a melhor do dia", (await tenta(a, 4, 30, 200)).onda === 9);
+await tenta(b, 11, 90, 300);
+let dp = await pede("/desafio/painel", a);
+confere("ranking do dia", dp.melhores.map((x) => x.onda).join() === "11,9" && dp.eu.lugar === 2 && !JSON.stringify(dp).includes(b.id));
+// Atravessa a meia-noite com a partida aberta
+agora += (86400 - (agora / 1000 - 3 * 3600) % 86400 - 60) * 1000;
+dr = await tenta(b, 12, 95, 400);
+confere("quem abriu antes da meia-noite fica no dia dele", dr.novo && dr.lugar === 1);
+dp = await pede("/desafio/painel", b);
+confere("no outro dia o ranking zera", dp.melhores.length === 0 && dp.eu.onda === 0 && dp.eu.lugar === 0);
+dr = await tenta(b, 3, 20, 200);
+confere("e a pessoa recomeça do zero", dr.novo && dr.onda === 3 && dr.lugar === 1);
+const planoD = env.DB.sql.prepare("EXPLAIN QUERY PLAN SELECT 1 FROM desafio WHERE dia = 1 AND onda > 0 ORDER BY onda DESC, mortes DESC, jogador LIMIT 8").all().map((x) => x.detail).join();
+confere("ranking do dia pelo índice: " + planoD, planoD.includes("do_dia") && !planoD.includes("SCAN"));
 await pede("/apaga", b);
+confere("apagar tira do desafio", (await pede("/desafio/painel", a)).melhores.length === 0);
 confere("apagar tira do Sem Fim", (await pede("/semfim/painel", a)).melhores.length === 2);
 confere("apagar leva tudo", (await pede("/painel", b)).codigo === 401 && env.DB.sql.prepare("SELECT COUNT(*) n FROM partidas WHERE jogador = ?").get(b.id).n === 0);
 const opt = await servidor.fetch(new Request("http://x/painel", { method: "OPTIONS" }), env);

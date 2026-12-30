@@ -11,6 +11,7 @@ const VERSAO_GUERRA := 1001
 
 const MAPAS := preload("res://regras/mapas.gd").MAPAS
 ## Os do online e os novos: escada, Sem Fim e Guerra usam estes
+const Mapas = preload("res://regras/mapas.gd")
 const TODOS := preload("res://regras/mapas.gd").TODOS
 const MAPA_GUERRA := 6
 
@@ -242,6 +243,19 @@ const ONDAS := [
 		[["cavaleiro", 4, 1.5, 0.0], ["inchado", 2, 2.0, 3.0]],
 		[["cavaleiro", 4, 1.2, 0.0], ["rei", 1, 1.0, 3.0], ["esqueleto", 8, 0.7, 5.0]],
 	],
+	# Ponte Quebrada: cada grupo se divide entre as duas estradas
+	[
+		[["esqueleto", 6, 1.2, 0.0]],
+		[["esqueleto", 10, 0.9, 0.0]],
+		[["cao", 8, 0.9, 0.0]],
+		[["esqueleto", 8, 0.9, 0.0], ["cavaleiro", 2, 2.0, 4.0]],
+		[["corvo", 8, 1.1, 0.0]],
+		[["esqueleto", 8, 0.9, 0.0], ["bruxa", 2, 2.0, 3.0]],
+		[["cao", 10, 0.7, 0.0], ["cavaleiro", 4, 2.0, 3.0]],
+		[["corvo", 8, 1.0, 0.0], ["inchado", 2, 2.0, 2.0]],
+		[["cavaleiro", 6, 1.6, 0.0], ["coveiro", 2, 3.0, 2.0], ["cao", 6, 0.8, 8.0]],
+		[["esqueleto", 10, 1.0, 0.0], ["rei", 1, 1.0, 4.0], ["cao", 6, 0.8, 9.0]],
+	],
 ]
 const TOTAL_ONDAS := 10
 ## A tropa de cada rival: troca estas ondas do mapa (a primeira é 0). O "rei" vira o próprio rival.
@@ -269,7 +283,7 @@ const ENVIOS := [
 	{"nome": "Bruxas", "custo": 36, "tipo": "bruxa", "quantos": 4},
 ]
 ## Quatro cartas por mapa (números da lista de cima), da mais barata para a mais cara
-const CARTAS := [[0, 1, 2, 3], [0, 4, 2, 5], [0, 1, 2, 6], [0, 4, 5, 3], [0, 4, 2, 3], [0, 1, 4, 5], [0, 1, 2, 5]]
+const CARTAS := [[0, 1, 2, 3], [0, 4, 2, 5], [0, 1, 2, 6], [0, 4, 5, 3], [0, 4, 2, 3], [0, 1, 4, 5], [0, 1, 2, 5], [0, 1, 2, 6]]
 const ENVIO_ESPERA := 4.0
 
 const HEROI := {
@@ -342,18 +356,14 @@ static func treino_premio(onda: int, venceu: bool) -> int:
 
 ## Modo Sem Fim: uma onda atrás da outra até o castelo cair. As almas pagam preces, não ataques.
 const SEMFIM_CHEFE := 5
-## Depois desta onda a vida dos monstros sobe mais depressa que o normal
-const SEMFIM_APERTA := 5
-const SEMFIM_VIDA := 1.09
-## Daqui em diante as torres já estão no máximo: a vida passa a subir só isto por onda, para o fim chegar aos poucos
-const SEMFIM_CHEIO := 12
-const SEMFIM_DEPOIS := 1.14
 const SEMFIM_RELIQUIAS := [2, 5, 8, 12, 16, 20, 24, 28]
 const PRECES := [
 	{"id": "ouro", "nome": "Tesouro", "custo": 22, "ouro": 70, "dica": "Mais 70 de ouro"},
 	{"id": "furia", "nome": "Fúria", "custo": 26, "dura": 9.0, "vale": 0.6, "dica": "Torres atiram bem mais rápido"},
 	{"id": "vela", "nome": "Vela", "custo": 34, "chama": 2, "dica": "O castelo ganha 2 de chama"},
 	{"id": "raio", "nome": "Ira", "custo": 42, "dano": 60.0, "dica": "Raios em todos os monstros"},
+	# Na Torre dos Reis nada devolve a chama: entra no lugar da Vela
+	{"id": "gelo", "nome": "Nevasca", "custo": 34, "para": 2.5, "dica": "Congela todos os monstros"},
 ]
 
 ## Modo Guerra: os dois castelos no mesmo campo. "briga" multiplica o golpe quando tropa encontra tropa.
@@ -430,7 +440,8 @@ const FURIAS := [
 	{"id": "ressaca", "nome": "Ressaca", "dica": "arrasta os monstros para a frente", "aviso": "O Rei Afogado puxa a ressaca!", "vale": 75.0},
 ]
 ## Difícil: abre depois de vencer o rival. Soma no perfil dele e multiplica a vida do rei.
-const DIFICIL := {"vida": 1.5, "dureza": 1.15, "cada": 0.75, "pensa": 0.8, "ouro": 0.12, "envia": 0.12, "mira": 0.2, "forja": 5, "coroa": 150, "cinzas": 1.5}
+## "dureza" é a vida da tropa contra cada rei: acertada para cada um ser mais difícil que o anterior (testes/roda_dificil.sh).
+const DIFICIL := {"vida": 1.5, "dureza": [1.35, 1.35, 1.0, 1.1, 1.0, 1.35, 1.0, 1.0, 1.4, 1.55], "cada": 0.75, "pensa": 0.8, "ouro": 0.12, "envia": 0.12, "mira": 0.2, "forja": 5, "coroa": 150, "cinzas": 1.5}
 
 
 ## Um rival por linha, medido com testes/roda_carreira.sh.
@@ -440,13 +451,13 @@ const ESCADA := [
 	{"pensa": 4.0, "ouro": 0.48, "envia": 0.10, "mira": 0.00, "forja": 0},
 	{"pensa": 3.6, "ouro": 0.58, "envia": 0.20, "mira": 0.00, "forja": 0},
 	{"pensa": 3.4, "ouro": 0.57, "envia": 0.25, "mira": 0.00, "forja": 0},
-	{"pensa": 3.0, "ouro": 0.72, "envia": 0.40, "mira": 0.10, "forja": 0},
+	{"pensa": 3.0, "ouro": 0.74, "envia": 0.40, "mira": 0.10, "forja": 0},
 	{"pensa": 2.7, "ouro": 0.80, "envia": 0.55, "mira": 0.20, "forja": 1},
 	{"pensa": 2.5, "ouro": 0.73, "envia": 0.45, "mira": 0.30, "forja": 3},
-	{"pensa": 2.3, "ouro": 0.70, "envia": 0.55, "mira": 0.35, "forja": 5},
-	{"pensa": 2.0, "ouro": 0.82, "envia": 0.65, "mira": 0.50, "forja": 7},
-	{"pensa": 1.9, "ouro": 0.78, "envia": 0.60, "mira": 0.40, "forja": 7},
-	{"pensa": 1.6, "ouro": 0.81, "envia": 0.72, "mira": 0.55, "forja": 9},
+	{"pensa": 2.3, "ouro": 0.74, "envia": 0.55, "mira": 0.35, "forja": 5},
+	{"pensa": 2.0, "ouro": 0.88, "envia": 0.65, "mira": 0.50, "forja": 7},
+	{"pensa": 1.9, "ouro": 0.87, "envia": 0.66, "mira": 0.50, "forja": 7},
+	{"pensa": 1.6, "ouro": 0.88, "envia": 0.72, "mira": 0.55, "forja": 9},
 ]
 
 
@@ -499,12 +510,14 @@ static func rival_do_duelo(n: int, dificil := false) -> Dictionary:
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
-		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "dificil": dificil, "poder": PODERES[(n - 1) % nomes].id,
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "dificil": dificil, "dureza": DIFICIL.dureza[mini(n, 10) - 1] if dificil else 1.0, "poder": PODERES[(n - 1) % nomes].id,
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 
 ## O campo de cada rival, na ordem dos nomes; depois do último, começa de novo.
-const MAPA_DO_RIVAL := [0, 1, 2, 3, 4, 0, 2, 3, 4, 5]
+const MAPA_DO_RIVAL := [0, 1, 2, 3, 4, 0, 2, 7, 4, 5]
+## Os campos de um castelo só: Sem Fim, Torre dos Reis e Desafio do Dia
+const JOGAVEIS := [0, 1, 2, 3, 4, 5, 7]
 
 static func mapa_do_duelo(n: int) -> int:
 	return MAPA_DO_RIVAL[(n - 1) % MAPA_DO_RIVAL.size()]
@@ -529,20 +542,79 @@ static func campo(mapa: int, lado: int) -> Dictionary:
 
 
 ## Onda "n" do Sem Fim: as dez do mapa e, depois, elas de novo com mais gente. Chefe de cinco em cinco.
-static func onda_semfim(mapa: int, n: int) -> Array:
-	var volta := int((n - 1) / float(TOTAL_ONDAS))
+static func onda_semfim(mapa: int, n: int, cada := SEMFIM_CHEFE) -> Array:
+	# Passada a décima, só voltam as ondas de tropa pesada (da quarta em diante)
+	var volta := 0 if n <= TOTAL_ONDAS else 1 + int((n - TOTAL_ONDAS - 1) / 7.0)
+	var qual := n - 1 if n <= TOTAL_ONDAS else 3 + (n - TOTAL_ONDAS - 1) % 7
 	var saida := []
-	for g in ONDAS[mapa][(n - 1) % TOTAL_ONDAS]:
+	for g in ONDAS[mapa][qual]:
 		if not CHEFES.has(g[0]):
 			saida.append([g[0], int(ceil(g[1] * (1.0 + 0.3 * volta))), g[2] / (1.0 + 0.2 * volta), g[3]])
-	if n % SEMFIM_CHEFE == 0:
+	if n % cada == 0:
 		saida.append(["rei", 1, 1.0, 4.0])
 	return saida
 
 
-## Quanto a vida da onda "n" sobe além do normal (VIDA_POR_ONDA).
-static func dureza_semfim(n: int) -> float:
-	return pow(SEMFIM_VIDA, clampi(n - SEMFIM_APERTA, 0, SEMFIM_CHEIO - SEMFIM_APERTA)) * pow(SEMFIM_DEPOIS / VIDA_POR_ONDA, maxi(n - SEMFIM_CHEIO, 0))
+## O peso que a onda "n" do Sem Fim tem de ter: uma curva só, que nunca desce, qualquer que seja o campo.
+static func peso_semfim(n: int) -> float:
+	return 258.0 * pow(1.40, mini(n - 1, 9)) * pow(1.21, clampi(n - 10, 0, 10)) * pow(1.24, maxi(n - 20, 0))
+
+
+# ---------- Torre dos Reis ----------
+
+## Dez andares: a escolta sobe, o rei vem atrás, e o próximo andar só abre quando ele sai do campo.
+const TORRE := {"escolta": 14.0, "folga": 12.0, "facil": 1.0, "dificil": 10.0, "ouro": 40}
+
+## Quanto a vida do andar "n" (de 1 a 10) muda em relação ao normal.
+static func dureza_torre(n: int) -> float:
+	return TORRE.facil * pow(TORRE.dificil / TORRE.facil, (n - 1) / 9.0)
+
+
+static func premio_torre(reis: int) -> int:
+	return 12 * reis + (60 if reis >= RIVAIS_EM_CAMPO.size() else 0)
+
+
+# ---------- Desafio do Dia ----------
+
+## A partida é a mesma para todo mundo: o dia escolhe a regra, o campo, o herói e as relíquias. Sem forja e sem treino.
+const REGRAS_DIA := [
+	{"id": "arqueiros", "nome": "Só arqueiros", "dica": "Nenhuma outra torre pode ser construída", "torres": ["arqueiros"], "torre": 1.35},
+	{"id": "dobro", "nome": "Monstros em dobro", "dica": "Vem o dobro de monstros, com menos vida", "quantos": 2.0, "vida": 0.6, "paga": 0.6},
+	{"id": "correria", "nome": "Correria", "dica": "Os monstros correm muito mais", "vel": 1.5, "vida": 0.75},
+	{"id": "vidro", "nome": "Castelo de vidro", "dica": "O castelo começa com só 5 de chama", "chama": 5, "torre": 1.2},
+	{"id": "gigantes", "nome": "Gigantes", "dica": "Metade dos monstros, com o dobro da vida", "quantos": 0.5, "vida": 2.2, "vel": 0.85, "paga": 1.8, "grande": 1.35},
+	{"id": "cofre", "nome": "Cofre cheio", "dica": "Comece rico, mas monstro paga metade", "ouro": 700, "paga": 0.5},
+	{"id": "ceu", "nome": "Céu negro", "dica": "Corvos em todas as ondas", "corvos": 4},
+	{"id": "lenda", "nome": "Herói lendário", "dica": "Seu herói bate 4 vezes mais, as torres menos", "heroi": 4.0, "torre": 0.6},
+	{"id": "desfile", "nome": "Desfile de reis", "dica": "Um chefe a cada três ondas", "cada": 3},
+	{"id": "fuga", "nome": "Sem arqueiros", "dica": "Os arqueiros fugiram: use as outras torres", "torres": ["braseiro", "sino", "balista", "obelisco", "caldeirao"]},
+]
+
+const DESAFIO_PRIMEIRA := 30
+
+## O dia vira à meia-noite de Brasília. Conta igual à do servidor.
+static func dia_de(segundos: float) -> int:
+	return int((segundos - 3 * 3600) / 86400.0)
+
+
+static func desafio_do_dia(dia: int) -> Dictionary:
+	return {"dia": dia, "regra": REGRAS_DIA[dia % REGRAS_DIA.size()], "mapa": JOGAVEIS[dia % JOGAVEIS.size()], "heroi": ORDEM_HEROIS[dia % ORDEM_HEROIS.size()]}
+
+
+## ---------- dificuldade sempre crescente ----------
+
+## O peso de um grupo da onda: a vida que ele traz, contando armadura, pressa e o que o monstro faz de ruim.
+## Todo mundo sofre com ar, cura e fantasma; chefe pesa pelo poder.
+static func peso_do_grupo(tipo: String, quantos: int) -> float:
+	var d: Dictionary = INIMIGOS[tipo]
+	var p: float = d.vida / (1.0 - d.armadura * 0.7) * sqrt(d.vel / 50.0) * quantos
+	if CHEFES.has(tipo):
+		return p * 1.4
+	return p * {"corvo": 1.25, "fantasma": 1.35, "bruxa": 1.6, "coveiro": 1.3, "cao": 0.9}.get(tipo, 1.0)
+
+
+## Cada onda pesa pelo menos isto a mais do que a anterior.
+const CRESCE := 1.05
 
 
 static func premio_semfim(onda: int) -> int:

@@ -14,7 +14,7 @@ const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_brac
 	"dragao_corpo": 5000, "dragao_asa": 1800,
 	"arqueira_corpo": 4200, "arqueira_cabeca": 1700, "arqueira_braco": 900, "arqueira_bracoe": 1300, "arqueira_coxa": 200, "arqueira_canela": 260,
 	"mago_corpo": 4200, "mago_cabeca": 2200, "mago_braco": 1300, "mago_bracoe": 900,
-	"coluna_0": 1700, "coluna_1": 1500, "tumba_0": 1300, "poste_0": 900, "barril_0": 900, "barco_0": 3000}
+	"coluna_0": 1700, "coluna_1": 1500, "tumba_0": 1300, "poste_0": 900, "barril_0": 900, "barco_0": 3000, "ponte_0": 3400}
 
 const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
 ## Só um deles por partida: podem ser mais caprichados que a tropa
@@ -61,7 +61,7 @@ func _init() -> void:
 		# Castelo e círculos ficam iguais no celular fraco: mais enxutos, desmancham
 		if not nome.get_slice("_", 0) in ["forte", "circulo", "lapide", "cruz", "pedra"]:
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, (alvo / 3 if nome == "seca" else alvo * 2 / 3) if torre else alvo / 3), nome + "_l")
-		if nome in ["coluna_0", "coluna_1", "tumba_0", "poste_0", "barril_0", "barco_0"]:
+		if nome in ["coluna_0", "coluna_1", "tumba_0", "poste_0", "barril_0", "barco_0", "ponte_0"]:
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 2), nome + "_l")
 		if nome.begins_with("pedra"):
 			# Pedrinhas da beira da estrada

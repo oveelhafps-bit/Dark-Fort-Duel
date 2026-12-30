@@ -14,6 +14,8 @@ class Inimigo:
 	var pos := Vector2.ZERO
 	var antes := Vector2.ZERO
 	var ar := false
+	## Por qual estrada ele vem (só a Ponte Quebrada tem duas)
+	var rota := 0
 	var enviado := false
 	var erguido := false
 	var lento := 0.0
@@ -76,6 +78,8 @@ var dons := {}
 var dificil := false
 ## Multiplica a vida de quem nasce aqui (Guerra e Sem Fim)
 var dureza := 1.0
+## O mesmo, só para as ondas: faz cada uma pesar mais que a anterior (ver aperto_da_onda no duelo)
+var aperto := 1.0
 ## Meteoros caindo, e quanto dura a prece da Fúria
 var meteoros: Array[Dictionary] = []
 var furia := 0.0
@@ -111,10 +115,19 @@ var eventos: Array[Dictionary] = []
 ## Relíquias que o dono deste campo escolheu
 var reliquias: Array[String] = []
 
+## As quatro preces deste campo (números de D.PRECES)
+var preces := [0, 1, 2, 3]
+## A regra do Desafio do Dia (ver D.REGRAS_DIA). Vazia nos outros modos
+var regra := {}
+
 var _proximo_id := 1
-var _trechos: Array[float] = []
+## Uma entrada por estrada; "total" e "total_ar" são os da primeira
+var estradas: Array = []
+var _trechos: Array = []
+var _totais: Array[float] = []
 var total := 0.0
 var total_ar := 0.0
+var _vez := 0
 
 
 func _init(qual_mapa := 0, lado := 0) -> void:
@@ -129,10 +142,16 @@ func _init(qual_mapa := 0, lado := 0) -> void:
 	heroi.antes = heroi_inicio
 	heroi.destino = heroi_inicio
 	torres.resize(lugares.size())
-	for i in range(1, caminho.size()):
-		var t: float = caminho[i - 1].distance_to(caminho[i])
-		_trechos.append(t)
-		total += t
+	estradas = D.Mapas.estradas(m)
+	for cam in estradas:
+		var pedacos: Array[float] = []
+		var soma := 0.0
+		for i in range(1, cam.size()):
+			pedacos.append(cam[i - 1].distance_to(cam[i]))
+			soma += pedacos[-1]
+		_trechos.append(pedacos)
+		_totais.append(soma)
+	total = _totais[0]
 	total_ar = caminho[0].distance_to(forte)
 
 
@@ -169,13 +188,27 @@ func dom(chave: String) -> float:
 	return dons.get(chave, 1.0)
 
 
+## A regra do dia. Só antes de a partida começar.
+func poe_regra(r: Dictionary) -> void:
+	regra = r
+	chama = r.get("chama", chama)
+	ouro = r.get("ouro", ouro)
+	ouro_mult *= r.get("paga", 1.0)
+	heroi.vida = heroi_max()
+
+
+## Dá para construir esta torre hoje?
+func pode_torre(tipo: String) -> bool:
+	return not regra.has("torres") or regra.torres.has(tipo)
+
+
 ## A força do herói: forja e nível.
 func bravura() -> float:
 	return forca("heroi") * (1.0 + D.TREINO_PASSO * (treino - 1))
 
 
 func forca(id: String) -> float:
-	return 1.0 + D.FORJA_PASSO * forja.get(id, 0)
+	return (1.0 + D.FORJA_PASSO * forja.get(id, 0)) * regra.get("heroi" if id == "heroi" else "torre", 1.0)
 
 
 ## O número de uma relíquia, se ela estiver aqui; senão o que não muda nada.
@@ -208,24 +241,30 @@ func heroi_max() -> float:
 
 
 ## Ponto do caminho a "d" pixels da entrada. O que sobra de um trecho passa para o próximo.
-func ponto(d: float) -> Vector2:
+func ponto(d: float, rota := 0) -> Vector2:
+	var cam: Array = estradas[rota]
 	if d <= 0.0:
-		return caminho[0]
-	for i in _trechos.size():
-		if d <= _trechos[i]:
-			return caminho[i].lerp(caminho[i + 1], d / _trechos[i])
-		d -= _trechos[i]
-	return caminho[-1]
+		return cam[0]
+	for i in _trechos[rota].size():
+		var t: float = _trechos[rota][i]
+		if d <= t:
+			return cam[i].lerp(cam[i + 1], d / t)
+		d -= t
+	return cam[-1]
+
+
+func tamanho(rota: int) -> float:
+	return _totais[rota]
 
 
 func fracao(e: Inimigo) -> float:
-	return e.prog / (total_ar if e.ar else total)
+	return e.prog / (estradas[e.rota][0].distance_to(forte) if e.ar else _totais[e.rota])
 
 
 # ---------- ordens do jogador ----------
 
 func construir(lugar: int, tipo: String) -> bool:
-	if lugar < 0 or lugar >= torres.size() or torres[lugar] != null or not D.TORRES.has(tipo):
+	if lugar < 0 or lugar >= torres.size() or torres[lugar] != null or not D.TORRES.has(tipo) or not pode_torre(tipo):
 		return false
 	var custo: int = D.TORRES[tipo].custo[0]
 	if ouro < custo:
@@ -337,20 +376,25 @@ func por_na_fila(tipo: String, quantos: int, intervalo: float, atraso: float, en
 		fila.append({"t": tempo + atraso + i * intervalo, "tipo": tipo, "enviado": enviado})
 
 
-func nascer(tipo: String, enviado: bool, prog := 0.0, parte := 1.0) -> Inimigo:
+## "rota" -1: a vez da próxima estrada.
+func nascer(tipo: String, enviado: bool, prog := 0.0, parte := 1.0, rota := -1) -> Inimigo:
 	var d: Dictionary = D.INIMIGOS[tipo]
 	var e := Inimigo.new()
 	e.id = _proximo_id
 	_proximo_id += 1
 	e.tipo = tipo
-	e.vida_max = d.vida * pow(D.VIDA_POR_ONDA, maxi(onda - 1, 0)) * parte * dureza
+	e.vida_max = d.vida * pow(D.VIDA_POR_ONDA, maxi(onda - 1, 0)) * parte * dureza * regra.get("vida", 1.0) * (1.0 if enviado else aperto)
 	if dificil and d.has("poder"):
 		e.vida_max *= D.DIFICIL.vida
 	e.vida = e.vida_max
 	e.ar = d.ar
 	e.enviado = enviado
+	if rota < 0:
+		rota = _vez % estradas.size()
+		_vez += 1
+	e.rota = rota
 	e.prog = prog
-	e.pos = ponto(prog)
+	e.pos = ponto(prog, rota)
 	e.antes = e.pos
 	e.relogio = D.FANTASMA_VISTO if tipo == "fantasma" else 4.0
 	inimigos.append(e)
@@ -405,7 +449,7 @@ func ferir(e: Inimigo, dano: float, fura: bool) -> void:
 	ev.ouro = int(round(ganho))
 	ouro += ev.ouro
 	if not e.ar and not D.CHEFES.has(e.tipo) and not e.tipo in ["inchado", "fantasma"]:
-		corpos.append({"p": e.pos, "prog": e.prog, "t": D.CORPO_DURA})
+		corpos.append({"p": e.pos, "prog": e.prog, "rota": e.rota, "t": D.CORPO_DURA})
 
 
 func _anda_inimigos(dt: float) -> void:
@@ -444,7 +488,7 @@ func _anda_inimigos(dt: float) -> void:
 		if e.lento_tempo > 0.0:
 			e.lento_tempo -= dt
 			fator = 1.0 - e.lento * (0.5 if D.CHEFES.has(e.tipo) and not e.ar else 1.0)
-		fator *= rel("geada", "vel")
+		fator *= rel("geada", "vel") * regra.get("vel", 1.0)
 		if feitico.has("mare"):
 			fator *= D.poder("mare").vale
 		if not e.ar:
@@ -478,9 +522,9 @@ func _anda_inimigos(dt: float) -> void:
 			continue
 		e.prog += d.vel * fator * dt
 		if e.ar:
-			e.pos = caminho[0].lerp(forte, minf(e.prog / total_ar, 1.0))
+			e.pos = estradas[e.rota][0].lerp(forte, minf(fracao(e), 1.0))
 		else:
-			e.pos = ponto(e.prog)
+			e.pos = ponto(e.prog, e.rota)
 		if fracao(e) >= 1.0:
 			e.morto = true
 			chama = maxi(chama - int(d.chama), 0)
@@ -493,7 +537,7 @@ func _coveiro(e: Inimigo, dt: float) -> void:
 		return
 	for i in corpos.size():
 		if corpos[i].p.distance_to(e.pos) <= D.COVEIRO_RAIO:
-			var n := nascer("esqueleto", e.enviado, corpos[i].prog, 0.6)
+			var n := nascer("esqueleto", e.enviado, corpos[i].prog, 0.6, corpos[i].rota)
 			n.erguido = true
 			eventos.append({"e": "ergueu", "p": corpos[i].p})
 			corpos.remove_at(i)
@@ -590,7 +634,7 @@ func _sofre_poder(id: String, dono, de: Inimigo = null) -> void:
 			# Os chamados nascem em volta dele e não pagam ouro
 			var chama_quem: Array = D.CHEFE_CHAMA[id]
 			for k in chama_quem[1]:
-				nascer(chama_quem[0], false, maxf(de.prog - 20.0 - k * 22.0, 0.0)).erguido = true
+				nascer(chama_quem[0], false, maxf(de.prog - 20.0 - k * 22.0, 0.0), 1.0, de.rota).erguido = true
 			ev.p = de.pos
 			eventos.append(ev)
 			return
@@ -614,9 +658,9 @@ func _sofre_poder(id: String, dono, de: Inimigo = null) -> void:
 		"ressaca":
 			for x in inimigos:
 				# Ninguém é jogado para dentro do castelo
-				if not x.morto and not x.ar and not D.CHEFES.has(x.tipo) and x.prog < total * 0.8:
-					x.prog = minf(x.prog + d.vale, total * 0.8)
-					x.pos = ponto(x.prog)
+				if not x.morto and not x.ar and not D.CHEFES.has(x.tipo) and x.prog < _totais[x.rota] * 0.8:
+					x.prog = minf(x.prog + d.vale, _totais[x.rota] * 0.8)
+					x.pos = ponto(x.prog, x.rota)
 		"guarda":
 			por_na_fila("esqueleto", 4, 0.7, 0.0, true)
 			ev.p = caminho[0]
@@ -814,7 +858,7 @@ func _meteoros(dt: float) -> void:
 
 ## Prece do modo Sem Fim.
 func reza(qual: int) -> bool:
-	if qual < 0 or qual >= D.PRECES.size() or envio_espera > 0.0:
+	if not preces.has(qual) or envio_espera > 0.0:
 		return false
 	var d: Dictionary = D.PRECES[qual]
 	if almas < d.custo:
@@ -826,6 +870,9 @@ func reza(qual: int) -> bool:
 		"ouro": ouro += d.ouro
 		"furia": furia = d.dura
 		"vela": chama += d.chama
+		"gelo":
+			for e in inimigos:
+				e.parado = maxf(e.parado, d.para * (0.4 if D.CHEFES.has(e.tipo) else 1.0))
 		"raio":
 			ev.pontos = []
 			for e in inimigos:

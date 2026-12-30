@@ -36,6 +36,12 @@ try {
 	const sg = await pede("/semfim/fecha", { ...a, bilhete: sf.bilhete, onda: 1, mortes: 5 });
 	confere("Sem Fim guarda", sg.novo === true && sg.lugar >= 1, sg);
 	confere("ranking Sem Fim", (await pede("/semfim/painel", a)).eu.onda === 1);
+	const hoje = Math.floor((Date.now() / 1000 - 3 * 3600) / 86400);
+	confere("desafio com data errada", (await pede("/desafio/abre", { ...b, dia: hoje + 2 })).codigo === 409);
+	const da = await pede("/desafio/abre", { ...b, dia: hoje });
+	const df = await pede("/desafio/fecha", { ...b, bilhete: da.bilhete, onda: 1, mortes: 4 });
+	confere("desafio guarda", df.novo === true && df.lugar >= 1, df);
+	confere("ranking do dia", (await pede("/desafio/painel", b)).eu.onda === 1);
 	const p = await pede("/painel", b);
 	confere("ranking", p.melhores.some((x) => x.eu === 1) && p.eu.lugar >= 1, p);
 } finally {

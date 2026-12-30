@@ -40,6 +40,8 @@ const COR_CAMINHO := {
 	"caldeirao": [Color(0.40, 1.0, 0.20), Color(1.0, 0.80, 0.20)],
 }
 var m_caminho := {}
+## Desafio "Gigantes": quanto a tropa cresce
+var tamanho := 1.0
 ## Quanto cada monstro anda fora do meio da estrada, na medida das regras (só no desenho)
 var desvio := {}
 var gelada := {}
@@ -55,8 +57,8 @@ func _ready() -> void:
 	super()
 	_deitado = Basis(Vector3.RIGHT, -PI / 2.0)
 	m_gente = B.material()
-	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55, 1.2, 0.75, 0.75][mapa])
-	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6, 3.2, 2.0, 2.0][mapa])  # mapa escuro: mais luz na beirada
+	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55, 1.2, 0.75, 0.75, 0.95][mapa])
+	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6, 3.2, 2.0, 2.0, 2.6][mapa])  # mapa escuro: mais luz na beirada
 	m_gente.next_pass = B.contorno()
 	m_torre = B.torre_material()
 	m_torre.set_shader_parameter("claro", 0.95)
@@ -108,7 +110,7 @@ func _ready() -> void:
 	frente.rotation_degrees = Vector3(-50, 25, 0)
 	frente.light_color = clima.frente
 	# Mapa escuro pede mais luz nos bonecos
-	frente.light_energy = [1.05, 1.75, 1.5, 1.1, 1.75, 1.3, 1.35][mapa]
+	frente.light_energy = [1.05, 1.75, 1.5, 1.1, 1.75, 1.3, 1.35, 1.5][mapa]
 	frente.light_specular = 0.3
 	frente.light_cull_mask = 8
 	frente.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -475,7 +477,7 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 
 
 ## A luz de cada prece do Sem Fim
-const COR_PRECE := {"ouro": Color(1.0, 0.8, 0.25), "furia": Color(1.0, 0.3, 0.12), "vela": Color(1.0, 0.62, 0.25), "raio": Color(0.6, 0.85, 1.0)}
+const COR_PRECE := {"ouro": Color(1.0, 0.8, 0.25), "furia": Color(1.0, 0.3, 0.12), "vela": Color(1.0, 0.62, 0.25), "gelo": Color(0.5, 0.85, 1.0), "raio": Color(0.6, 0.85, 1.0)}
 ## A cor da sua tropa e a da tropa do rival, quando as duas dividem o campo
 const COR_MINHA := Color(0.25, 1.0, 0.85)
 const COR_DELE := Color(1.0, 0.22, 0.16)
@@ -802,7 +804,7 @@ func _inimigo(e, passo: float, dt: float, dono := 0) -> void:
 	var px: Vector2 = e.antes.lerp(e.pos, passo)
 	var d: Dictionary = B.CORPOS[e.tipo]
 	var g := _vira(e.id, e.antes, e.pos, dt)
-	var esc: float = d.esc
+	var esc: float = d.esc * tamanho
 	var p := lugar3(px)
 	var fase: float = e.prog * (0.16 if e.tipo != "cao" else 0.12) + e.id
 	var cor := Color.WHITE

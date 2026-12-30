@@ -8,8 +8,10 @@ const Campo = preload("res://regras/campo.gd")
 const Rival = preload("res://regras/rival.gd")
 const Gravacao = preload("res://regras/gravacao.gd")
 
-## "duelo", "guerra" ou "semfim"
+## "duelo", "guerra", "semfim", "torre" ou "desafio"
 var modo := "duelo"
+## Um castelo só, sem rival: as almas viram preces
+var sozinho := false
 var total: int = D.TOTAL_ONDAS
 var limite: float = D.TEMPO_MAXIMO
 var mapa := 0
@@ -27,6 +29,9 @@ var chefes := ["", ""]
 ## Relíquias: quem recebe a escolha, e as três que estão na mesa de cada lado (vazio: nada a escolher)
 var com_reliquia := [false, false]
 var oferta := [[], []]
+## A dificuldade nunca desce de uma onda para outra. Desligado no online: as gravações foram jogadas sem isto
+var crescente := false
+var _pesos: Array[float] = []
 var _sorte := RandomNumberGenerator.new()
 
 
@@ -46,7 +51,7 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 	chefes[1 - lado] = perfil.get("chefe", "")
 	if perfil.get("dificil", false):
 		campos[1 - lado].dificil = true
-		campos[1 - lado].dureza *= D.DIFICIL.dureza
+		campos[1 - lado].dureza *= perfil.dureza
 	var tropa: Dictionary = perfil.get("tropa", {})
 	for k in tropa:
 		ondas[k] = tropa[k]
@@ -64,11 +69,50 @@ func tropa_da_onda(n: int) -> Array:
 	return ondas[n - 1]
 
 
+## Quanto pesa a onda "n" sem ajuste, só com a vida que cresce a cada onda.
+func _peso_cru(n: int) -> float:
+	var p := 0.0
+	for g in _tropa_que_pesa(n):
+		var quem := chefe_da_onda(n) if D.CHEFES.has(g[0]) else str(g[0])
+		p += D.peso_do_grupo(quem, D.INIMIGOS[quem].get("quantos", 1) if D.CHEFES.has(g[0]) else g[1])
+	return p * pow(D.VIDA_POR_ONDA, n - 1) * dureza_da_onda(n)
+
+
+func _tropa_que_pesa(n: int) -> Array:
+	return tropa_da_onda(n)
+
+
+## O que cada modo soma de vida na onda "n".
+func dureza_da_onda(_n: int) -> float:
+	return 1.0
+
+
+func chefe_da_onda(_n: int) -> String:
+	return chefe_de(0)
+
+
+## Onda mais leve que a anterior ganha vida até passar dela: a dificuldade só sobe.
+func peso_da_onda(n: int) -> float:
+	while _pesos.size() < n:
+		var k := _pesos.size() + 1
+		_pesos.append(maxf(_peso_cru(k), _pesos[-1] * D.CRESCE if k > 1 else 0.0))
+	return _pesos[n - 1]
+
+
+func aperto_da_onda(n: int) -> float:
+	return peso_da_onda(n) / _peso_cru(n) if crescente and n > 0 else 1.0
+
+
+## Relíquias que este modo não oferece
+func _sem_reliquias() -> Array:
+	return []
+
+
 func _oferece() -> void:
 	for lado in 2:
 		if not com_reliquia[lado] or (lado == 1 and onda == D.RELIQUIA_ONDAS[0]):
 			continue
-		var livres := D.RELIQUIAS.map(func(r): return r.id).filter(func(id): return not campos[lado].reliquias.has(id))
+		var livres := D.RELIQUIAS.map(func(r): return r.id).filter(func(id): return not campos[lado].reliquias.has(id) and not _sem_reliquias().has(id))
 		var mesa := []
 		while mesa.size() < 3 and not livres.is_empty():
 			mesa.append(livres.pop_at(_sorte.randi_range(0, livres.size() - 1)))
@@ -109,14 +153,14 @@ func manda(lado: int, ordem: Dictionary) -> bool:
 		"enviar": ok = _enviar(lado, ordem.qual)
 		"poder": ok = _poder(lado)
 		"reliquia": ok = _pega(lado, ordem.qual)
-		"prece": ok = modo == "semfim" and lado == 0 and onda > 0 and c.reza(ordem.qual)
+		"prece": ok = sozinho and lado == 0 and onda > 0 and c.reza(ordem.qual)
 	if ok:
 		ordens.append({"passo": passo, "lado": lado, "ordem": ordem})
 	return ok
 
 
 func _enviar(lado: int, qual: int) -> bool:
-	if modo == "semfim" or not D.CARTAS[mapa].has(qual):
+	if sozinho or not D.CARTAS[mapa].has(qual):
 		return false
 	var c := campos[lado]
 	var d: Dictionary = D.ENVIOS[qual]
@@ -160,6 +204,7 @@ func anda() -> void:
 		onda += 1
 		for c in _em_luta():
 			c.onda = onda
+			c.aperto = 1.0 if sozinho else aperto_da_onda(onda)
 			if onda > 1:
 				c.ouro += int((20 + 5 * onda) * c.ouro_mult)
 			for g in tropa_da_onda(onda):

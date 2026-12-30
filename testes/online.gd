@@ -136,6 +136,20 @@ func _roda() -> void:
 	await toca(cena.R_ONLINE.get_center())
 	confere("estou no ranking Sem Fim", await espera(func(): return cena.rol.fase == "pronto" and cena.rol.melhores.size() == 1 and int(cena.rol.eu.get("lugar", 0)) == 1))
 	await foto("o10_semfim")
+	# Desafio do Dia: o mesmo caminho, no ranking de hoje
+	await toca(cena._r_aba(3).get_center())
+	confere("ranking do desafio vazio", await espera(func(): return cena.rol.fase == "pronto" and cena.aba == "desafio" and cena.rol.melhores.is_empty()))
+	await toca(cena.R_BUSCA.get_center())
+	confere("começa o desafio", cena.duelo.modo == "desafio")
+	confere("servidor abriu o desafio", await espera(func(): return cena.recibo != ""))
+	await create_timer(0.7).timeout
+	await adianta(30)
+	cena.duelo.campos[0].chama = 0
+	confere("desafio guardado", await espera(func(): return cena.pontos_fim.contains("no ranking de hoje")))
+	await toca(cena._r_final(2).get_center())
+	await toca(cena.R_ONLINE.get_center())
+	confere("estou no ranking de hoje", await espera(func(): return cena.rol.fase == "pronto" and cena.rol.melhores.size() == 1 and int(cena.rol.eu.get("lugar", 0)) == 1))
+	await foto("o11_desafio")
 	await toca(cena._r_aba(0).get_center())
 	await espera(func(): return cena.rol.fase == "pronto" and cena.rol.melhores.size() == 8)
 

@@ -15,14 +15,14 @@ func _roda() -> void:
 	root.add_child(cena)
 	await process_frame
 	cena.progresso.liberado = 9
-	for modo in ["guerra", "duelo", "semfim"]:
+	for modo in ["guerra", "duelo", "semfim", "torre", "desafio"]:
 		for muda in [false, true]:
 			await prepara(modo, "guardiao", 5)
 			await joga(70.0)
 			for i in 3:
 				await process_frame
 			var antes := _a_vista()
-			cena.duelo.campos[1 if modo != "semfim" else 0].chama = 0
+			cena.duelo.campos[0 if cena.duelo.sozinho else 1].chama = 0
 			await espera_fim()
 			if muda:
 				# Como no celular: da vitória para a Forja, e lá o aparelho folga e troca a qualidade

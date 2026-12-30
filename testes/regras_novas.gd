@@ -2,6 +2,9 @@ extends SceneTree
 ## Treino dos heróis, Difícil e gravação da Guerra. Rodar: godot --headless --path . -s res://testes/regras_novas.gd
 
 const D = preload("res://regras/dados.gd")
+const Desafio = preload("res://regras/desafio.gd")
+const Torre = preload("res://regras/torre.gd")
+const SemFim = preload("res://regras/semfim.gd")
 const Duelo = preload("res://regras/duelo.gd")
 const Guerra = preload("res://regras/guerra.gd")
 const Campo = preload("res://regras/campo.gd")
@@ -97,7 +100,7 @@ func _dificil() -> void:
 		var id: String = D.FURIAS[n - 1].id
 		confere("dono de " + id, D.dono_do_poder(id) == r.chefe and D.dono_do_poder(r.poder) == r.chefe)
 		var e = c.nascer(r.chefe, false, c.total * 0.4)
-		var comum: float = D.INIMIGOS[r.chefe].vida * D.DIFICIL.dureza
+		var comum: float = D.INIMIGOS[r.chefe].vida * D.DIFICIL.dureza[n - 1]
 		confere("rei com mais vida", is_equal_approx(e.vida_max, comum * D.DIFICIL.vida))
 		for k in 4:
 			c.nascer("inchado", false, c.total * 0.4 - 20.0 - k * 20.0)
@@ -161,10 +164,9 @@ func _dificil() -> void:
 
 ## A vida no Sem Fim sobe sempre, mas sem pulo: já houve uma parede na onda 22.
 func _semfim() -> void:
-	var vida := func(n: int) -> float: return pow(D.VIDA_POR_ONDA, n - 1) * D.dureza_semfim(n)
-	confere("sobe sempre e nunca de uma vez", range(1, 60).all(func(n): return vida.call(n + 1) > vida.call(n) * 1.1 and vida.call(n + 1) < vida.call(n) * 1.25))
-	confere("até a 12 é como antes", is_equal_approx(D.dureza_semfim(12), pow(1.09, 7)) and D.dureza_semfim(5) == 1.0)
-	confere("a 22 pesa menos da metade do que pesava", D.dureza_semfim(22) < pow(1.09, 17) * 0.5)
+	_crescente()
+	_torre()
+	_desafio()
 
 
 func _guerra() -> void:
@@ -223,3 +225,91 @@ func _guardado() -> void:
 	p = Progresso.new()
 	confere("arquivo estranho não quebra", p.treino.mago == {"xp": 0, "dons": [-1, -1, 1]} and p.coroas == [2])
 	DirAccess.remove_absolute(Progresso.arquivo)
+
+
+## A dificuldade só sobe: de onda em onda em todos os modos.
+func _crescente() -> void:
+	for n in range(1, 21):
+		var r := D.rival_do_duelo(n)
+		var d := Duelo.new(r.mapa)
+		d.poe_rival(1, r, 1)
+		d.crescente = true
+		confere("duelo %d: toda onda pesa mais que a anterior" % n, range(2, 11).all(func(k): return d.peso_da_onda(k) > d.peso_da_onda(k - 1)) and range(1, 11).all(func(k): return d.aperto_da_onda(k) >= 1.0 and d.aperto_da_onda(k) < 2.2))
+	for m in D.JOGAVEIS:
+		var s := SemFim.new(m, 3)
+		confere("Sem Fim %d: só sobe" % m, range(2, 60).all(func(k): return s.peso_da_onda(k) > s.peso_da_onda(k - 1)))
+		confere("Sem Fim %d: a vida acompanha o peso" % m, range(1, 60).all(func(k): return is_equal_approx(s._peso_cru(k) * s.aperto_da_onda(k), D.peso_semfim(k))))
+	var o := Duelo.new(0)
+	confere("no online nada muda", o.aperto_da_onda(5) == 1.0)
+
+
+func _torre() -> void:
+	var d := Torre.new(0, 4)
+	d.liga_reliquias(true, false, 4)
+	var c = d.campos[0]
+	confere("torre: escolta e rei pesam mais a cada andar", range(3, 21).all(func(k): return d.peso_da_onda(k) > d.peso_da_onda(k - 2)))
+	c.dureza = 1.0
+	confere("torre não tem vela", not c.preces.has(2) and d._sem_reliquias() == ["vela"])
+	var viu := []
+	var chama: int = c.chama
+	var mesas := 0
+	var voltas := 0
+	while d.vencedor == -1 and voltas < 60000:
+		voltas += 1
+		d.anda()
+		for e in c.inimigos:
+			if e.tipo in D.RIVAIS_EM_CAMPO and not viu.has(e.tipo):
+				viu.append(e.tipo)
+			if e.prog > 60.0:
+				c.ferir(e, 1e9, true)
+		confere_calado(c.chama == chama)
+		if not d.oferta[0].is_empty():
+			mesas += 1
+			confere_calado(not d.oferta[0].has("vela"))
+			d.manda(0, {"o": "reliquia", "qual": 0})
+	confere("torre: os dez reis, na ordem", viu == D.RIVAIS_EM_CAMPO)
+	confere("torre: uma relíquia entre um rei e outro (%d)" % mesas, mesas == 9 and c.reliquias.size() == 9)
+	confere("torre: vence quem derruba os dez", d.vencedor == 0 and d.passados == 10 and d.onda == 20)
+	d = Torre.new(0, 4)
+	while d.vencedor == -1:
+		d.anda()
+	confere("torre: parado perde", d.vencedor == 1 and d.passados < 5)
+
+
+var _calados := 0
+
+func confere_calado(ok: bool) -> void:
+	if not ok:
+		_calados += 1
+		if _calados == 1:
+			confere("algo que devia ser sempre verdade falhou na torre", false)
+
+
+func _desafio() -> void:
+	confere("o dia vira à meia-noite de Brasília", D.dia_de(3 * 3600 + 86400 * 5) == 5 and D.dia_de(3 * 3600 + 86400 * 5 - 1) == 4)
+	for k in D.REGRAS_DIA.size():
+		var d := Desafio.new(20000 + k)
+		var e := Desafio.new(20000 + k)
+		var c = d.campos[0]
+		var r: Dictionary = d.regra
+		c.ouro += 500
+		e.campos[0].ouro += 500
+		for x in [d, e]:
+			x.liga_reliquias(true, false, x.dia)
+			for i in 5:
+				x.manda(0, {"o": "construir", "lugar": i, "tipo": D.ORDEM_TORRES[i]})
+			while x.vencedor == -1 and x.tempo < 150.0:
+				x.anda()
+				if not x.oferta[0].is_empty():
+					x.manda(0, {"o": "reliquia", "qual": 1})
+		confere("desafio %s: igual para todos" % r.nome, d.onda == e.onda and c.mortes == e.campos[0].mortes and c.chama == e.campos[0].chama and c.ouro == e.campos[0].ouro and c.reliquias == e.campos[0].reliquias)
+		if r.has("torres"):
+			confere("desafio %s: só as torres de hoje" % r.nome, c.torres.all(func(x): return x == null or r.torres.has(x.tipo)) and c.torres.any(func(x): return x != null))
+	var a := Desafio.new(20001)
+	confere("monstros em dobro", a.regra.id == "dobro" and a.tropa_da_onda(1)[0][1] == 2 * D.onda_semfim(a.mapa, 1)[0][1])
+	var ids := {}
+	for k in 210:
+		var x := D.desafio_do_dia(k)
+		ids["%s %d %s" % [x.regra.id, x.mapa, x.heroi]] = true
+	confere("210 dias sem repetir a combinação", ids.size() == 210)
+

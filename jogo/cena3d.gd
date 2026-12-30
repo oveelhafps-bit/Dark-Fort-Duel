@@ -64,10 +64,16 @@ static func curvas(pts: Array, raio: float) -> Array:
 ## Pedras fincadas nas duas beiras da estrada, com falhas, longe dos lugares de torre.
 static func beira(qual: int) -> Array:
 	var m: Dictionary = D.TODOS[qual]
-	var pts := curvas(m.caminho, 37.5)
+	var ruas: Array = D.Mapas.estradas(m).map(func(c): return curvas(c, 37.5))
 	var r := RandomNumberGenerator.new()
 	r.seed = 700 + qual
 	var feitos: Array = []
+	for pts in ruas:
+		_beira_de(qual, m, pts, ruas, r, feitos)
+	return feitos
+
+
+static func _beira_de(qual: int, m: Dictionary, pts: Array, ruas: Array, r: RandomNumberGenerator, feitos: Array) -> void:
 	for i in range(1, pts.size()):
 		var a: Vector2 = pts[i - 1]
 		var b: Vector2 = pts[i]
@@ -85,7 +91,6 @@ static func beira(qual: int) -> Array:
 				if not ruim:
 					feitos.append(["pedra_%d_l" % (r.randi() % 3), Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(tam, tam * 0.8, tam)), lugar3(px, -0.03))])
 			passo += r.randf_range(17, 30)
-	return feitos
 
 
 static func arvores(qual: int) -> Array:
@@ -117,13 +122,8 @@ static func arvores(qual: int) -> Array:
 			# Na frente (mais embaixo) a copa taparia a torre
 			if absf(px.x - l.x) < 85 and px.y > l.y - 60 and px.y < l.y + 175:
 				livre = false
-		for i in range(1, m.caminho.size()):
-			var a: Vector2 = m.caminho[i - 1]
-			if i == 1 and not m.has("forte2"):
-				a.x = -900
-			for k in [0.0, 60.0, 120.0]:
-				if Geometry2D.get_closest_point_to_segment(px - Vector2(0, k), a, m.caminho[i]).distance_to(px - Vector2(0, k)) < 62:
-					livre = false
+		for k in [0.0, 60.0, 120.0]:
+			livre = livre and D.Mapas.ate_a_estrada(m, px - Vector2(0, k), true) >= 62
 		for f in feitas:
 			if f.p.distance_to(p) < (0.95 if not dentro else 1.7):
 				livre = false
@@ -394,9 +394,7 @@ static func soltos(qual: int) -> Array:
 		r.randf()
 	while feitos.size() < 46:
 		var px := Vector2(r.randf_range(-200, 1000), r.randf_range(70, 760))
-		var perto := 999.0
-		for i in range(1, m.caminho.size()):
-			perto = minf(perto, Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px))
+		var perto := D.Mapas.ate_a_estrada(m, px)
 		var ruim := perto < 40 or D.ate_o_forte(m, px) < 130 or Climas.no_lago(qual, px) < 1.15
 		for l in m.lugares:
 			ruim = ruim or l.distance_to(px) < 50
@@ -451,9 +449,7 @@ static func mato(qual: int) -> Array:
 			var agua := Climas.no_lago(qual, px)
 			if agua < 1.0 if tipo[0] != "junco" else (agua < 0.92 or agua > 1.12):
 				continue
-			var ruim: bool = D.ate_o_forte(m, px) < 110
-			for i in range(1, m.caminho.size()):
-				ruim = ruim or Geometry2D.get_closest_point_to_segment(px, m.caminho[i - 1], m.caminho[i]).distance_to(px) < 42
+			var ruim: bool = D.ate_o_forte(m, px) < 110 or D.Mapas.ate_a_estrada(m, px) < 42
 			for l in m.lugares:
 				ruim = ruim or l.distance_to(px) < 48
 			if ruim:

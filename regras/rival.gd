@@ -33,9 +33,10 @@ static func _melhores_lugares(m: Dictionary, c) -> Array:
 	var alcanca := []
 	for l in m.lugares:
 		var n := 0
-		for k in int(c.total / 10.0):
-			if c.ponto(k * 10.0).distance_to(l) <= 160.0:
-				n += 1
+		for q in c.estradas.size():
+			for k in int(c.tamanho(q) / 10.0):
+				if c.ponto(k * 10.0, q).distance_to(l) <= 160.0:
+					n += 1
 		alcanca.append(n)
 	var ordem := range(alcanca.size())
 	ordem.sort_custom(func(a, b): return a < b if alcanca[a] == alcanca[b] else alcanca[a] > alcanca[b])
@@ -175,12 +176,12 @@ func _luta(duelo, c) -> void:
 	if lider == null:
 		return
 	if c.inimigos.size() >= 5 and lider.prog > c.total * 0.3:
-		duelo.manda(lado, {"o": "muralha", "p": c.ponto(lider.prog + 20.0)})
+		duelo.manda(lado, {"o": "muralha", "p": c.ponto(lider.prog + 20.0, lider.rota)})
 	# Machucado, recua para se curar; senão, espera o líder um pouco à frente.
 	if c.heroi.vida < c.heroi_max() * 0.3:
 		duelo.manda(lado, {"o": "mover", "p": c.forte + Vector2(-60, 0)})
 	elif lider.prog > c.total * 0.55 and c.heroi.segurando == 0:
-		duelo.manda(lado, {"o": "mover", "p": c.ponto(lider.prog + 60.0)})
+		duelo.manda(lado, {"o": "mover", "p": c.ponto(lider.prog + 60.0, lider.rota)})
 	elif c.heroi.segurando == 0:
 		duelo.manda(lado, {"o": "mover", "p": c.heroi_inicio})
 

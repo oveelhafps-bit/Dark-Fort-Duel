@@ -219,10 +219,61 @@ async function painelSemFim(db, d) {
 	return { eu: { nome: j.nome, rosto: j.rosto, onda: s?.onda ?? 0, lugar: await lugarSemFim(db, s) }, melhores: r.results };
 }
 
+// O dia vira à meia-noite de Brasília: conta igual à do jogo (D.dia_de)
+const diaDe = (agora) => Math.floor((agora - 3 * 3600) / 86400);
+
+/// Desafio do Dia: abre a partida. Celular com a data errada jogaria outra regra, então não entra.
+async function abreDesafio(db, d, agora) {
+	const j = await quem(db, d);
+	const dia = diaDe(agora);
+	if (inteiro(d.dia, 0, 1e6) !== dia) throw new Recusa(409, "o dia já virou");
+	const bilhete = crypto.randomUUID();
+	await db.prepare(`INSERT INTO desafio (jogador, dia, bilhete, abriu) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (jogador) DO UPDATE SET
+		onda = CASE WHEN dia = ?2 THEN onda ELSE 0 END, mortes = CASE WHEN dia = ?2 THEN mortes ELSE 0 END, dia = ?2, bilhete = ?3, abriu = ?4`)
+		.bind(j.id, dia, bilhete, agora).run();
+	return { bilhete };
+}
+
+async function lugarDesafio(db, s) {
+	if (!s || !s.onda) return 0;
+	const r = await db.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM desafio WHERE dia = ? AND onda > 0 AND (onda > ? OR (onda = ? AND (mortes > ? OR (mortes = ? AND jogador < ?)))) LIMIT 999)")
+		.bind(s.dia, s.onda, s.onda, s.mortes, s.mortes, s.jogador).first();
+	return r.n + 1;
+}
+
+/// Quem abriu antes da meia-noite e acabou depois conta no dia em que abriu.
+async function fechaDesafio(db, d, agora) {
+	const j = await quem(db, d);
+	const onda = inteiro(d.onda, 0, 500);
+	const mortes = inteiro(d.mortes, 0, 100000);
+	const s = await db.prepare("SELECT * FROM desafio WHERE jogador = ?").bind(j.id).first();
+	if (!s || !s.bilhete || s.bilhete !== d.bilhete || agora - s.abriu > SEMFIM_VALE) throw new Recusa(409, "partida já fechada");
+	if (onda > 0 && agora - s.abriu < menorSemFim(onda)) throw new Recusa(400, "rápido demais");
+	const gasto = await db.prepare("UPDATE desafio SET bilhete = NULL WHERE jogador = ? AND bilhete = ?").bind(j.id, s.bilhete).run();
+	if (!gasto.meta.changes) throw new Recusa(409, "partida já fechada");
+	const novo = onda > s.onda || (onda === s.onda && mortes > s.mortes);
+	if (novo) {
+		s.onda = onda;
+		s.mortes = mortes;
+		await db.prepare("UPDATE desafio SET onda = ?, mortes = ? WHERE jogador = ?").bind(onda, mortes, j.id).run();
+	}
+	return { novo, onda: s.onda, lugar: await lugarDesafio(db, s) };
+}
+
+async function painelDesafio(db, d, agora) {
+	const j = await quem(db, d);
+	const dia = diaDe(agora);
+	const [s, r] = await Promise.all([
+		db.prepare("SELECT * FROM desafio WHERE jogador = ? AND dia = ?").bind(j.id, dia).first(),
+		db.prepare("SELECT q.nome, q.rosto, s.onda, s.jogador = ? AS eu FROM desafio s JOIN jogadores q ON q.id = s.jogador WHERE s.dia = ? AND s.onda > 0 ORDER BY s.onda DESC, s.mortes DESC, s.jogador LIMIT 8").bind(j.id, dia).all(),
+	]);
+	return { eu: { nome: j.nome, rosto: j.rosto, onda: s?.onda ?? 0, lugar: await lugarDesafio(db, s) }, melhores: r.results };
+}
+
 /// Apaga tudo o que o servidor guarda deste jogador.
 async function apaga(db, d) {
 	const j = await quem(db, d);
-	await db.batch(["partidas WHERE jogador", "bilhetes WHERE jogador", "semfim WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
+	await db.batch(["partidas WHERE jogador", "bilhetes WHERE jogador", "semfim WHERE jogador", "desafio WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
 	return { apagado: true };
 }
 
@@ -243,6 +294,9 @@ export default {
 				case "/semfim/abre": return responde(await abreSemFim(env.DB, d, agora));
 				case "/semfim/fecha": return responde(await fechaSemFim(env.DB, d, agora));
 				case "/semfim/painel": return responde(await painelSemFim(env.DB, d));
+				case "/desafio/abre": return responde(await abreDesafio(env.DB, d, agora));
+				case "/desafio/fecha": return responde(await fechaDesafio(env.DB, d, agora));
+				case "/desafio/painel": return responde(await painelDesafio(env.DB, d, agora));
 				case "/apaga": return responde(await apaga(env.DB, d));
 			}
 			throw new Recusa(404, "não existe");
