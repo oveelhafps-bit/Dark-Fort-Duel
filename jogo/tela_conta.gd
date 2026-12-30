@@ -17,6 +17,7 @@ window.DFD ||= (() => {
 	#dfd input:focus{border-color:#ff9a3c;box-shadow:0 0 0 3px rgba(255,130,40,.28)}
 	#dfd button{width:100%;min-height:48px;margin-top:12px;border-radius:12px;font:700 18px/1.2 inherit;font-family:inherit;color:#f3e6cf;background:#1b1724;border:1.5px solid rgba(255,255,255,.24);cursor:pointer}
 	#dfd button.forte{background:linear-gradient(#e0671c,#a5330c);border-color:#ffc46b;color:#fff}
+	#dfd [hidden]{display:none!important}
 	#dfd button.perigo{color:#ff9c8d;border-color:rgba(255,90,70,.5)}
 	#dfd button:disabled{opacity:.55}
 	#dfd button:focus-visible{outline:3px solid #ffc46b}
@@ -26,7 +27,7 @@ window.DFD ||= (() => {
 	#dfd ol{margin:8px 0 4px;padding:0;list-style:none;counter-reset:n} #dfd li{counter-increment:n;display:flex;gap:11px;align-items:flex-start;margin:0 0 9px;font-size:16px}
 	#dfd li::before{content:counter(n);flex:0 0 26px;height:26px;border-radius:50%;background:#c4501a;color:#fff;text-align:center;line-height:26px;font-size:15px}
 	#dfd li b{color:#ffc46b}
-	#dfd .linha label{flex:1;min-width:0}
+	#dfd .linha label{flex:1;min-width:0} @media (max-width:599px){#dfd .linha:has(label){display:block}}
 	@media (max-height:520px) and (min-width:600px){
 		#dfd{padding-top:8px;padding-bottom:8px} #dfd form{width:min(700px,100%);padding:11px 18px 13px} #dfd h2{font-size:23px;margin-bottom:3px}
 		#dfd p{margin:3px 0 5px;font-size:14px} #dfd label{margin:5px 0 2px} #dfd input{height:42px} #dfd button{min-height:44px;margin-top:10px} #dfd .x{margin:0;top:4px}
@@ -45,7 +46,11 @@ window.DFD ||= (() => {
 	};
 	const fecha = () => { if (!caixa) return; caixa.remove(); caixa = null; scrollTo(0, 0); foi?.focus?.(); };
 	const manda = (d) => cb(JSON.stringify(d));
-	const erro = (s) => { if (!caixa) return; caixa.querySelector('.erro').textContent = s; caixa.querySelectorAll('button').forEach((b) => b.disabled = false); };
+	const erro = (s, caiu) => { if (!caixa) return;
+		// O servidor falhou, e não a pessoa: ninguém fica sem jogar por isso
+		const p = caixa.querySelector('.porta'); if (p) p.hidden = !caiu;
+		 caixa.querySelector('.erro').textContent = s; caixa.querySelectorAll('button').forEach((b) => b.disabled = false); };
+	const porta = () => dados.obrigatorio ? [Object.assign(botao('Jogar sem conta desta vez', 'porta', () => { fecha(); manda({ acao: 'passa' }); }), { hidden: true })] : [];
 	const espera = () => { erro(''); caixa.querySelectorAll('button').forEach((b) => b.disabled = true); };
 	const campo = (nome, rotulo, senha, auto) => el('label', {}, rotulo, el('input', { name: nome, type: senha ? 'password' : 'text', autocomplete: auto, autocapitalize: 'none', spellcheck: false, maxLength: senha ? 72 : 20, enterKeyHint: 'next' }));
 	const botao = (s, classe, f) => el('button', { type: f ? 'button' : 'submit', textContent: s, className: classe, onclick: f || null });
@@ -57,11 +62,11 @@ window.DFD ||= (() => {
 		app: () => ['Virar app no celular', [el('ol', {}, ...PASSOS.map(passo)), ...(apple ? [el('p', { textContent: dados.login ? 'O app começa do zero: entre nele com a sua conta (' + dados.login + ') e seu progresso volta.' : 'O app começa do zero, porque o iPhone separa ele do Safari. Crie uma conta antes e entre com ela no app: seu progresso vai junto.' })] : [])],
 			[...(apple && !dados.login ? [botao('Criar conta primeiro', 'forte', () => mostra('cria'))] : []), botao('Entendi', '', () => { fecha(); manda({ acao: 'fechou' }); })], null],
 		entra: () => ['Entrar na conta', [el('div', { className: 'linha' }, campo('login', 'Login', false, 'username'), campo('senha', 'Senha', true, 'current-password'))],
-			[botao('Entrar', 'forte'), botao('Criar conta nova', '', () => mostra('cria'))],
+			[botao('Entrar', 'forte'), botao('Criar conta nova', '', () => mostra('cria')), ...porta()],
 			async (v) => ({ acao: 'entra', login: v.login, prova: await prova(v.login, v.senha) })],
-		cria: () => ['Criar conta', [el('p', { textContent: 'Guarda seu progresso e leva para qualquer aparelho. Não pedimos e-mail: anote a senha, porque sem ela não dá para recuperar a conta.' }),
+		cria: () => ['Criar conta', [el('p', { textContent: (dados.obrigatorio ? 'Crie sua conta para jogar, é rápido. Ela guarda' : 'Guarda') + ' seu progresso e leva para qualquer aparelho. Não pedimos e-mail: anote a senha, porque sem ela não dá para recuperar a conta.' }),
 			campo('login', 'Login (3 a 20 letras ou números)', false, 'username'), el('div', { className: 'linha' }, campo('senha', 'Senha (8 letras ou mais)', true, 'new-password'), campo('senha2', 'Repita a senha', true, 'new-password'))],
-			[botao('Criar conta', 'forte'), botao('Já tenho conta', '', () => mostra('entra'))],
+			[botao('Criar conta', 'forte'), botao('Já tenho conta', '', () => mostra('entra')), ...porta()],
 			async (v) => ({ acao: 'cria', login: v.login, prova: await prova(v.login, v.senha) })],
 		painel: () => ['Conta: ' + dados.login, [el('p', { textContent: dados.recado }), ...(dados.numeros ? [el('dl', {}, ...dados.numeros.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]))] : [])],
 			[el('div', { className: 'linha' }, botao('Trocar senha', '', () => mostra('senha')), botao('Sair', '', () => { espera(); manda({ acao: 'sai' }); })), botao('Apagar conta', 'perigo', () => mostra('apaga'))], null],
@@ -77,7 +82,7 @@ window.DFD ||= (() => {
 	const mostra = (tela) => {
 		const [titulo, meio, fim, envia] = TELAS[tela]();
 		const f = el('form', { noValidate: true, autocomplete: 'on' }, el('h2', { textContent: titulo }), ...meio, el('div', { className: 'erro', role: 'alert' }), el('div', { className: 'fim' }, ...fim));
-		if (tela !== 'escolhe') f.append(el('button', { type: 'button', className: 'x', textContent: '\\u00d7', ariaLabel: 'Fechar', onclick: () => { fecha(); manda({ acao: 'fechou' }); } }));
+		if (tela !== 'escolhe' && !dados.obrigatorio) f.append(el('button', { type: 'button', className: 'x', textContent: '\\u00d7', ariaLabel: 'Fechar', onclick: () => { fecha(); manda({ acao: 'fechou' }); } }));
 		f.onsubmit = async (e) => {
 			e.preventDefault();
 			if (!envia || f.querySelector('button').disabled) return;
@@ -125,9 +130,9 @@ static func ja_e_app() -> bool:
 	return not tem() or JavaScriptBridge.eval("!!navigator.standalone||matchMedia('(display-mode: standalone)').matches", true) == true
 
 
-func erro(s: String) -> void:
+func erro(s: String, caiu := false) -> void:
 	if _tela != null:
-		_tela.erro(s)
+		_tela.erro(s, caiu)
 
 
 func fecha() -> void:

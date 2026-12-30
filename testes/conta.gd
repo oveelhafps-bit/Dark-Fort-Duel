@@ -13,8 +13,10 @@ class TelaFalsa extends "res://jogo/tela_conta.gd":
 		aberta = qual
 		disse = ""
 		dados = d
-	func erro(s: String) -> void:
+	var caiu := false
+	func erro(s: String, c := false) -> void:
 		disse = s
+		caiu = c
 	func fecha() -> void:
 		aberta = ""
 
@@ -29,6 +31,7 @@ func aparelho(nome: String) -> void:
 	await process_frame
 	cena.som.set_process(false)
 	cena.conta.tela = TelaFalsa.new()
+	cena.conta.obrigatorio = false
 
 
 func espera(f: Callable) -> bool:
@@ -121,6 +124,30 @@ func _roda() -> void:
 	confere("apagou", cena.progresso.conta.is_empty())
 	await cena.conta._pediu({"acao": "entra", "login": "teste.um", "prova": "cc".repeat(32)})
 	confere("a conta não existe mais", cena.conta.tela.disse.contains("errados"))
+	# Conta obrigatória: a janela aparece sozinha no menu e só some com a conta
+	await aparelho("d")
+	cena.conta.obrigatorio = true
+	await process_frame
+	await process_frame
+	confere("pede a conta ao abrir", cena.conta.tela.aberta != "" and cena.conta.tela.dados.obrigatorio)
+	Rede.endereco = "http://127.0.0.1:1"
+	await cena.conta._pediu({"acao": "cria", "login": "teste.dois", "prova": PROVA.repeat(32)})
+	confere("servidor caído libera a saída", cena.conta.tela.disse.contains("Sem conexão") and cena.conta.tela.caiu)
+	Rede.endereco = certo
+	await cena.conta._pediu({"acao": "cria", "login": "teste.dois", "prova": PROVA.repeat(32)})
+	await process_frame
+	await process_frame
+	confere("com a conta não pede mais", cena.conta.tela.aberta == "")
+	await cena.conta._pediu({"acao": "sai"})
+	await process_frame
+	await process_frame
+	confere("saiu: pede para entrar", cena.conta.tela.aberta == "entra")
+	cena.comeca(1)
+	cena.conta.tela.aberta = ""
+	cena.conta._aberta = false
+	await process_frame
+	confere("não aparece no meio da luta", cena.conta.tela.aberta == "")
+	DirAccess.remove_absolute(Progresso.arquivo)
 	for a in [conta_a, conta_b, conta_c]:
 		DirAccess.remove_absolute(a)
 	fecha()

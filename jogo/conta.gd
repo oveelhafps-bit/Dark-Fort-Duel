@@ -26,12 +26,23 @@ static func tem() -> bool:
 	return Rede.tem() and Tela.tem()
 
 
+## Só joga quem tem conta
+var obrigatorio := tem()
+var _aberta := false
+## O servidor caiu e a pessoa entrou assim mesmo: vale até fechar o jogo
+var _passou := false
+var _saiu := false
+
+
 func _ready() -> void:
 	tela.pediu.connect(_pediu)
 
 
 func _process(dt: float) -> void:
 	var p = jogo.progresso
+	if obrigatorio and not _aberta and not _passou and not p.com_login() and jogo._no_menu():
+		abre()
+		return
 	if not p.com_login() or _ocupado or not Rede.tem() or not _chegou.is_empty():
 		return
 	_falta -= dt
@@ -100,6 +111,7 @@ func _troca(d: Dictionary, conta: Dictionary) -> void:
 
 
 func _esquece() -> void:
+	_saiu = true
 	jogo.progresso.conta = {}
 	dono = false
 	jogo.progresso.guarda()
@@ -108,31 +120,46 @@ func _esquece() -> void:
 func abre() -> void:
 	var p = jogo.progresso
 	if not p.com_login():
-		tela.abre("entra" if not p.tem_jogo() else "cria")
+		_mostra("entra" if _saiu or (not p.tem_jogo() and Tela.ja_e_app()) else "cria", {"obrigatorio": obrigatorio and not _passou})
 		return
 	var d := {"login": p.conta.login, "recado": "Seu progresso está guardado nesta conta." if not p.conta.sujo else "Seu progresso vai para a conta assim que houver internet."}
 	if dono:
 		var r: Dictionary = await jogo.rede.pede("/conta/numeros", {"id": p.conta.id, "chave": p.conta.chave})
 		if r.codigo == 200:
 			d.numeros = [["Contas criadas", str(int(r.contas))], ["Contas novas hoje", str(int(r.novas))], ["Jogaram hoje", str(int(r.hoje))], ["Jogaram em 7 dias", str(int(r.semana))], ["Total de jogadores", str(int(r.online))]]
-	tela.abre("painel", d)
+	_mostra("painel", d)
+
+
+func _mostra(qual: String, d := {}) -> void:
+	_aberta = true
+	tela.abre(qual, d)
+
+
+func _fecha() -> void:
+	_aberta = false
+	tela.fecha()
 
 
 ## O passo a passo para pôr o jogo na tela do celular.
 func ensina_app() -> void:
 	var p = jogo.progresso
-	tela.abre("app", {"login": p.conta.login} if p.com_login() else {})
+	_mostra("app", {"login": p.conta.login} if p.com_login() else {})
 
 
 const ERROS := {0: "Sem conexão com o servidor. Tente de novo.", 403: "Login ou senha errados.", 409: "Este login já tem dono. Escolha outro.", 429: "Muitas tentativas. Espere 10 minutos."}
 
 func _erro(r: Dictionary) -> void:
-	tela.erro(ERROS.get(r.codigo, "O servidor não respondeu direito. Tente de novo."))
+	tela.erro(ERROS.get(r.codigo, "O servidor não respondeu direito. Tente de novo."), r.codigo == 0 or r.codigo >= 500)
 
 
 func _pediu(d: Dictionary) -> void:
 	var p = jogo.progresso
 	match d.get("acao", ""):
+		"fechou":
+			_aberta = false
+		"passa":
+			_aberta = false
+			_passou = true
 		"cria":
 			var pede := {"login": d.login, "prova": d.prova, "progresso": p.para_conta()}
 			if p.conta.has("id"):
@@ -143,12 +170,15 @@ func _pediu(d: Dictionary) -> void:
 				pede.erase("id")
 				pede.erase("chave")
 				r = await jogo.rede.pede("/conta/cria", pede)
+			if r.codigo == 429:
+				tela.erro("Muita gente criando conta agora. Tente daqui a pouco.", true)
+				return
 			if r.codigo != 200:
 				_erro(r)
 				return
 			jogo.progresso.conta = {"id": r.id, "chave": r.chave, "login": r.login, "versao": int(r.versao), "sujo": true}
 			jogo.progresso.guarda()
-			tela.fecha()
+			_fecha()
 			avisa.emit("Conta criada! Seu progresso está guardado")
 		"entra":
 			var r: Dictionary = await jogo.rede.pede("/conta/entra", {"login": d.login, "prova": d.prova})
@@ -158,7 +188,7 @@ func _pediu(d: Dictionary) -> void:
 			_chegou = {"progresso": r.progresso, "conta": {"id": r.id, "chave": r.chave, "login": r.login, "versao": int(r.versao), "sujo": false}}
 			dono = r.get("dono") == true
 			if Progresso.avanco(p.para_conta()) > Progresso.avanco(r.progresso):
-				tela.abre("escolhe")
+				_mostra("escolhe")
 			else:
 				_fica("conta")
 		"fica":
@@ -170,7 +200,7 @@ func _pediu(d: Dictionary) -> void:
 				return
 			p.conta.chave = r.chave
 			p.guarda()
-			tela.fecha()
+			_fecha()
 			avisa.emit("Senha trocada. Os outros aparelhos saíram da conta")
 		"sai":
 			while _ocupado:
@@ -181,7 +211,7 @@ func _pediu(d: Dictionary) -> void:
 			if p.com_login():
 				await jogo.rede.pede("/conta/sai", {"id": p.conta.id, "chave": p.conta.chave})
 			_esquece()
-			tela.fecha()
+			_fecha()
 			avisa.emit("Você saiu da conta")
 		"apaga":
 			var r: Dictionary = await jogo.rede.pede("/apaga", {"id": p.conta.id, "chave": p.conta.chave, "prova": d.prova})
@@ -189,7 +219,8 @@ func _pediu(d: Dictionary) -> void:
 				tela.erro("A senha está errada.") if r.codigo == 403 else _erro(r)
 				return
 			_esquece()
-			tela.fecha()
+			_saiu = false
+			_fecha()
 			avisa.emit("Conta apagada")
 
 
@@ -204,5 +235,5 @@ func _fica(qual: String) -> void:
 	else:
 		_troca(_chegou.progresso, c)
 	_chegou = {}
-	tela.fecha()
+	_fecha()
 	avisa.emit("Bem-vindo de volta, %s!" % c.login)
