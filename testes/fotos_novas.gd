@@ -1,5 +1,5 @@
 extends "res://testes/fotos_modos.gd"
-## Treino dos heróis, Difícil e abas do online, no formato do iPhone.
+## Treino dos heróis, Build, fúria dos reis e abas do online, no formato do iPhone.
 ## Rodar: godot --path . --resolution 932x430 -s res://testes/fotos_novas.gd -- C:/pasta parte   (menus, reis1, reis2, tres, ponte)
 
 func tira(nome: String) -> void:
@@ -27,22 +27,36 @@ func _roda() -> void:
 func _menus() -> void:
 	var p = cena.progresso
 	p.liberado = 6
-	p.coroas = [3, 4]
 	cena._escolhe(6)
 	await tira("01_menu_preso")
-	await toca(cena._r_grau(1).get_center())
-	confere("difícil preso não liga", not cena.dificil)
-	cena._escolhe(5)
-	await toca(cena._r_grau(1).get_center())
-	confere("difícil liga", cena.dificil)
-	await tira("02_menu_dificil")
-	await toca(cena._r_rosto(0).get_center())
-	confere("trocar de rei volta ao normal", not cena.dificil and cena.numero != 5)
 	p.treino.arqueira.xp = 800
 	p.treino.guardiao.xp = 470
 	p.treino.guardiao.dons = [0, -1, -1]
 	p.escolhe_heroi("arqueira")
 	await toca(cena.R_HEROI.get_center())
+	confere("abriu a build", cena.estado == "build")
+	await tira("b1_build")
+	await toca(cena._r_parte(1).get_center())
+	await tira("b2_torres")
+	await toca(cena._r_seis(2).get_center())
+	await toca(cena._r_seis(4).get_center())
+	confere("trocou sino por obelisco", p.build().torres.has("obelisco") and not p.build().torres.has("sino"))
+	await toca(cena.R_VOLTAR.get_center())
+	await toca(cena._r_parte(2).get_center())
+	await tira("b3_arma")
+	await toca(cena._r_heroi(1).get_center())
+	confere("besta em uso", p.build().arma == 1)
+	await toca(cena.R_VOLTAR.get_center())
+	await toca(cena._r_parte(3).get_center())
+	await toca(cena._r_seis(1).get_center())
+	confere("selo da brasa em uso", p.build().selo == "brasa")
+	await tira("b4_selo")
+	await toca(cena.R_VOLTAR.get_center())
+	await toca(cena._r_build(1).get_center())
+	confere("trocou de build", p.qual_build == 1)
+	await toca(cena._r_build(0).get_center())
+	await tira("b5_build")
+	await toca(cena._r_parte(0).get_center())
 	await tira("03_herois")
 	await toca(cena._r_treinar(1).get_center())
 	confere("abre o treino", cena.estado == "treino" and cena.aluno == "arqueira")
@@ -78,10 +92,10 @@ func _reis(quais: Array) -> void:
 	cena.reliquias = false
 	for n in quais:
 		cena._escolhe(n)
-		cena.dificil = true
 		cena.progresso.heroi = D.ORDEM_HEROIS[n % 3]
 		cena.comeca(n)
-		confere("rei %d no difícil" % n, cena.rival.dificil and cena.duelo.campos[0].dificil)
+		cena.duelo.campos[0].com_furia = true
+		cena.duelo.campos[0].leva = []
 		var c = cena.duelo.campos[0]
 		c.onda = 6
 		c.ouro = 5000
@@ -98,7 +112,7 @@ func _reis(quais: Array) -> void:
 		var viu := [false]
 		for k in 60:
 			cena._process(0.05)
-			if e.furioso and e.relogio < D.INIMIGOS[e.tipo].cada * 0.75 - 2.15:
+			if e.furioso and e.relogio < D.INIMIGOS[e.tipo].cada * D.REI.cada - 2.15:
 				viu[0] = true
 				break
 		confere("fúria de %s" % e.tipo, viu[0] and e.furioso)
@@ -107,10 +121,9 @@ func _reis(quais: Array) -> void:
 		await foto("nv_rei_%02d_%s" % [n, id])
 	cena.duelo.campos[1].chama = 0
 	joga(4.0)
-	await tira("fim_coroa_%d" % quais[-1])
-	confere("ganhou a coroa", cena.progresso.coroas.has(quais[-1]) and cena.ganho.coroa)
+	await tira("fim_rei_%d" % quais[-1])
 	await toca(cena._r_final(0).get_center())
-	confere("próximo rei no difícil", cena.numero == mini(quais[-1] + 1, 10) and cena.rival.dificil)
+	confere("próximo rei", cena.numero == quais[-1] + 1)
 	fecha()
 
 

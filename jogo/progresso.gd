@@ -20,8 +20,10 @@ var torre := 0
 var desafio := {"dia": 0, "onda": 0}
 ## Treino de cada herói: {"xp": n, "dons": [-1, -1, -1]}
 var treino := {}
-## Duelos vencidos no Difícil
-var coroas: Array = []
+## As três Builds, a que está em uso e quantas armas e selos a pessoa já viu na tela
+var builds: Array = []
+var qual_build := 0
+var vistos_build := 0
 ## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
 var conta := {}
 ## Missões do dia: a data, quanto já foi feito de cada uma e as que já pagaram
@@ -35,6 +37,8 @@ var vistos: Array = []
 func _init() -> void:
 	for id in D.ORDEM_HEROIS:
 		treino[id] = {"xp": 0, "dons": [-1, -1, -1]}
+	for tt in D.BUILDS:
+		builds.append({"heroi": "guardiao", "torres": tt.duplicate(), "arma": 0, "selo": "caca"})
 	if not FileAccess.file_exists(arquivo):
 		return
 	var d = JSON.parse_string(FileAccess.get_file_as_string(arquivo))
@@ -60,10 +64,7 @@ func _init() -> void:
 				treino[id].xp = maxi(int(x.get("xp", 0)), 0)
 				if x.get("dons") is Array and x.dons.size() == 3:
 					treino[id].dons = x.dons.map(func(v): return int(v) if (v is float or v is int) and int(v) in [0, 1] else -1)
-	if d.get("coroas") is Array:
-		for v in d.coroas:
-			if (v is float or v is int) and int(v) >= 1 and int(v) <= D.ESCADA.size() and not coroas.has(int(v)):
-				coroas.append(int(v))
+	_le_builds(d)
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
@@ -83,12 +84,39 @@ func _init() -> void:
 			forja[i.id] = clampi(int(f.get(i.id, 0)), 0, D.FORJA_MAX)
 
 
+## Quem vem de antes das Builds começa com as três prontas e o herói que já usava.
+func _le_builds(d: Dictionary) -> void:
+	for b in builds:
+		b.heroi = heroi
+	vistos_build = maxi(int(d.get("vistos_build", 0)), 0)
+	var l = d.get("builds")
+	if not l is Array:
+		return
+	for i in mini(l.size(), builds.size()):
+		if not l[i] is Dictionary:
+			continue
+		var b: Dictionary = builds[i]
+		if l[i].get("heroi") is String and D.HEROIS.has(l[i].heroi) and tem_heroi(l[i].heroi):
+			b.heroi = l[i].heroi
+		if l[i].get("torres") is Array:
+			var tt := D.ORDEM_TORRES.filter(func(x): return l[i].torres.has(x))
+			if tt.size() == D.BUILD_TORRES:
+				b.torres = tt
+		var a := int(l[i].get("arma", 0))
+		if a >= 0 and a < 3 and tem_item(D.ARMAS[b.heroi][a]):
+			b.arma = a
+		if l[i].get("selo") is String and D.SELOS.has(l[i].selo) and tem_item(D.SELOS[l[i].selo]):
+			b.selo = l[i].selo
+	qual_build = clampi(int(d.get("qual_build", 0)), 0, builds.size() - 1)
+	heroi = build().heroi
+
+
 func guarda() -> void:
 	var a := FileAccess.open(arquivo, FileAccess.WRITE)
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "coroas": coroas,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 
@@ -100,9 +128,92 @@ func tem_heroi(id: String) -> bool:
 func escolhe_heroi(id: String) -> bool:
 	if not tem_heroi(id):
 		return false
+	if build().heroi != id:
+		build().heroi = id
+		build().arma = 0
 	heroi = id
 	guarda()
 	return true
+
+
+func build() -> Dictionary:
+	return builds[qual_build]
+
+
+func tem_build() -> bool:
+	return liberado > D.BUILD_DUELO
+
+
+## Esta arma ou este selo já foi ganho?
+func tem_item(item: Dictionary) -> bool:
+	var a: Dictionary = item.get("abre", {})
+	return liberado > a.get("duelo", 0) and torre >= a.get("torre", 0)
+
+
+## Quantas armas e selos já foram ganhos (0 enquanto a Build não abriu).
+func itens_build() -> int:
+	if not tem_build():
+		return 0
+	var n := D.SELOS.values().filter(tem_item).size()
+	for h in D.ARMAS:
+		if tem_heroi(h):
+			n += D.ARMAS[h].filter(tem_item).size()
+	return n
+
+
+## Há arma ou selo novo que a pessoa ainda não viu?
+func build_nova() -> bool:
+	return itens_build() > vistos_build
+
+
+func viu_build() -> void:
+	if build_nova():
+		vistos_build = itens_build()
+		guarda()
+
+
+func troca_build(i: int) -> void:
+	qual_build = i
+	heroi = build().heroi
+	guarda()
+
+
+func escolhe_arma(i: int) -> bool:
+	if not tem_item(D.ARMAS[heroi][i]):
+		return false
+	build().arma = i
+	guarda()
+	return true
+
+
+func escolhe_selo(id: String) -> bool:
+	if not tem_item(D.SELOS[id]):
+		return false
+	build().selo = id
+	guarda()
+	return true
+
+
+## Põe ou tira uma torre. Com as quatro cheias não entra outra.
+func troca_torre(tipo: String) -> bool:
+	var tt: Array = build().torres
+	if tt.has(tipo):
+		tt.erase(tipo)
+	elif tt.size() < D.BUILD_TORRES:
+		tt.append(tipo)
+	else:
+		return false
+	return true
+
+
+## Ao sair da escolha: completa o que faltou e guarda na ordem do jogo.
+func fecha_torres() -> void:
+	var tt: Array = build().torres
+	for x in D.ORDEM_TORRES:
+		if tt.size() < D.BUILD_TORRES and not tt.has(x):
+			tt.append(x)
+	build().torres = D.ORDEM_TORRES.filter(func(x): return tt.has(x))
+	guarda()
 
 
 ## [nível, quanto já tem para o próximo]
@@ -134,24 +245,9 @@ func treina(id: String, xp: int) -> Dictionary:
 	return {"xp": xp, "subiu": agora if agora > antes else 0, "dom": D.TREINO_DONS.any(func(n): return n > antes and n <= agora)}
 
 
-## O Difícil de um duelo abre quando o rival já foi vencido.
-func tem_dificil(n: int) -> bool:
-	return n < liberado and n <= D.ESCADA.size()
-
-
-## Fim de um duelo no Difícil: paga mais e, na primeira vitória, dá a coroa.
-func fecha_dificil(n: int, vencedor: int, onda: int) -> Dictionary:
-	var ganho := int(D.premio(n, vencedor, onda) * D.DIFICIL.cinzas)
-	var coroa := false
-	if vencedor == 0:
-		vitorias += 1
-		if not coroas.has(n):
-			coroas.append(n)
-			coroa = true
-			ganho += D.DIFICIL.coroa
-	cinzas += ganho
-	guarda()
-	return {"cinzas": ganho, "novo": false, "coroa": coroa}
+## Quanto o personagem em uso já evoluiu: os reis crescem junto (D.EVOLUI).
+func evolucao() -> float:
+	return D.evolucao(forja, treino_de(heroi)[0], tem_build())
 
 
 ## Fim do Sem Fim: paga pelas ondas e guarda o recorde. "novo" diz se foi recorde.

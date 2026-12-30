@@ -25,10 +25,14 @@ func _novo_plano(duelo, c) -> Dictionary:
 	return p
 
 
-## Desafio do Dia: torre proibida vira outra das que pode.
+## Desafio do Dia e Build: torre que não pode vira a que menos tem, das que pode (voador primeiro).
 func _permitido(c, p: Dictionary) -> Dictionary:
 	if p.get("o", "") == "construir" and not c.pode_torre(p.tipo):
-		p.tipo = c.regra.torres[rng.randi_range(0, c.regra.torres.size() - 1)]
+		var pode: Array = D.ORDEM_TORRES.filter(func(x): return c.pode_torre(x))
+		if D.TORRES[p.tipo].ar and pode.any(func(x): return D.TORRES[x].ar):
+			pode = pode.filter(func(x): return D.TORRES[x].ar)
+		pode.sort_custom(func(a, b): return _conta(c, [a]) < _conta(c, [b]) if _conta(c, [a]) != _conta(c, [b]) else D.ORDEM_TORRES.find(a) < D.ORDEM_TORRES.find(b))
+		p.tipo = pode[0]
 	return p
 
 

@@ -312,6 +312,42 @@ const HEROIS := {
 }
 const ORDEM_HEROIS := ["guardiao", "arqueira", "mago"]
 
+## A Build: quatro torres das seis, uma arma para o herói e um selo. Vale fora do online e do Desafio do Dia.
+## Abre quando o duelo BUILD_DUELO é vencido. "abre" diz o que libera cada arma e selo (duelo vencido ou reis da Torre).
+const BUILD_DUELO := 2
+const BUILD_TORRES := 4
+## A primeira arma não muda nada. "muda" multiplica os números do herói e dos poderes; "segura" soma; "area", "fura" e "gela" valem no ataque comum.
+const ARMAS := {
+	"guardiao": [
+		{"id": "espada", "nome": "Espada", "dica": "Boa em tudo", "mas": "Sem ponto fraco"},
+		{"id": "machado", "nome": "Machado", "dica": "Acerta vários de uma vez", "mas": "Bate devagar", "abre": {"duelo": 3}, "area": 62.0, "muda": {"espera": 1.7, "dano": 1.25}},
+		{"id": "torre", "nome": "Escudo Torre", "dica": "Segura dois monstros a mais", "mas": "Bate fraco", "abre": {"torre": 3}, "segura": 2, "muda": {"vida": 1.5, "dano": 0.55}},
+	],
+	"arqueira": [
+		{"id": "arco", "nome": "Arco", "dica": "Bom em tudo", "mas": "Sem ponto fraco"},
+		{"id": "besta", "nome": "Besta", "dica": "Tiro forte que fura armadura", "mas": "Atira devagar", "abre": {"duelo": 5}, "fura": true, "muda": {"espera": 2.2, "dano": 2.7}},
+		{"id": "adagas", "nome": "Adagas", "dica": "Ataca rápido e corre mais", "mas": "Só acerta de perto", "abre": {"torre": 5}, "muda": {"espera": 0.5, "alcance": 0.55, "vel": 1.25, "vida": 1.2}},
+	],
+	"mago": [
+		{"id": "cajado", "nome": "Cajado", "dica": "Bom em tudo", "mas": "Sem ponto fraco"},
+		{"id": "grimorio", "nome": "Grimório", "dica": "Poderes voltam bem mais cedo", "mas": "Magia fraca", "abre": {"duelo": 7}, "muda": {"um_espera": 0.68, "dois_espera": 0.68, "dano": 0.6}},
+		{"id": "orbe", "nome": "Orbe Gelado", "dica": "Magia deixa lento", "mas": "Fere menos", "abre": {"torre": 7}, "gela": 0.4, "muda": {"dano": 0.7}},
+	],
+}
+const GELA_TEMPO := 1.6
+const SELOS := {
+	"caca": {"nome": "Selo da Caça", "dica": "Arqueiros e Balista mais fortes", "abre": {}, "alcance": 1.1, "dano": 1.12, "torres": ["arqueiros", "balista"]},
+	"brasa": {"nome": "Selo da Brasa", "dica": "Todo fogo queima o dobro", "abre": {"duelo": 4}, "fogo": 2.0, "torres": ["braseiro"]},
+	"gelo": {"nome": "Selo do Gelo", "dica": "Monstro lento ou parado sofre mais", "abre": {"duelo": 6}, "dano": 1.25, "torres": ["sino"]},
+	"trovao": {"nome": "Selo do Trovão", "dica": "Raio salta em mais dois", "abre": {"torre": 2}, "saltos": 2, "torres": ["obelisco"]},
+	"praga": {"nome": "Selo da Praga", "dica": "Quem morre no ácido espalha veneno", "abre": {"duelo": 8}, "raio": 80.0, "veneno": 14.0, "tempo": 3.0, "torres": ["caldeirao"]},
+	"sangue": {"nome": "Selo de Sangue", "dica": "Seu herói luta com mais força", "abre": {"duelo": 10}, "heroi": 1.5, "torres": []},
+}
+## As três Builds de quem nunca mexeu
+const BUILDS := [["arqueiros", "braseiro", "sino", "balista"], ["arqueiros", "sino", "balista", "obelisco"], ["arqueiros", "braseiro", "balista", "caldeirao"]]
+const ORDEM_SELOS := ["caca", "brasa", "gelo", "trovao", "praga", "sangue"]
+
+
 ## Cada herói sobe de nível lutando. Em três níveis ele aprende um dom: a pessoa escolhe um de dois e pode trocar.
 ## Vale fora do online. "muda" multiplica o número do herói ou do poder; "segura" soma.
 const TREINO_MAX := 10
@@ -426,7 +462,7 @@ const PODERES := [
 	{"id": "mare", "nome": "Maré", "dica": "os monstros correm", "aviso": "O Rei Afogado sobe a maré!", "dura": 6.0, "vale": 1.5},
 ]
 
-## O segundo golpe de cada rei, só no Difícil: aparece quando a vida dele cai pela metade e daí em diante reveza com o primeiro.
+## O segundo golpe de cada rei, do duelo REI.de em diante: aparece quando a vida dele cai pela metade e daí em diante reveza com o primeiro.
 const FURIAS := [
 	{"id": "escudo", "nome": "Escudo Negro", "dica": "ergue um escudo quando ferido", "aviso": "O Escudeiro ergue o Escudo Negro!", "dura": 4.0, "vale": 0.25},
 	{"id": "sumico", "nome": "Sumiço", "dica": "esconde os monstros quando ferido", "aviso": "O Monge esconde os monstros!", "dura": 2.5},
@@ -439,9 +475,18 @@ const FURIAS := [
 	{"id": "casulo", "nome": "Casulo", "dica": "enrola os monstros em seda dura", "aviso": "A Viúva enrola os monstros em seda!", "vale": 0.4},
 	{"id": "ressaca", "nome": "Ressaca", "dica": "arrasta os monstros para a frente", "aviso": "O Rei Afogado puxa a ressaca!", "vale": 75.0},
 ]
-## Difícil: abre depois de vencer o rival. Soma no perfil dele e multiplica a vida do rei.
-## "dureza" é a vida da tropa contra cada rei: acertada para cada um ser mais difícil que o anterior (testes/roda_dificil.sh).
-const DIFICIL := {"vida": 1.5, "dureza": [1.35, 1.35, 1.0, 1.1, 1.0, 1.35, 1.0, 1.0, 1.4, 1.55], "cada": 0.75, "pensa": 0.8, "ouro": 0.12, "envia": 0.12, "mira": 0.2, "forja": 5, "coroa": 150, "cinzas": 1.5}
+## Os rivais crescem junto com quem joga. A evolução soma a forja, os níveis do herói e a Build (ver "evolucao").
+## A tropa e o rival ganham com ela, mas menos do que ela dá: evoluir ainda vale a pena.
+## "dureza": vida da tropa a mais por ponto; "pontos": quantos pontos valem um nível de forja para o rival.
+const EVOLUI := {"nivel": 2.0, "build": 4.0, "dureza": 0.010, "pontos": 6.0, "torre": 0.002}
+## Vida da tropa contra cada rei, sem evolução nenhuma: acertada com testes/roda_carreira.sh para cada um ser mais difícil que o anterior.
+const DUREZA_REI := [1.15, 1.35, 1.32, 1.24, 1.3, 1.45, 1.13, 1.2, 1.68, 1.3,
+	1.5, 1.35, 1.0, 1.2, 1.1, 1.5, 0.79, 0.65, 1.2, 1.22,
+	1.5, 0.9, 0.9, 1.3, 1.7, 1.6, 0.88, 0.65, 1.0, 1.5]
+## Depois do trigésimo os reis voltam aos números da terceira volta, e cada duelo pesa isto a mais
+const DUREZA_ALEM := 1.03
+## O rei em pessoa, a partir do duelo "de": mais vida, e um segundo golpe (FURIAS) quando ela cai pela metade
+const REI := {"de": 3, "vida": 1.4, "cada": 0.75}
 
 
 ## Um rival por linha, medido com testes/roda_carreira.sh.
@@ -475,7 +520,7 @@ static func poder(id: String) -> Dictionary:
 	return {}
 
 
-## Qual rei tem este golpe, seja o primeiro ou o do Difícil.
+## Qual rei tem este golpe, seja o primeiro ou o da fúria.
 static func dono_do_poder(id: String) -> String:
 	for i in PODERES.size():
 		if PODERES[i].id == id or FURIAS[i].id == id:
@@ -495,22 +540,34 @@ static func forja_custo(nivel: int) -> int:
 	return int(round(40.0 * pow(1.32, nivel) / 5.0)) * 5
 
 
-static func rival_do_duelo(n: int, dificil := false) -> Dictionary:
+static func dureza_rei(n: int) -> float:
+	return DUREZA_REI[n - 1] if n <= DUREZA_REI.size() else DUREZA_REI[DUREZA_REI.size() - 10 + (n - 1) % 10] * pow(DUREZA_ALEM, n - DUREZA_REI.size())
+
+
+## Quanto quem joga já evoluiu: cada nível da forja vale 1.
+static func evolucao(forja: Dictionary, nivel: int, tem_build: bool) -> float:
+	var p := 0.0
+	for f in forja:
+		p += forja[f]
+	return p + (nivel - 1) * EVOLUI.nivel + (EVOLUI.build if tem_build else 0.0)
+
+
+## "evoluiu" vem de evolucao(); sem ele (online) o rival é o de sempre, sem fúria e sem crescer.
+static func rival_do_duelo(n: int, evoluiu := -1.0) -> Dictionary:
 	var e: Dictionary = ESCADA[mini(n, ESCADA.size()) - 1]
-	if dificil:
-		e = {"pensa": e.pensa * DIFICIL.pensa, "ouro": e.ouro + DIFICIL.ouro, "envia": e.envia + DIFICIL.envia, "mira": e.mira + DIFICIL.mira, "forja": e.forja + DIFICIL.forja}
 	# Depois do último, os nomes voltam e cada duelo fica um pouco mais forte
 	var alem := maxi(n - ESCADA.size(), 0)
 	var nomes := NOMES_RIVAIS.size()
 	var volta := int((n - 1) / float(nomes))
 	var forja := {}
-	var pontos: int = e.forja + alem * 2
+	var cresce := evoluiu >= 0.0
+	var pontos: int = e.forja + alem * 2 + int(maxf(evoluiu, 0.0) / EVOLUI.pontos)
 	for i in mini(pontos, FORJA.size() * FORJA_MAX):
 		var id: String = FORJA[i % FORJA.size()].id
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
-		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "dificil": dificil, "dureza": DIFICIL.dureza[mini(n, 10) - 1] if dificil else 1.0, "poder": PODERES[(n - 1) % nomes].id,
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "furia": cresce and n >= REI.de, "dureza": dureza_rei(n) * (1.0 + evoluiu * EVOLUI.dureza) if cresce else 1.0, "poder": PODERES[(n - 1) % nomes].id,
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 

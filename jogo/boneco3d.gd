@@ -41,9 +41,9 @@ const PECAS := {
 	"fantasma": ["corpo", "cabeca", "braco", "bracoe"],
 	"bruxa": ["corpo", "cabeca", "braco", "bracoe"],
 	"dragao": ["corpo", "asa", "asae"],
-	"arqueira": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
-	"mago": ["corpo", "cabeca", "braco", "bracoe"],
-	"heroi": ["corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"arqueira": ["braco2", "bracoe2", "braco3", "bracoe3", "corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
+	"mago": ["braco2", "bracoe2", "corpo", "cabeca", "braco", "bracoe"],
+	"heroi": ["braco2", "bracoe2", "corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
 }
 
 ## Rivais que entram em pessoa: só carregam no duelo deles. As pernas de três são emprestadas
@@ -64,6 +64,10 @@ static func pecas(tipo: String) -> Array:
 const VARIA := {
 	"esqueleto": [{}, {"cabeca": "cabeca2", "braco": "braco2"}, {"cabeca": "cabeca3", "bracoe": "bracoe2"}, {"cabeca": "cabeca3", "braco": "braco2"}],
 	"cavaleiro": [{}, {"cabeca": "cabeca2"}],
+	# Nos heróis o número é o da arma da Build
+	"heroi": [{}, {"braco": "braco2"}, {"bracoe": "bracoe2"}],
+	"arqueira": [{}, {"braco": "braco2", "bracoe": "bracoe2"}, {"braco": "braco3", "bracoe": "bracoe3"}],
+	"mago": [{}, {"bracoe": "bracoe2"}, {"braco": "braco2"}],
 }
 
 static var _malhas := {}

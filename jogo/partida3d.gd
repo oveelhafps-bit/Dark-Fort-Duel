@@ -589,7 +589,7 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 		m.t += dt
 		_morto(m)
 	mortos = mortos.filter(func(m): return m.t < D.CORPO_DURA)
-	_heroi3(c.heroi, passo, alvo_heroi, espada, dt, c.heroi_tipo)
+	_heroi3(c.heroi, passo, alvo_heroi, espada, dt, c.heroi_tipo, 0, c.arma)
 	if outro != null:
 		_heroi3(outro.heroi, passo, false, espada2, dt, outro.heroi_tipo, 1)
 	for m in c.muralhas + (outro.muralhas if outro != null else []):
@@ -911,7 +911,7 @@ const COR_RIVAL := {
 
 ## De 0 a 1 enquanto o rival prepara o golpe dele; -1 fora disso.
 static func preparo(e) -> float:
-	var passou: float = D.INIMIGOS[e.tipo].cada * (D.DIFICIL.cada if e.furioso else 1.0) - e.relogio
+	var passou: float = D.INIMIGOS[e.tipo].cada * (D.REI.cada if e.furioso else 1.0) - e.relogio
 	var q := passou / D.PODER_AVISO
 	return q if q >= 0.0 and q <= 1.25 else -1.0
 
@@ -1062,7 +1062,7 @@ func _veste_rival(corpo: String) -> void:
 		_copias("rival_" + corpo + "_" + p, B.malha(corpo + "_" + p), m, 8, true)
 
 
-func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem := "guardiao", dono := 0) -> void:
+func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem := "guardiao", dono := 0, arma := 0) -> void:
 	var corpo := "heroi" if quem == "guardiao" else quem
 	var luz: Color = COR_HEROI[corpo] if dono == 0 else Color(0.75, 0.3, 1.0)
 	if dono == 0:
@@ -1081,16 +1081,18 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem 
 	var golpe := 1.0 - espada if espada > 0.0 else -1.0
 	if dono == 1:
 		_veste_rival(corpo)
-	var braco := _corpo(corpo, x, t * 11.0, golpe, Color.WHITE, 1.0 if anda else 0.0, 0, "rival_" if dono == 1 else "")
+	var braco := _corpo(corpo, x, t * 11.0, golpe, Color.WHITE, 1.0 if anda else 0.0, arma, "rival_" if dono == 1 else "")
 	if corpo == "mago":
-		_mancha(braco * Vector3(0, 0.58, 0.27), 0.42 + 0.35 * espada, Color(0.35, 0.8, 1.0, 0.75 + espada))
+		_mancha(braco * Vector3(0, 0.58, 0.27), (0.62 if arma == 2 else 0.42) + 0.35 * espada, Color(0.35, 0.8, 1.0, 0.75 + espada) if arma < 2 else Color(0.7, 0.92, 1.0, 0.8 + espada))
 		for k in 3:
 			var a := t * 1.8 + TAU * k / 3.0
 			_mancha(p + Vector3(cos(a) * 0.62, 0.5 + 0.25 * sin(t * 2.0 + k), sin(a) * 0.62), 0.12, Color(0.55, 0.9, 1.0, 1.3))
-	elif corpo == "arqueira":
+	elif corpo == "arqueira" and arma == 0:
 		_mancha(braco * Vector3(-0.137, -0.098, 0.64), 0.24, Color(1.0, 0.55, 0.15, 0.9))
 	for k in (3 if corpo == "heroi" else 0):
-		_chama3(braco * Vector3(0, -0.02 + k * 0.2, 0.30 + k * 0.057), 0.17 - k * 0.02)
+		# A espada arde na lâmina inteira; o machado, no alto
+		var onde := Vector3(0, -0.02 + k * 0.2, 0.30 + k * 0.057) if arma != 1 else Vector3(0, 0.44 + 0.05 * (k % 2), 0.43 + (k - 1) * 0.17)
+		_chama3(braco * onde, 0.17 - k * 0.02)
 	if espada > 0.0 and corpo == "heroi":
 		# Rastro: de onde a ponta da espada estava até onde ela está
 		var ponta: Vector3 = braco * Vector3(0, 0.5, 0.45)

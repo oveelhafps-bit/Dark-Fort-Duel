@@ -49,9 +49,8 @@ func poe_rival(lado: int, quem: Variant, semente: int) -> void:
 	campos[lado].ouro_mult = perfil.ouro
 	campos[lado].poder = perfil.get("poder", "")
 	chefes[1 - lado] = perfil.get("chefe", "")
-	if perfil.get("dificil", false):
-		campos[1 - lado].dificil = true
-		campos[1 - lado].dureza *= perfil.dureza
+	campos[1 - lado].com_furia = perfil.get("furia", false)
+	campos[1 - lado].dureza *= perfil.get("dureza", 1.0)
 	var tropa: Dictionary = perfil.get("tropa", {})
 	for k in tropa:
 		ondas[k] = tropa[k]

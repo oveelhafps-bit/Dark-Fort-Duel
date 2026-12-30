@@ -1,5 +1,5 @@
 extends SceneTree
-## Treino dos heróis, Difícil e gravação da Guerra. Rodar: godot --headless --path . -s res://testes/regras_novas.gd
+## Treino dos heróis, reis que crescem, Builds e gravação da Guerra. Rodar: godot --headless --path . -s res://testes/regras_novas.gd
 
 const D = preload("res://regras/dados.gd")
 const Desafio = preload("res://regras/desafio.gd")
@@ -26,7 +26,9 @@ func confere(nome: String, ok: bool) -> void:
 
 func _init() -> void:
 	_treino()
-	_dificil()
+	_furias()
+	_evolui()
+	_builds()
 	_guerra()
 	_guardado()
 	_semfim()
@@ -83,16 +85,122 @@ func _dano(h: String, e: Array, i: int) -> float:
 	return tinha - soma.call()
 
 
-func _dificil() -> void:
+## O rival e a tropa crescem com quem joga; o online fica igual.
+func _evolui() -> void:
+	confere("evolução soma forja, herói e build", D.evolucao({"sino": 3, "forte": 2}, 4, true) == 5 + 3 * D.EVOLUI.nivel + D.EVOLUI.build)
+	for n in range(1, 11):
+		var parado := D.rival_do_duelo(n)
+		confere("sem evolução nada muda", not parado.furia and parado.dureza == 1.0)
+		var antes := D.rival_do_duelo(n, 0.0)
+		for p in [10.0, 30.0, 60.0]:
+			var r := D.rival_do_duelo(n, p)
+			confere("o rei %d cresce" % n, r.dureza > antes.dureza and r.forja.values().reduce(func(a, b): return a + b, 0) >= antes.forja.values().reduce(func(a, b): return a + b, 0))
+			antes = r
+	for n in range(31, 60):
+		confere("depois do trigésimo, cada volta pesa mais", D.dureza_rei(n) > D.dureza_rei(n - 10))
+	var t := Torre.new(0, 1)
+	var antes: float = t.dureza_da_onda(6)
+	t.evoluiu = 20.0
+	confere("a Torre cresce junto", t.dureza_da_onda(6) > antes and t.dureza_da_onda(8) > t.dureza_da_onda(6))
+
+
+func _builds() -> void:
+	var c := Campo.new(0)
+	c.ouro = 999
+	confere("sem build, as seis torres", D.ORDEM_TORRES.all(func(x): return c.pode_torre(x)))
+	c.poe_build(D.BUILDS[0], 0, "")
+	confere("com build, só as quatro", D.ORDEM_TORRES.filter(func(x): return c.pode_torre(x)).size() == 4 and not c.construir(0, "obelisco") and c.construir(0, "sino"))
+	for b in D.BUILDS:
+		confere("build pronta tem quatro e acerta voador", b.size() == D.BUILD_TORRES and b.any(func(x): return D.TORRES[x].ar))
+	for h in D.ORDEM_HEROIS:
+		var base := Campo.new(0)
+		base.poe_heroi(h)
+		var vida: float = base.heroi_max()
+		var igual := Campo.new(0)
+		igual.poe_heroi(h)
+		igual.poe_build([], 0, "")
+		confere("a primeira arma não muda nada", igual.H == base.H and is_equal_approx(igual.heroi_max(), vida) and igual.golpe_espera() == base.golpe_espera())
+		confere("três armas", D.ARMAS[h].size() == 3 and not D.ARMAS[h][0].has("muda"))
+		for k in [1, 2]:
+			var x := Campo.new(0)
+			x.poe_heroi(h)
+			x.poe_build([], k, "")
+			confere("%s muda o herói" % D.ARMAS[h][k].nome, x.H != base.H)
+			confere("a vida começa cheia", is_equal_approx(x.heroi.vida, x.heroi_max()))
+	# O machado acerta quem está em volta; a espada, um só
+	for k in [0, 1]:
+		var x := Campo.new(0)
+		x.poe_build([], k, "")
+		var a = x.nascer("esqueleto", false, 300.0)
+		var b = x.nascer("esqueleto", false, 312.0)
+		x.heroi.pos = a.pos
+		x.heroi.destino = a.pos
+		for i in int(1.6 / D.PASSO):
+			x.anda(D.PASSO)
+		var feridos := [a, b].filter(func(e): return e.vida < e.vida_max).size()
+		confere("%s fere %d" % [D.ARMAS.guardiao[k].nome, feridos], feridos == k + 1)
+	# Selos
+	for s in D.ORDEM_SELOS:
+		confere("selo %s completo" % s, D.SELOS[s].has("nome") and D.SELOS[s].has("dica") and D.SELOS[s].has("abre"))
+	var fere := func(selo: String, lento: float) -> float:
+		var x := Campo.new(0)
+		x.poe_build([], 0, selo)
+		var e = x.nascer("brutamonte" if D.INIMIGOS.has("brutamonte") else "cavaleiro", false, 300.0)
+		e.lento_tempo = lento
+		var antes: float = e.vida
+		x.ferir(e, 10.0, true)
+		return antes - e.vida
+	confere("gelo só no lento", is_equal_approx(fere.call("gelo", 2.0), fere.call("", 2.0) * D.SELOS.gelo.dano) and is_equal_approx(fere.call("gelo", 0.0), fere.call("", 0.0)))
+	var p := Campo.new(0)
+	p.poe_build([], 0, "praga")
+	var m = p.nascer("esqueleto", false, 300.0)
+	var v = p.nascer("esqueleto", false, 330.0)
+	m.acido = 0.3
+	m.acido_tempo = 2.0
+	p.ferir(m, 9999.0, true)
+	confere("a praga passa para o vizinho", v.acido_tempo > 0.0 and v.veneno > 0.0)
+	# Guardado
+	Progresso.arquivo = "user://teste_build_%d.json" % OS.get_process_id()
+	var g := Progresso.new()
+	confere("três builds, fechadas no começo", g.builds.size() == 3 and not g.tem_build() and not g.build_nova())
+	g.liberado = 3
+	confere("abre no terceiro duelo e avisa", g.tem_build() and g.build_nova())
+	g.viu_build()
+	confere("avisa uma vez só", not g.build_nova())
+	confere("arma presa não entra", not g.escolhe_arma(1) and not g.escolhe_selo("brasa") and g.build().arma == 0)
+	g.liberado = 5
+	confere("arma ganha entra", g.escolhe_arma(1) and g.escolhe_selo("brasa") and g.build_nova())
+	confere("quinta torre não entra", not g.troca_torre("caldeirao") and g.build().torres.size() == 4)
+	confere("troca de torre", g.troca_torre("sino") and g.troca_torre("caldeirao"))
+	g.fecha_torres()
+	g.troca_build(1)
+	confere("cada build é uma", g.build().arma == 0 and g.build().selo == "caca")
+	g.escolhe_heroi("arqueira")
+	g.troca_build(0)
+	confere("a build traz o herói dela", g.heroi == "guardiao")
+	var volta := Progresso.new()
+	confere("builds voltam do arquivo", volta.builds == g.builds and volta.qual_build == 0)
+	g.troca_torre("balista")
+	g.fecha_torres()
+	confere("faltando uma, completa", g.build().torres.size() == 4)
+	var f := FileAccess.open(Progresso.arquivo, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"liberado": 2, "builds": [{"heroi": "mago", "torres": ["x", 3], "arma": 7, "selo": "nada"}, 5, {"arma": 2}], "qual_build": 9, "coroas": [1, 2]}))
+	f.close()
+	g = Progresso.new()
+	confere("build estranha não quebra", g.builds.all(func(b): return b.heroi == "guardiao" and b.torres.size() == 4 and b.arma == 0 and b.selo == "caca") and g.qual_build == 2)
+	DirAccess.remove_absolute(Progresso.arquivo)
+
+
+func _furias() -> void:
 	confere("dez fúrias diferentes", D.FURIAS.size() == 10 and D.FURIAS.all(func(f): return D.PODERES.all(func(p): return p.id != f.id)))
 	for n in range(1, 11):
-		var r := D.rival_do_duelo(n, true)
-		var normal := D.rival_do_duelo(n)
-		confere("rival %d mais forte" % n, r.ouro > normal.ouro and r.pensa < normal.pensa and r.forja.values().reduce(func(a, b): return a + b, 0) > normal.forja.values().reduce(func(a, b): return a + b, 0))
+		var r := D.rival_do_duelo(n, 12.0)
+		confere("fúria a partir do rei %d" % D.REI.de, r.furia == (n >= D.REI.de))
+		r.furia = true
 		var d := Duelo.new(r.mapa)
 		d.poe_rival(1, r, 5)
 		var c = d.campos[0]
-		confere("só o seu campo é difícil", c.dificil and not d.campos[1].dificil)
+		confere("só o seu campo tem fúria", c.com_furia and not d.campos[1].com_furia)
 		for i in c.torres.size():
 			c.ouro = 999
 			c.construir(i, "arqueiros")
@@ -100,8 +208,8 @@ func _dificil() -> void:
 		var id: String = D.FURIAS[n - 1].id
 		confere("dono de " + id, D.dono_do_poder(id) == r.chefe and D.dono_do_poder(r.poder) == r.chefe)
 		var e = c.nascer(r.chefe, false, c.total * 0.4)
-		var comum: float = D.INIMIGOS[r.chefe].vida * D.DIFICIL.dureza[n - 1]
-		confere("rei com mais vida", is_equal_approx(e.vida_max, comum * D.DIFICIL.vida))
+		var comum: float = D.INIMIGOS[r.chefe].vida * r.dureza
+		confere("rei com mais vida", is_equal_approx(e.vida_max, comum * D.REI.vida))
 		for k in 4:
 			c.nascer("inchado", false, c.total * 0.4 - 20.0 - k * 20.0)
 		e.relogio = 99.0
@@ -125,7 +233,7 @@ func _dificil() -> void:
 		confere("%s: enfurece uma vez e solta %s (%s)" % [r.chefe, id, viu], viu.count("furioso") == 1 and viu.size() >= 3 and viu[1] == id and viu.has(r.poder))
 	# Cada efeito
 	var c := Campo.new(0)
-	c.dificil = true
+	c.com_furia = true
 	var e = c.nascer("bispo", false, 200.0)
 	e.vida = e.vida_max * 0.4
 	c._sofre_poder("milagre", null, e)
@@ -159,7 +267,7 @@ func _dificil() -> void:
 	e.pos = c.lugares[1]
 	c._sofre_poder("execucao", null, e)
 	confere("execução cala as duas mais perto", c.torres[1].apagada > 0.0 and range(3).filter(func(i): return c.torres[i].apagada > 0.0).size() <= 2)
-	confere("rival normal não enfurece", not D.rival_do_duelo(3).dificil)
+	confere("no online o rei não enfurece", not D.rival_do_duelo(3).furia)
 
 
 ## A vida no Sem Fim sobe sempre, mas sem pulo: já houve uma parede na onda 22.
@@ -207,23 +315,19 @@ func _guerra() -> void:
 func _guardado() -> void:
 	Progresso.arquivo = "user://teste_novas_%d.json" % OS.get_process_id()
 	var p := Progresso.new()
-	confere("começa no nível 1, sem coroa", p.treino_de("mago")[0] == 1 and p.coroas.is_empty() and not p.tem_dificil(1))
+	confere("começa no nível 1", p.treino_de("mago")[0] == 1 and p.evolucao() == 0.0)
 	p.liberado = 4
-	confere("difícil abre no vencido", p.tem_dificil(3) and not p.tem_dificil(4))
 	confere("sem nível, sem dom", not p.escolhe_dom("guardiao", 0, 1))
 	var r := p.treina("guardiao", 380)
 	confere("sobe e aprende dom", r.subiu == 3 and r.dom and p.falta_dom("guardiao"))
 	confere("escolhe o dom", p.escolhe_dom("guardiao", 0, 1) and not p.falta_dom("guardiao"))
-	r = p.fecha_dificil(3, 0, 10)
-	confere("coroa na primeira vitória", r.coroa and r.cinzas == int(D.premio(3, 0, 10) * 1.5) + 150 and p.liberado == 4)
-	confere("a segunda não dá coroa", not p.fecha_dificil(3, 0, 10).coroa and not p.fecha_dificil(2, 1, 5).coroa)
 	p = Progresso.new()
-	confere("tudo volta do arquivo", p.treino_de("guardiao")[0] == 3 and p.treino.guardiao.dons == [-1, 1, -1] or p.treino.guardiao.dons == [1, -1, -1] and p.coroas == [3])
+	confere("tudo volta do arquivo", p.treino_de("guardiao")[0] == 3 and p.treino.guardiao.dons == [-1, 1, -1] or p.treino.guardiao.dons == [1, -1, -1])
 	var f := FileAccess.open(Progresso.arquivo, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"liberado": 2, "treino": {"mago": {"xp": -5, "dons": [7, "a", 1]}, "x": 3}, "coroas": [0, 99, "b", 2, 2]}))
 	f.close()
 	p = Progresso.new()
-	confere("arquivo estranho não quebra", p.treino.mago == {"xp": 0, "dons": [-1, -1, 1]} and p.coroas == [2])
+	confere("arquivo estranho não quebra", p.treino.mago == {"xp": 0, "dons": [-1, -1, 1]})
 	DirAccess.remove_absolute(Progresso.arquivo)
 
 

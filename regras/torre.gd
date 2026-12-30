@@ -5,6 +5,8 @@ extends "res://regras/semfim.gd"
 ## Quantos reis já saíram do campo, e quando entra a próxima onda (-1: esperando o rei cair)
 var passados := 0
 var proxima := D.PRIMEIRA_ONDA
+## Quanto quem joga evoluiu (D.evolucao): a tropa cresce junto
+var evoluiu := 0.0
 
 
 func _init(qual_mapa := 0, semente := 0) -> void:
@@ -35,7 +37,7 @@ func proximo_chefe() -> String:
 
 
 func dureza_da_onda(n: int) -> float:
-	return D.dureza_torre(clampi(ceili(n / 2.0), 1, 10))
+	return D.dureza_torre(clampi(ceili(n / 2.0), 1, 10)) * (1.0 + evoluiu * D.EVOLUI.torre)
 
 
 ## Cada escolta pesa mais que a escolta anterior, e cada rei mais que o rei anterior.
