@@ -1204,6 +1204,7 @@ func _desenha_visita() -> void:
 
 ## Só um escurecido nas bordas: o campo aparece por trás de tudo.
 var _canto: GradientTexture2D
+var _desce: GradientTexture2D
 
 ## Embaixo do nome do rival: o golpe dele que está valendo agora, e a barrinha do tempo que falta.
 func _desenha_feitico(c: Campo) -> void:
@@ -1240,37 +1241,22 @@ func _desenha_sombras() -> void:
 		hud.draw_texture_rect(_canto, Rect2(-position, get_viewport_rect().size), false, Color(1, 1, 1, a))
 	var f := Color(0.02, 0.015, 0.03, 0.5)
 	var e := Color(f, 0)
-	hud.draw_polygon(PackedVector2Array([Vector2(-position.x, topo), Vector2(tela.x, topo), Vector2(tela.x, topo + 80), Vector2(-position.x, topo + 80)]), PackedColorArray([f, f, e, e]))
-	hud.draw_polygon(PackedVector2Array([Vector2(-position.x, tela.y - 120), Vector2(tela.x, tela.y - 120), tela, Vector2(-position.x, tela.y)]), PackedColorArray([e, e, f, f]))
+	if _desce == null:
+		var g := Gradient.new()
+		g.colors = PackedColorArray([f, e])
+		_desce = GradientTexture2D.new()
+		_desce.gradient = g
+		_desce.fill_to = Vector2(0, 1)
+		_desce.width = 4
+	hud.draw_texture_rect(_desce, Rect2(-position.x, topo, tela.x + position.x, 80), false)
+	hud.draw_texture_rect_region(_desce, Rect2(-position.x, tela.y - 120, tela.x + position.x, 120), Rect2(0, 0, 4, -64))
 
 
 ## Fundo de tudo no painel da partida: vidro escuro liso, canto redondo e um fio de borda.
 const LINHA := Color(1, 1, 1, 0.14)
-var _vidros := {}
 
 func _vidro(r: Rect2, canto: int, borda := LINHA, forca := 1.0, cor := Color(0.055, 0.05, 0.085, 0.74), sombra := Color(0, 0, 0, 0.30), larga := 6) -> void:
-	if cor.a <= 0.0:
-		larga = 0
-	var k := [canto, borda, cor, sombra, larga]
-	if not _vidros.has(k):
-		var e := StyleBoxFlat.new()
-		e.bg_color = cor
-		e.border_color = borda
-		e.set_border_width_all(2)
-		e.set_corner_radius_all(canto)
-		e.corner_detail = 12
-		e.shadow_color = sombra
-		e.shadow_size = larga
-		e.shadow_offset = Vector2(0, larga * 0.35)
-		e.draw_center = cor.a > 0.0
-		_vidros[k] = e
-	if forca < 1.0:
-		var e: StyleBoxFlat = _vidros[k].duplicate()
-		e.bg_color.a *= forca
-		e.border_color.a *= forca
-		hud.draw_style_box(e, r)
-		return
-	hud.draw_style_box(_vidros[k], r)
+	A.placa(hud, r, canto, Color(cor, cor.a * forca), Color(borda, borda.a * forca), sombra, larga)
 
 
 func _meio_contornado(p: Vector2, s: String, tam: int, cor: Color) -> void:
@@ -1698,9 +1684,15 @@ func _aperta(r: Rect2) -> Rect2:
 # ---------- cartas ilustradas ----------
 
 var _luva: GradientTexture2D
+## Recortes prontos: refazer cada um a cada quadro pesa no celular
+var _recortes := {}
 
 ## Imagem recortada em cantos redondos. "parte" é o pedaço da imagem, em pixels dela.
 func _quadro(r: Rect2, canto: float, tx: Texture2D, parte: Rect2, cor := Color.WHITE) -> void:
+	var chave := [r.size, canto, parte, tx.get_size()]
+	if _recortes.has(chave):
+		hud.draw_mesh(_recortes[chave], tx, Transform2D(0.0, r.position), cor)
+		return
 	var pts := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	var tam := tx.get_size()
@@ -1711,6 +1703,20 @@ func _quadro(r: Rect2, canto: float, tx: Texture2D, parte: Rect2, cor := Color.W
 			var p := c + Vector2(cos(a), sin(a)) * canto
 			pts.append(p)
 			uvs.append((parte.position + (p - r.position) / r.size * parte.size) / tam)
+	if _recortes.size() < 300 and toque_t <= 0.0:
+		var v := PackedVector2Array()
+		var leque := PackedInt32Array()
+		for i in pts.size():
+			v.append(pts[i] - r.position)
+			if i > 1:
+				leque.append_array([0, i - 1, i])
+		var partes := []
+		partes.resize(Mesh.ARRAY_MAX)
+		partes[Mesh.ARRAY_VERTEX] = v
+		partes[Mesh.ARRAY_TEX_UV] = uvs
+		partes[Mesh.ARRAY_INDEX] = leque
+		_recortes[chave] = ArrayMesh.new()
+		_recortes[chave].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, partes)
 	hud.draw_colored_polygon(pts, cor, uvs, tx)
 
 

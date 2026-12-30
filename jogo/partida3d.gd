@@ -397,7 +397,11 @@ var _folgados := 0
 ## Partida nova: se a passada sobrou folga, tenta os efeitos de volta. Só aqui, no começo: religar o brilho
 ## no meio da luta trava a tela enquanto a placa se prepara.
 func nova_chance() -> void:
-	if not fixo and _folgados >= 6 and leveza > maxi(minimo, piso):
+	if _folgados >= 6 and not subiu and aperto > 0 and (fixo or leveza <= maxi(minimo, piso)):
+		subiu = true
+		aperto -= 1
+		_resolucao()
+	elif not fixo and _folgados >= 6 and leveza > maxi(minimo, piso):
 		subiu = true
 		alivia(leveza - 1)
 	_folgados = 0
@@ -409,7 +413,7 @@ func nova_chance() -> void:
 ## Com a economia de bateria a tela inteira anda a 30: aí o limite é outro, senão perderia efeito à toa.
 func _process(dt: float) -> void:
 	super(dt)
-	if dt > 0.25 or not visible or fixo:
+	if dt > 0.25 or not visible or (fixo and minimo == 0):
 		return
 	_quadros += 1
 	# O celular alterna quadro de 16 e de 33 ms: vale o tempo somado, com o engasgo solto pesando pouco
@@ -417,12 +421,13 @@ func _process(dt: float) -> void:
 	if dt > (0.036 if tela_30 else 0.0225):
 		_lentos += 1
 	if _quadros >= 75:
-		if _gasto > _quadros * (0.036 if tela_30 else 0.0192) and leveza < 3:
-			if minimo > 0 and leveza == 1 and not apertado:
-				# Primeiro só menos pontos no campo: ninguém nota, e os efeitos ficam
-				apertado = true
+		if _gasto > _quadros * (0.036 if tela_30 else 0.0192):
+			if minimo > 0 and aperto < APERTOS.size() - 1:
+				# Primeiro só menos pontos no campo: quase não se nota, e os efeitos ficam.
+				# Vale até para quem escolheu a imagem nas Opções: bonita não pode ser travada
+				aperto += 1
 				_resolucao()
-			else:
+			elif leveza < 3 and not fixo:
 				alivia(leveza + 1)
 			_folgados = 0
 			# Já tinha tentado voltar e não deu: fica neste nível até fechar o jogo
@@ -442,14 +447,17 @@ var fixo := false
 static var subiu := false
 static var piso := 0
 static var tela_30 := false
-static var apertado := false
+## No celular: quanto o campo já perdeu de definição por falta de fôlego
+const APERTOS := [1.0, 0.86, 0.74]
+static var aperto := 0
 var _gasto := 0.0
 
 func alivia(n: int) -> void:
 	leveza = n
+	var cel := minimo > 0
 	for m in m_brilho:
 		m.set_shader_parameter("halo", 0.0 if n < 2 else 1.0)
-	get_viewport().msaa_3d = [Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
+	get_viewport().msaa_3d = [Viewport.MSAA_2X if cel else Viewport.MSAA_4X, Viewport.MSAA_2X, Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED][n]
 	_resolucao()
 	ambiente.glow_enabled = n < 2
 	particulas[0].visible = n < 3
@@ -462,13 +470,13 @@ func alivia(n: int) -> void:
 	m_peca.next_pass = m_gente.next_pass
 	m_forte.next_pass = m_gente.next_pass
 	m_solto.next_pass = m_gente.next_pass if n < 1 else null
-	cenario_leve(n >= 1)
+	cenario_leve(n >= 1 or cel, n < 1)
 	m_caminho.clear()
 	_refaz_torres()
 	# Celular: torres e personagens com menos triângulos, que na tela pequena não se nota
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
-			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 1 else "")
+			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 1 or cel else "")
 	if B.RIVAIS.has(chefe):
 		for p in B.pecas(chefe):
 			copias[chefe + "_" + p].mesh = B.malha(chefe + "_" + p, "_l" if n >= 2 else "")
@@ -479,7 +487,7 @@ func alivia(n: int) -> void:
 func _resolucao() -> void:
 	var s: float = [1.0, 0.85, 0.65, 0.5][leveza]
 	if minimo > 0:
-		s = minf(s, [1080.0, 700.0 if apertado else 820.0, 640.0, 540.0][leveza] / maxf(get_window().size.y, 1.0))
+		s = minf(s, maxf([900.0, 820.0, 640.0, 540.0][leveza] * APERTOS[aperto], 480.0) / maxf(get_window().size.y, 1.0))
 	if not is_equal_approx(get_viewport().scaling_3d_scale, s):
 		get_viewport().scaling_3d_scale = s
 
@@ -878,10 +886,10 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
 			if tr != null:
-				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 1 else "")
+				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 1 or minimo > 0 else "")
 			pe.visible = tr != null and not tr.tipo in ["braseiro", "caldeirao"]
 			if pe.visible:
-				pe.mesh = B.malha("%s_peca_%d" % [tr.tipo, tr.nivel], "_l" if leveza >= 1 else "")
+				pe.mesh = B.malha("%s_peca_%d" % [tr.tipo, tr.nivel], "_l" if leveza >= 1 or minimo > 0 else "")
 				pe.rotation = Vector3(0, giro_torre[i], 0) if tr.tipo != "sino" else Vector3.ZERO
 		if tr == null:
 			var f := 0.55 + 0.25 * sin(t * 3.0)

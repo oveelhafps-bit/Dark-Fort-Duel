@@ -376,14 +376,14 @@ func _planta(grupos: Dictionary, mat: Material, camadas: int, sombra := true) ->
 		plantados.append([no, nome, nome.ends_with("_l"), sombra])
 
 
-## Celular: árvores e pedras usam a malha leve, e a mata do fundo não faz sombra.
-func cenario_leve(sim: bool) -> void:
+## Celular: castelo, árvores e pedras usam a malha leve, e a mata não faz sombra (só na imagem Bonita).
+func cenario_leve(sim: bool, mata_sombra := false) -> void:
 	for x in esculpidos:
 		x[0].mesh = B3.malha(x[1] + ("_l" if sim else ""))
 	for x in plantados:
 		if x[2]:
 			if x[3]:
-				x[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sim else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				x[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sim and not mata_sombra else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		elif ResourceLoader.exists(B3.PASTA + x[1] + "_l.res"):
 			x[0].multimesh.mesh = B3.malha(x[1] + ("_l" if sim else ""))
 

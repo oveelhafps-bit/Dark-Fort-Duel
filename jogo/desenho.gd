@@ -33,6 +33,63 @@ static func luz() -> GradientTexture2D:
 	return _luz
 
 
+static var _placas := {}
+
+## Placa de canto redondo com borda de 2 e sombra. É uma textura esticada pelo meio: um StyleBoxFlat manda a forma
+## inteira de novo para a placa de vídeo a cada quadro, e com 40 deles o Safari do iPhone engasga.
+static func placa(c: CanvasItem, r: Rect2, canto: int, cor: Color, borda: Color, sombra := Color(0, 0, 0, 0), larga := 0) -> void:
+	canto = clampi(canto, 0, int(minf(r.size.x, r.size.y) / 2.0))
+	if cor.a <= 0.0 or sombra.a <= 0.0:
+		larga = 0
+	var k := canto * 1000 + larga
+	if not _placas.has(k):
+		_placas[k] = _faz_placa(canto, larga)
+	var tx: RID = _placas[k].get_rid()
+	var item := c.get_canvas_item()
+	# Dois pontos da textura para cada um do desenho: por isso tudo em dobro, em meia escala
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D(0.0, Vector2(0.5, 0.5), 0.0, Vector2.ZERO))
+	var lado := (canto * 2 + 6) * 2.0
+	var m := Vector2.ONE * (canto + 1) * 2.0
+	if larga > 0:
+		var ms := m + Vector2.ONE * larga * 2.0
+		var fora := Rect2(r.position + Vector2(0, larga * 0.35), r.size).grow(larga + 1)
+		RenderingServer.canvas_item_add_nine_patch(item, Rect2(fora.position * 2.0, fora.size * 2.0), Rect2(lado * 2.0, 0, lado + larga * 4.0, lado + larga * 4.0), tx, ms, ms, RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, sombra)
+	var g := r.grow(1)
+	g = Rect2(g.position * 2.0, g.size * 2.0)
+	for q in [[cor, 0.0], [borda, lado]]:
+		if q[0].a > 0.0:
+			RenderingServer.canvas_item_add_nine_patch(item, g, Rect2(q[1], 0, lado, lado), tx, m, m, RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true, q[0])
+	RenderingServer.canvas_item_add_set_transform(item, Transform2D.IDENTITY)
+
+
+## Três desenhos lado a lado: o miolo, a borda e a sombra. Só um quarto é calculado; o resto é espelho.
+static func _faz_placa(canto: int, larga: int) -> ImageTexture:
+	var lado := (canto * 2 + 6) * 2
+	var alto := lado + larga * 4
+	var tudo := lado * 2 + alto
+	var b := PackedByteArray()
+	b.resize(tudo * alto * 2)
+	for q in 3:
+		var n := alto if q == 2 else lado
+		var sai := 1.0 + (larga if q == 2 else 0)
+		for j in n / 2:
+			for i in n / 2:
+				var p := Vector2(canto + sai - (i + 0.5) / 2.0, canto + sai - (j + 0.5) / 2.0)
+				var d := (p.length() if p.x > 0.0 and p.y > 0.0 else maxf(p.x, p.y)) - canto
+				var a := clampf(0.5 - (d + 2.0) * 2.0, 0.0, 1.0)
+				if q == 1:
+					a = clampf(0.5 - d * 2.0, 0.0, 1.0) - a
+				elif q == 2:
+					a = clampf(1.0 - d / maxf(larga, 0.5), 0.0, 1.0)
+				var v := roundi(a * 255.0)
+				for y in [j, n - 1 - j]:
+					for x in [i, n - 1 - i]:
+						b[((y * tudo) + lado * q + x) * 2 + 1] = v
+	for i in range(0, b.size(), 2):
+		b[i] = 255
+	return ImageTexture.create_from_image(Image.create_from_data(tudo, alto, false, Image.FORMAT_LA8, b))
+
+
 static func brilho(c: CanvasItem, p: Vector2, r: float, cor: Color) -> void:
 	c.draw_texture_rect(luz(), Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, cor)
 
@@ -302,9 +359,8 @@ static func barra(c: CanvasItem, p: Vector2, w: float, parte: float, cor: Color)
 	# Pontas redondas, fundo escuro e um fio de luz em cima
 	var a := p - Vector2(w / 2.0, 0)
 	var cheio := maxf(w * clampf(parte, 0, 1), 1.0)
-	c.draw_line(a - Vector2(1, 0), a + Vector2(w + 1, 0), Color(0.02, 0.01, 0.03, 0.85), 8.0)
-	for x in [a.x - 1.0, a.x + w + 1.0]:
-		c.draw_circle(Vector2(x, a.y), 4.0, Color(0.02, 0.01, 0.03, 0.85))
+	var fundo := Color(0.02, 0.01, 0.03, 0.85)
+	placa(c, Rect2(a - Vector2(5, 4), Vector2(w + 10, 8)), 4, fundo, fundo)
 	c.draw_line(a, a + Vector2(cheio, 0), cor.darkened(0.25), 5.0)
 	c.draw_line(a - Vector2(0, 1), a + Vector2(cheio, -1), cor.lightened(0.18), 2.0)
 
