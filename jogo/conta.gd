@@ -114,7 +114,7 @@ func abre() -> void:
 	if dono:
 		var r: Dictionary = await jogo.rede.pede("/conta/numeros", {"id": p.conta.id, "chave": p.conta.chave})
 		if r.codigo == 200:
-			d.numeros = [["Contas criadas", str(int(r.contas))], ["Contas novas hoje", str(int(r.novas))], ["Jogaram hoje", str(int(r.hoje))], ["Jogaram em 7 dias", str(int(r.semana))], ["Entraram no Online", str(int(r.online))]]
+			d.numeros = [["Contas criadas", str(int(r.contas))], ["Contas novas hoje", str(int(r.novas))], ["Jogaram hoje", str(int(r.hoje))], ["Jogaram em 7 dias", str(int(r.semana))], ["Total de jogadores", str(int(r.online))]]
 	tela.abre("painel", d)
 
 
