@@ -4,7 +4,7 @@ extends SceneTree
 ## Rodar: godot --headless --path . -s res://testes/faz_bonecos.gd  (-- pedra faz só os que começam assim)
 
 const PASTA := "res://arte/cena/bonecos/"
-## Triângulos por peça na partida; a versão "_l" (celular fraco) tem um terço disso
+## Triângulos por peça na partida; a versão "_l" (celular) tem metade disso
 const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_braco": 380, "esqueleto_bracoe": 420, "esqueleto_coxa": 110, "esqueleto_canela": 160,
 	"cavaleiro_corpo": 1900, "cavaleiro_cabeca": 1200, "cavaleiro_braco": 450, "cavaleiro_bracoe": 450, "cavaleiro_coxa": 150, "cavaleiro_canela": 200,
 	"coveiro_corpo": 2000, "coveiro_cabeca": 1700, "coveiro_braco": 500, "coveiro_bracoe": 600,
@@ -30,27 +30,16 @@ func _init() -> void:
 		if not arq.ends_with(".bin") or (so.size() > 0 and not Array(so).any(func(x): return arq.begins_with(x))):
 			continue
 		var nome := arq.get_basename()
-		var b := FileAccess.get_file_as_bytes("res://testes/barro/" + arq)
-		var nv := b.decode_u32(0)
-		var ni := b.decode_u32(4)
-		var f := b.slice(8, 8 + nv * 52).to_float32_array()
-		var e := b.slice(8 + nv * 52, 8 + nv * 68).to_float32_array()
-		var idx := b.slice(8 + nv * 68, 8 + nv * 68 + ni * 4).to_int32_array()
-		var v := PackedVector3Array()
-		var n := PackedVector3Array()
-		var c := PackedColorArray()
-		var uv := PackedVector2Array()
-		var uv2 := PackedVector2Array()
-		var cus := PackedByteArray()
-		for i in nv:
-			var k := i * 13
-			v.append(Vector3(f[k], f[k + 1], f[k + 2]))
-			n.append(Vector3(f[k + 3], f[k + 4], f[k + 5]))
-			c.append(Color(f[k + 6], f[k + 7], f[k + 8], f[k + 12]))
-			uv.append(Vector2(f[k + 9], f[k + 10]))
-			uv2.append(Vector2(f[k + 11], 0))
-			for x in [e[i * 4] * 0.5 + 0.5, e[i * 4 + 1], e[i * 4 + 2], e[i * 4 + 3]]:
-				cus.append(clampi(int(x * 255.0), 0, 255))
+		var tudo := _le("res://testes/barro/" + arq)
+		var v: PackedVector3Array = tudo[0]
+		var n: PackedVector3Array = tudo[1]
+		var c: PackedColorArray = tudo[2]
+		var uv: PackedVector2Array = tudo[3]
+		var uv2: PackedVector2Array = tudo[4]
+		var cus: PackedByteArray = tudo[5]
+		var idx: PackedInt32Array = tudo[6]
+		var nv := v.size()
+		var ni := idx.size()
 		var cheia := _monta(v, n, c, uv, uv2, cus, idx)
 		_grava(cheia, nome + "_p")
 		var torre: bool = nome.get_slice("_", 0) in ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "forte", "circulo", "seca", "lapide", "cruz", "pedra"]
@@ -59,14 +48,8 @@ func _init() -> void:
 		total += magra.surface_get_array_index_len(0) / 3
 		print("%-20s %6d -> %5d" % [nome, ni / 3, magra.surface_get_array_index_len(0) / 3])
 		_grava(magra, nome)
-		# Castelo e círculos ficam iguais no celular fraco: mais enxutos, desmancham
-		if not nome.get_slice("_", 0) in ["forte", "circulo", "lapide", "cruz", "pedra"]:
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, (alvo / 3 if nome == "seca" else alvo * 2 / 3) if torre else alvo / 3), nome + "_l")
-		if nome in ["coluna_0", "coluna_1", "tumba_0", "poste_0", "barril_0", "barco_0", "ponte_0"]:
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 2), nome + "_l")
-		if nome.begins_with("pedra"):
-			# Pedrinhas da beira da estrada
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, 160), nome + "_l")
+		var leve := _celular(nome, LEVE.get(nome.get_slice("_", 0), 900 if "_peca" in nome else 3600) if torre else maxi(alvo / 2, 90))
+		_grava(_monta.callv(leve), nome + "_l")
 		if nome in ["corvo_asa", "dragao_asa"]:
 			# A outra asa é um espelho de verdade (escala negativa viraria a malha do avesso)
 			for i in nv:
@@ -78,9 +61,53 @@ func _init() -> void:
 				idx[i + 1] = g
 			_grava(_monta(v, n, c, uv, uv2, cus, idx), nome + "e_p")
 			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo), nome + "e")
-			_grava(_enxuga(v, n, c, uv, uv2, cus, idx, alvo / 3), nome + "e_l")
+			for i in leve[0].size():
+				leve[0][i].x = -leve[0][i].x
+				leve[1][i].x = -leve[1][i].x
+			for i in range(0, leve[6].size(), 3):
+				var g: int = leve[6][i]
+				leve[6][i] = leve[6][i + 1]
+				leve[6][i + 1] = g
+			_grava(_monta.callv(leve), nome + "e_l")
 	print("BONECOS: %d triângulos na partida (um de cada)" % total)
 	quit()
+
+
+## Triângulos da versão de celular do que é de pedra; torre leva 3600, peça 900 e personagem metade da normal
+const LEVE := {"pedra": 170, "circulo": 1000, "lapide": 500, "cruz": 500, "forte": 6500, "seca": 700}
+
+## Versão de celular ("_l"): quem escolhe os triângulos é o testes/emagrece.js, que respeita as cores.
+func _celular(nome: String, alvo: int) -> Array:
+	var diz := []
+	if OS.execute("node", [ProjectSettings.globalize_path("res://testes/emagrece.js"), "%s=%d" % [nome, alvo]], diz, true) != 0:
+		print("ERRO no emagrece ", nome, diz)
+	return _le("res://testes/barro/leve/" + nome + ".bin")
+
+
+## Uma escultura do disco: pontos, direções, cor, uv, uv2, extras e triângulos.
+func _le(arq: String) -> Array:
+	var b := FileAccess.get_file_as_bytes(arq)
+	var nv := b.decode_u32(0)
+	var ni := b.decode_u32(4)
+	var f := b.slice(8, 8 + nv * 52).to_float32_array()
+	var e := b.slice(8 + nv * 52, 8 + nv * 68).to_float32_array()
+	var idx := b.slice(8 + nv * 68, 8 + nv * 68 + ni * 4).to_int32_array()
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var cus := PackedByteArray()
+	for i in nv:
+		var k := i * 13
+		v.append(Vector3(f[k], f[k + 1], f[k + 2]))
+		n.append(Vector3(f[k + 3], f[k + 4], f[k + 5]))
+		c.append(Color(f[k + 6], f[k + 7], f[k + 8], f[k + 12]))
+		uv.append(Vector2(f[k + 9], f[k + 10]))
+		uv2.append(Vector2(f[k + 11], 0))
+		for x in [e[i * 4] * 0.5 + 0.5, e[i * 4 + 1], e[i * 4 + 2], e[i * 4 + 3]]:
+			cus.append(clampi(int(x * 255.0), 0, 255))
+	return [v, n, c, uv, uv2, cus, idx]
 
 
 func _grava(m: ArrayMesh, nome: String) -> void:

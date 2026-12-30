@@ -148,5 +148,65 @@ confere("navegador pode chamar", opt.status === 204 && opt.headers.get("access-c
 const plano = env.DB.sql.prepare("EXPLAIN QUERY PLAN SELECT id, jogador FROM partidas WHERE versao = 1 AND pontos >= 1000 ORDER BY pontos ASC LIMIT 15").all().map((x) => x.detail).join();
 confere("procura pelo índice: " + plano, plano.includes("por_nivel") && !plano.includes("SCAN"));
 
+
+// Conta com login e senha
+const prova = (s) => Buffer.from(s.padEnd(32, "0")).toString("hex");
+const joga1 = { liberado: 4, cinzas: 90 };
+const k = await pede("/conta/cria", { login: " Junin.10 ", prova: prova("a"), progresso: joga1 });
+confere("cria conta sem ter entrado antes", k.codigo === 200 && k.login === "junin.10" && k.id && k.chave && k.versao === 1);
+confere("login repetido", (await pede("/conta/cria", { login: "JUNIN.10", prova: prova("b"), progresso: {} })).codigo === 409);
+confere("login repetido não deixa jogador solto", env.DB.sql.prepare("SELECT COUNT(*) n FROM jogadores WHERE jogos = 0 AND id NOT IN (SELECT jogador FROM contas)").get().n <= 3);
+for (const l of ["ab", "a b c", "x".repeat(21), "é123", "<b>oi", 5]) confere("login ruim " + l, (await pede("/conta/cria", { login: l, prova: prova("a"), progresso: {} })).codigo === 400);
+confere("senha crua não passa", (await pede("/conta/cria", { login: "cru", prova: "minhasenha", progresso: {} })).codigo === 400);
+confere("progresso ruim", (await pede("/conta/cria", { login: "cru", prova: prova("a"), progresso: [1] })).codigo === 400 && (await pede("/conta/cria", { login: "cru", prova: prova("a"), progresso: { x: "y".repeat(13000) } })).codigo === 400);
+const liga = await pede("/conta/cria", { ...c, login: "ligado", prova: prova("c"), progresso: {} });
+confere("conta em cima do jogador que já existia", liga.id === c.id && (await pede("/painel", c)).codigo === 200);
+confere("um jogador, uma conta", (await pede("/conta/cria", { ...c, login: "outro", prova: prova("c"), progresso: {} })).codigo === 409);
+confere("chave errada não liga conta", (await pede("/conta/cria", { id: a.id, chave: "x", login: "ladrao", prova: prova("c"), progresso: {} })).codigo === 401);
+const m = await pede("/conta/entra", { login: "junin.10", prova: prova("a") });
+confere("entra noutro aparelho com o progresso", m.codigo === 200 && m.id === k.id && m.chave !== k.chave && m.progresso.cinzas === 90);
+confere("os dois aparelhos valem", (await pede("/painel", k)).codigo === 200 && (await pede("/painel", m)).codigo === 200);
+confere("sessão não serve para outro jogador", (await pede("/painel", { id: a.id, chave: m.chave })).codigo === 401);
+const g1 = await pede("/conta/guarda", { ...m, versao: 1, progresso: { liberado: 5 } });
+confere("guarda", g1.versao === 2 && !g1.progresso);
+const g2 = await pede("/conta/guarda", { ...k, versao: 1, progresso: { liberado: 2 } });
+confere("aparelho atrasado não apaga o novo", g2.versao === 2 && g2.progresso.liberado === 5);
+confere("puxa só o que mudou", (await pede("/conta/puxa", { ...k, versao: 1 })).progresso.liberado === 5 && !(await pede("/conta/puxa", { ...k, versao: 2 })).progresso);
+confere("quem não tem conta não guarda", (await pede("/conta/guarda", { ...a, versao: 1, progresso: {} })).codigo === 404);
+const cru = JSON.stringify([env.DB.sql.prepare("SELECT * FROM contas").all(), env.DB.sql.prepare("SELECT * FROM sessoes").all()]);
+confere("nem prova nem chave ficam guardadas", !cru.includes(prova("a")) && !cru.includes(m.chave));
+confere("login não aparece no ranking", !JSON.stringify(await pede("/painel", a)).includes("ligado"));
+const e0 = await pede("/conta/entra", { login: "junin.10", prova: prova("z") }), e1 = await pede("/conta/entra", { login: "ninguem", prova: prova("z") });
+confere("o erro não conta se o login existe", e0.codigo === 403 && e0.erro === e1.erro);
+const ts = await Promise.all(Array.from({ length: 20 }, () => pede("/conta/entra", { login: "junin.10", prova: prova("z") })));
+confere("trava depois de errar demais", ts.filter((x) => x.codigo === 403).length === 7 && (await pede("/conta/entra", { login: "junin.10", prova: prova("a") })).codigo === 429);
+confere("quem já entrou segue jogando", (await pede("/conta/puxa", { ...m, versao: 2 })).codigo === 200);
+agora += 601e3;
+confere("destrava sozinha", (await pede("/conta/entra", { login: "junin.10", prova: prova("a") })).codigo === 200);
+confere("trocar senha pede a antiga", (await pede("/conta/senha", { ...m, prova: prova("z"), nova: prova("n") })).codigo === 403);
+const nv = await pede("/conta/senha", { ...m, prova: prova("a"), nova: prova("n") });
+confere("senha nova tira os outros aparelhos", nv.chave && (await pede("/painel", m)).codigo === 401 && (await pede("/painel", k)).codigo === 401 && (await pede("/painel", { id: m.id, chave: nv.chave })).codigo === 200);
+confere("a senha antiga não entra mais", (await pede("/conta/entra", { login: "junin.10", prova: prova("a") })).codigo === 403);
+for (let i = 0; i < 12; i++) { agora += 1000; await pede("/conta/entra", { login: "junin.10", prova: prova("n") }); }
+confere("no máximo oito aparelhos", env.DB.sql.prepare("SELECT COUNT(*) n FROM sessoes WHERE jogador = ?").get(m.id).n === 8);
+const u = await pede("/conta/entra", { login: "junin.10", prova: prova("n") });
+confere("sai", (await pede("/conta/sai", u)).saiu && (await pede("/painel", u)).codigo === 401 && (await pede("/painel", { id: m.id, chave: nv.chave })).codigo === 200);
+const dono = { id: m.id, chave: nv.chave };
+confere("apagar pede a senha", (await pede("/apaga", dono)).codigo === 400 && (await pede("/apaga", { ...dono, prova: prova("z") })).codigo === 403);
+confere("apaga a conta toda", (await pede("/apaga", { ...dono, prova: prova("n") })).apagado && env.DB.sql.prepare("SELECT (SELECT COUNT(*) FROM contas WHERE jogador = ?1) + (SELECT COUNT(*) FROM sessoes WHERE jogador = ?1) + (SELECT COUNT(*) FROM jogadores WHERE id = ?1) n").get(m.id).n === 0);
+confere("o login fica livre", (await pede("/conta/cria", { login: "junin.10", prova: prova("q"), progresso: {} })).codigo === 200);
+
+// Quantos jogadores: só o dono vê
+confere("jogador comum não vê os números", (await pede("/conta/numeros", c)).codigo === 403 && (await pede("/conta/numeros", a)).codigo === 403);
+await pede("/conta/cria", { login: "dono", prova: prova("d"), progresso: {}, dono: 1 });
+confere("ninguém vira dono pelo cadastro", (await pede("/conta/entra", { login: "dono", prova: prova("d") })).dono === false);
+env.DB.sql.exec("UPDATE contas SET dono = 1 WHERE login = 'dono'");
+const od = await pede("/conta/entra", { login: "dono", prova: prova("d") });
+agora += 2 * 86400e3;
+const qt = await pede("/conta/numeros", od);
+confere("números do dono", od.dono === true && qt.contas === 3 && qt.novas === 0 && qt.hoje === 0 && qt.semana === 3 && qt.online >= 3);
+await pede("/conta/puxa", { ...od, versao: 1 });
+confere("abrir o jogo conta no dia", (await pede("/conta/numeros", od)).hoje === 1);
+
 console.log(`SERVIDOR: ${certos} certos, ${erros} erros`);
 process.exit(erros ? 1 : 0);

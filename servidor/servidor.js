@@ -62,7 +62,8 @@ async function corpo(pedido) {
 async function quem(db, d) {
 	if (typeof d.id !== "string" || typeof d.chave !== "string" || d.id.length > 64 || d.chave.length > 128) throw new Recusa(401, "não reconhecido");
 	const j = await db.prepare("SELECT * FROM jogadores WHERE id = ?").bind(d.id).first();
-	if (!j || j.chave !== await resumo(d.chave)) throw new Recusa(401, "não reconhecido");
+	const chave = await resumo(d.chave);
+	if (!j || (j.chave !== chave && !await db.prepare("SELECT 1 AS tem FROM sessoes WHERE chave = ? AND jogador = ?").bind(chave, j.id).first())) throw new Recusa(401, "não reconhecido");
 	return j;
 }
 
@@ -270,10 +271,137 @@ async function painelDesafio(db, d, agora) {
 	return { eu: { nome: j.nome, rosto: j.rosto, onda: s?.onda ?? 0, lugar: await lugarDesafio(db, s) }, melhores: r.results };
 }
 
-/// Apaga tudo o que o servidor guarda deste jogador.
-async function apaga(db, d) {
-	const j = await quem(db, d);
-	await db.batch(["partidas WHERE jogador", "bilhetes WHERE jogador", "semfim WHERE jogador", "desafio WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
+// ---------- conta com login e senha ----------
+
+const ERROS_DA_SENHA = 8;
+const TRAVA = 600;             // segundos parado depois de errar demais
+const CONTAS_POR_HORA = 300;
+const APARELHOS = 8;
+const MAIS_PROGRESSO = 12000;
+const novaChave = () => crypto.randomUUID() + crypto.randomUUID();
+
+function loginDe(d) {
+	const login = typeof d.login === "string" ? d.login.trim().toLowerCase() : "";
+	if (!/^[a-z0-9._-]{3,20}$/.test(login)) throw new Recusa(400, "login inválido");
+	return login;
+}
+
+// A "prova" é a senha já embaralhada pelo aparelho (PBKDF2, 32 bytes)
+function provaDe(v) {
+	if (typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) throw new Recusa(400, "senha inválida");
+	return v;
+}
+
+function progressoDe(d) {
+	const p = d.progresso;
+	const texto = p && typeof p === "object" && !Array.isArray(p) ? JSON.stringify(p) : "";
+	if (!texto || texto.length > MAIS_PROGRESSO) throw new Recusa(400, "progresso inválido");
+	return texto;
+}
+
+const contaDe = (db, id) => db.prepare("SELECT * FROM contas WHERE jogador = ?").bind(id).first();
+const guardaSenha = async (prova) => { const sal = crypto.randomUUID(); return [sal, await resumo(sal + prova)]; };
+
+/// Conta a tentativa antes de conferir: muitos pedidos ao mesmo tempo não passam da conta.
+async function confereSenha(db, c, prova, agora) {
+	const vez = await db.prepare("UPDATE contas SET erros = CASE WHEN trava > 0 THEN 1 ELSE erros + 1 END, trava = CASE WHEN (CASE WHEN trava > 0 THEN 1 ELSE erros + 1 END) >= ?1 THEN ?2 ELSE 0 END WHERE login = ?3 AND trava <= ?4")
+		.bind(ERROS_DA_SENHA, agora + TRAVA, c.login, agora).run();
+	if (!vez.meta.changes) throw new Recusa(429, "muitas tentativas");
+	if (c.senha !== await resumo(c.sal + prova)) throw new Recusa(403, "login ou senha errados");
+	await db.prepare("UPDATE contas SET erros = 0, trava = 0, visto = ? WHERE login = ?").bind(agora, c.login).run();
+}
+
+/// Cria a conta em cima do jogador deste aparelho; se ele nunca entrou no online, nasce um agora.
+async function criaConta(db, d, agora) {
+	const login = loginDe(d), prova = provaDe(d.prova), progresso = progressoDe(d);
+	const n = await db.prepare("SELECT COUNT(*) AS n FROM contas WHERE criada > ?").bind(agora - 3600).first();
+	if (n.n >= CONTAS_POR_HORA) throw new Recusa(429, "muitas contas agora");
+	if (await db.prepare("SELECT 1 AS tem FROM contas WHERE login = ?").bind(login).first()) throw new Recusa(409, "login já existe");
+	let id = d.id, chave = d.chave;
+	if (id) {
+		await quem(db, d);
+		if (await contaDe(db, id)) throw new Recusa(409, "este jogador já tem conta");
+	} else ({ id, chave } = await entra(db, agora));
+	const [sal, senha] = await guardaSenha(prova);
+	const r = await db.prepare("INSERT OR IGNORE INTO contas (login, jogador, sal, senha, progresso, criada, visto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)").bind(login, id, sal, senha, progresso, agora).run();
+	if (!r.meta.changes) {
+		if (!d.id) await db.prepare("DELETE FROM jogadores WHERE id = ?").bind(id).run();
+		throw new Recusa(409, "login já existe");
+	}
+	return { id, chave, login, versao: 1 };
+}
+
+async function entraConta(db, d, agora) {
+	const login = loginDe(d), prova = provaDe(d.prova);
+	const c = await db.prepare("SELECT * FROM contas WHERE login = ?").bind(login).first();
+	if (!c) throw new Recusa(403, "login ou senha errados");
+	await confereSenha(db, c, prova, agora);
+	const chave = novaChave();
+	await db.batch([
+		db.prepare("INSERT INTO sessoes (chave, jogador, criada) VALUES (?, ?, ?)").bind(await resumo(chave), c.jogador, agora),
+		db.prepare("DELETE FROM sessoes WHERE jogador = ? AND chave NOT IN (SELECT chave FROM sessoes WHERE jogador = ? ORDER BY criada DESC, rowid DESC LIMIT ?)").bind(c.jogador, c.jogador, APARELHOS),
+	]);
+	return { id: c.jogador, chave, login, versao: c.versao, dono: c.dono === 1, progresso: JSON.parse(c.progresso) };
+}
+
+/// Guarda o progresso. Se outro aparelho guardou antes, devolve o de lá e quem decide é o jogo.
+async function guardaConta(db, d, agora) {
+	const j = await quem(db, d), progresso = progressoDe(d), versao = inteiro(d.versao, 0, 1e9);
+	const r = await db.prepare("UPDATE contas SET progresso = ?, versao = versao + 1, visto = ? WHERE jogador = ? AND versao = ?").bind(progresso, agora, j.id, versao).run();
+	if (r.meta.changes) return { versao: versao + 1 };
+	const c = await contaDe(db, j.id);
+	if (!c) throw new Recusa(404, "sem conta");
+	return { versao: c.versao, progresso: JSON.parse(c.progresso) };
+}
+
+async function puxaConta(db, d, agora) {
+	const j = await quem(db, d), c = await contaDe(db, j.id);
+	if (!c) throw new Recusa(404, "sem conta");
+	if (agora - c.visto > 900) await db.prepare("UPDATE contas SET visto = ? WHERE jogador = ?").bind(agora, j.id).run();
+	const r = { versao: c.versao, dono: c.dono === 1 };
+	if (c.versao !== d.versao) r.progresso = JSON.parse(c.progresso);
+	return r;
+}
+
+/// Quantos jogadores o jogo tem. Só a conta do dono vê.
+async function numeros(db, d, agora) {
+	const j = await quem(db, d), c = await contaDe(db, j.id);
+	if (!c || c.dono !== 1) throw new Recusa(403, "só o dono");
+	const hoje = diaDe(agora) * 86400 + 3 * 3600;
+	return await db.prepare("SELECT (SELECT COUNT(*) FROM contas) AS contas, (SELECT COUNT(*) FROM contas WHERE criada >= ?1) AS novas, (SELECT COUNT(*) FROM contas WHERE visto >= ?1) AS hoje, (SELECT COUNT(*) FROM contas WHERE visto >= ?2) AS semana, (SELECT COUNT(*) FROM jogadores) AS online")
+		.bind(hoje, agora - 7 * 86400).first();
+}
+
+/// Senha nova: os outros aparelhos saem da conta.
+async function trocaSenha(db, d, agora) {
+	const j = await quem(db, d), nova = provaDe(d.nova), prova = provaDe(d.prova), c = await contaDe(db, j.id);
+	if (!c) throw new Recusa(404, "sem conta");
+	await confereSenha(db, c, prova, agora);
+	const chave = novaChave(), [sal, senha] = await guardaSenha(nova);
+	await db.batch([
+		db.prepare("UPDATE contas SET sal = ?, senha = ? WHERE login = ?").bind(sal, senha, c.login),
+		db.prepare("DELETE FROM sessoes WHERE jogador = ?").bind(j.id),
+		db.prepare("UPDATE jogadores SET chave = ? WHERE id = ?").bind(await resumo(chave), j.id),
+	]);
+	return { chave };
+}
+
+/// Sai só neste aparelho: a chave dele deixa de valer.
+async function saiConta(db, d) {
+	const j = await quem(db, d), chave = await resumo(d.chave);
+	if (!await contaDe(db, j.id)) throw new Recusa(404, "sem conta");
+	await db.batch([
+		db.prepare("DELETE FROM sessoes WHERE chave = ?").bind(chave),
+		db.prepare("UPDATE jogadores SET chave = ? WHERE id = ? AND chave = ?").bind(await resumo(novaChave()), j.id, chave),
+	]);
+	return { saiu: true };
+}
+
+/// Apaga tudo o que o servidor guarda deste jogador. Quem tem conta precisa da senha.
+async function apaga(db, d, agora) {
+	const j = await quem(db, d), c = await contaDe(db, j.id);
+	if (c) await confereSenha(db, c, provaDe(d.prova), agora);
+	await db.batch(["contas WHERE jogador", "sessoes WHERE jogador", "partidas WHERE jogador", "bilhetes WHERE jogador", "semfim WHERE jogador", "desafio WHERE jogador", "jogadores WHERE id"].map((x) => db.prepare(`DELETE FROM ${x} = ?`).bind(j.id)));
 	return { apagado: true };
 }
 
@@ -297,7 +425,14 @@ export default {
 				case "/desafio/abre": return responde(await abreDesafio(env.DB, d, agora));
 				case "/desafio/fecha": return responde(await fechaDesafio(env.DB, d, agora));
 				case "/desafio/painel": return responde(await painelDesafio(env.DB, d, agora));
-				case "/apaga": return responde(await apaga(env.DB, d));
+				case "/apaga": return responde(await apaga(env.DB, d, agora));
+				case "/conta/cria": return responde(await criaConta(env.DB, d, agora));
+				case "/conta/entra": return responde(await entraConta(env.DB, d, agora));
+				case "/conta/guarda": return responde(await guardaConta(env.DB, d, agora));
+				case "/conta/puxa": return responde(await puxaConta(env.DB, d, agora));
+				case "/conta/numeros": return responde(await numeros(env.DB, d, agora));
+				case "/conta/senha": return responde(await trocaSenha(env.DB, d, agora));
+				case "/conta/sai": return responde(await saiConta(env.DB, d));
 			}
 			throw new Recusa(404, "não existe");
 		} catch (e) {

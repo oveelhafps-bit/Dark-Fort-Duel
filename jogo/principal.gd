@@ -14,6 +14,7 @@ const Partida3D = preload("res://jogo/partida3d.gd")
 const Som = preload("res://jogo/som.gd")
 const Progresso = preload("res://jogo/progresso.gd")
 const Rede = preload("res://jogo/rede.gd")
+const Conta = preload("res://jogo/conta.gd")
 const Gravacao = preload("res://regras/gravacao.gd")
 
 const PAPEL := Color("e9dfc8")
@@ -51,6 +52,7 @@ var estado := "menu"  # menu, forja, online, missoes, modos, herois, treino, jog
 var progresso: Progresso
 var som: Som
 var rede: Rede
+var conta: Conta
 ## O que a tela Online mostra. "fase": convite, espera, pronto ou erro
 var rol := {"fase": "convite", "eu": {}, "melhores": [], "texto": ""}
 ## A partida de agora é online? "bilhete" é o recibo que o servidor deu para ela.
@@ -126,6 +128,12 @@ func _ready() -> void:
 	som.ajusta(progresso.sons)
 	rede = Rede.new()
 	add_child(rede)
+	conta = Conta.new()
+	conta.jogo = self
+	conta.trocou.connect(_abre_progresso)
+	conta.avisa.connect(func(s): _avisa(s, 4.0))
+	add_child(conta)
+	mostra_app = Conta.tem() and not Conta.Tela.ja_e_app() and (OS.has_feature("web_ios") or OS.has_feature("web_android"))
 	cena = Partida3D.new()
 	cena.mapa = D.mapa_do_duelo(numero)
 	mundo = Node2D.new()
@@ -337,7 +345,7 @@ func _mostra_aba() -> void:
 
 
 func _com_conta(mais := {}) -> Dictionary:
-	var d: Dictionary = progresso.conta.duplicate()
+	var d := {"id": progresso.conta.id, "chave": progresso.conta.chave}
 	d.merge(mais)
 	return d
 
@@ -463,6 +471,8 @@ func _cara() -> int:
 func _jeito_do_aparelho() -> void:
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
 		cena.minimo = 1
+		# Sombra do tamanho de PC pesa demais no telefone
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
 		if progresso.grafico == "auto":
 			cena.alivia(1)
 	cena.fixo = progresso.grafico != "auto"
@@ -542,6 +552,8 @@ func _notification(o_que: int) -> void:
 			estado = "pausa"
 	elif (o_que == NOTIFICATION_APPLICATION_RESUMED or o_que == NOTIFICATION_APPLICATION_FOCUS_IN) and progresso:
 		AudioServer.set_bus_mute(0, not som.ligado)
+		if conta:
+			conta.olha()
 
 
 func _process(dt: float) -> void:
@@ -1533,6 +1545,13 @@ var R_HEROI: Rect2:
 ## As opções ficam no canto, embaixo das cinzas
 var R_OPCOES: Rect2:
 	get: return Rect2(1264 + lado - 54, topo + 80, 54, 54)
+## Ensina a pôr o jogo na tela do celular; some para quem já abriu por lá
+var mostra_app := false
+var R_APP: Rect2:
+	get: return Rect2(1264 + lado - 212, topo + 144, 202, 54) if mostra_app else Rect2()
+## Entrar na conta; depois de entrar fica só o bonequinho
+var R_CONTA: Rect2:
+	get: return Rect2() if not Conta.tem() else Rect2(1264 + lado - 118, topo + 80, 54, 54) if progresso.com_login() else Rect2(1264 + lado - 212, topo + 80, 148, 54)
 var R_VOLTAR: Rect2:
 	get: return Rect2(esquerda + 16, topo + 16, 150, 54)
 
@@ -1879,7 +1898,29 @@ func _desenha_menu() -> void:
 	var rs := _aperta(R_OPCOES)
 	_vidro(rs, 27)
 	_engrenagem(rs.get_center(), 15.0, A.FOGO_CLARO)
+	if mostra_app:
+		var ra := _aperta(R_APP)
+		_vidro(ra, 27)
+		var ca := ra.position + Vector2(29, 27)
+		hud.draw_rect(Rect2(ca - Vector2(8, 13), Vector2(16, 26)), A.FOGO_CLARO, false, 2.5, true)
+		hud.draw_circle(ca + Vector2(0, 9), 1.8, A.FOGO_CLARO, true, -1, true)
+		_texto(ra.position + Vector2(52, 36), "Virar app", 27, PAPEL, f_forte)
+	if Conta.tem():
+		var rc := _aperta(R_CONTA)
+		_vidro(rc, 27)
+		var cc := rc.position + Vector2(27, 27)
+		hud.draw_circle(cc + Vector2(0, -6), 7.5, A.FOGO_CLARO, true, -1, true)
+		hud.draw_colored_polygon(PackedVector2Array(range(13).map(func(i): return cc + Vector2(cos(PI + PI * i / 12.0) * 13.0, 15.0 + sin(PI + PI * i / 12.0) * 12.0))), A.FOGO_CLARO)
+		if progresso.com_login():
+			hud.draw_circle(cc + Vector2(15, 14), 6, Color(0.05, 0.04, 0.07), true, -1, true)
+			hud.draw_circle(cc + Vector2(15, 14), 4.5, Color(0.45, 0.95, 0.45), true, -1, true)
+		else:
+			_texto(rc.position + Vector2(52, 36), "Conta", 27, PAPEL, f_forte)
 	_bolso()
+	if aviso_t > 0.0:
+		var larg := f_forte.get_string_size(aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 44
+		_vidro(Rect2(640 - larg / 2, topo + 20, larg, 48), 24, Color(A.FOGO_CLARO, 0.8), minf(aviso_t * 2.0, 1.0), Color(0.05, 0.04, 0.08, 0.95))
+		_meio(Vector2(640, topo + 53), aviso, 26, Color(PAPEL, minf(aviso_t * 2.0, 1.0)), f_forte)
 
 
 ## Retrato de quem luta por você; o toque abre a escolha.
@@ -2588,6 +2629,12 @@ func toca(p: Vector2) -> void:
 				estado = "forja"
 				_pinta("forja")
 				som.toca("toque")
+			elif R_APP.has_point(p):
+				som.toca("toque")
+				conta.ensina_app()
+			elif R_CONTA.has_point(p):
+				som.toca("toque")
+				conta.abre()
 			elif R_OPCOES.has_point(p):
 				_abre_opcoes("menu")
 			for i in 5:
@@ -2849,12 +2896,21 @@ func _solta_volume() -> void:
 		som.toca("golpe")
 
 
+## Veio outro progresso da conta: o jogo recomeça do arquivo.
+func _abre_progresso() -> void:
+	progresso = Progresso.new()
+	estado = "menu"
+	_escolhe(progresso.liberado)
+
+
 ## Apaga a evolução. A conta do Online e as opções ficam.
 func _recomeca() -> void:
 	var antes := progresso
 	DirAccess.remove_absolute(Progresso.arquivo)
 	progresso = Progresso.new()
 	progresso.conta = antes.conta
+	if progresso.com_login():
+		progresso.conta.sujo = true
 	progresso.sons = antes.sons
 	progresso.grafico = antes.grafico
 	progresso.treme = antes.treme

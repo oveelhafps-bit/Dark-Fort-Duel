@@ -19,6 +19,8 @@ const LONGE := 31.5
 var mapa := 0
 ## Cenário em grupos: [nó, nome da peça, já é a leve, tem sombra]
 var plantados := []
+## Castelo e círculos: [nó, nome da malha]
+var esculpidos := []
 var M: Dictionary
 var clima: Dictionary
 var camada := 12
@@ -345,6 +347,7 @@ func _esculpido(nome: String, p: Vector3, giro: float) -> MeshInstance3D:
 	i.rotation.y = giro
 	i.layers = 9
 	add_child(i)
+	esculpidos.append([i, nome])
 	return i
 
 
@@ -375,6 +378,8 @@ func _planta(grupos: Dictionary, mat: Material, camadas: int, sombra := true) ->
 
 ## Celular: árvores e pedras usam a malha leve, e a mata do fundo não faz sombra.
 func cenario_leve(sim: bool) -> void:
+	for x in esculpidos:
+		x[0].mesh = B3.malha(x[1] + ("_l" if sim else ""))
 	for x in plantados:
 		if x[2]:
 			if x[3]:

@@ -27,7 +27,8 @@ var treino := {}
 var builds: Array = []
 var qual_build := 0
 var vistos_build := 0
-## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar.
+## Conta do online: {"id", "chave"}. Vazia até a pessoa entrar. Com login e senha ganha também
+## "login", "versao" (a do servidor) e "sujo" (há progresso daqui que ainda não subiu).
 var conta := {}
 ## Missões do dia: a data, quanto já foi feito de cada uma e as que já pagaram
 var dia := ""
@@ -76,6 +77,10 @@ func _init() -> void:
 	var c = d.get("conta", {})
 	if c is Dictionary and c.get("id") is String and c.get("chave") is String:
 		conta = {"id": c.id, "chave": c.chave}
+		if c.get("login") is String:
+			conta.login = c.login
+			conta.versao = maxi(int(c.get("versao", 0)), 0)
+			conta.sujo = bool(c.get("sujo", true))
 	if d.get("vistos") is Array:
 		vistos = d.vistos
 	var m = d.get("missoes", {})
@@ -90,6 +95,7 @@ func _init() -> void:
 	if f is Dictionary:
 		for i in D.FORJA:
 			forja[i.id] = clampi(int(f.get(i.id, 0)), 0, D.FORJA_MAX)
+	_da_conta = JSON.stringify(para_conta())
 
 
 ## Quem vem de antes das Builds começa com as três prontas e o herói que já usava.
@@ -119,13 +125,61 @@ func _le_builds(d: Dictionary) -> void:
 	heroi = build().heroi
 
 
+## O que vai para a conta: tudo menos o que é deste aparelho.
+func para_conta() -> Dictionary:
+	return {"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
+		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}
+
+
+func com_login() -> bool:
+	return conta.has("login")
+
+
+## Já jogou alguma coisa neste aparelho?
+func tem_jogo() -> bool:
+	return liberado > 1 or cinzas > 0 or recorde > 0 or avanco(para_conta()) > 0
+
+
+## Quanto já andou, para escolher entre dois aparelhos que jogaram sem internet.
+static func avanco(d: Dictionary) -> int:
+	var soma := (maxi(int(d.get("liberado", 1)), 1) - 1) * 5000 + int(d.get("torre", 0)) * 1000 + int(d.get("recorde", 0)) * 50 + int(d.get("cinzas", 0))
+	if d.get("treino") is Dictionary:
+		for id in d.treino:
+			if d.treino[id] is Dictionary:
+				soma += int(d.treino[id].get("xp", 0))
+	if d.get("forja") is Dictionary:
+		for id in d.forja:
+			for n in clampi(int(d.forja[id]), 0, D.FORJA_MAX):
+				soma += D.forja_custo(n)
+	return soma
+
+
+## Grava no aparelho o progresso que veio da conta, com as opções daqui. Depois é só abrir outro Progresso.
+func recebe_da_conta(d: Dictionary, nova_conta: Dictionary) -> void:
+	d = d.duplicate(true)
+	d.merge({"sons": sons, "grafico": grafico, "treme": treme, "conta": nova_conta}, true)
+	var a := FileAccess.open(arquivo, FileAccess.WRITE)
+	if a != null:
+		a.store_string(JSON.stringify(d))
+		a.close()
+
+
+var _da_conta := ""
+
 func guarda() -> void:
+	if com_login():
+		# Só marca quando mudou algo que vai para a conta (mexer no volume não conta)
+		var agora := JSON.stringify(para_conta())
+		if _da_conta != "" and agora != _da_conta:
+			conta.sujo = true
+		_da_conta = agora
+	var tudo := para_conta()
+	tudo.merge({"sons": sons, "grafico": grafico, "treme": treme, "conta": conta})
 	var a := FileAccess.open(arquivo, FileAccess.WRITE)
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "sons": sons, "grafico": grafico, "treme": treme, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
-		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
+	a.store_string(JSON.stringify(tudo))
 	a.close()
 
 

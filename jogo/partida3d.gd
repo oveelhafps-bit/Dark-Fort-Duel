@@ -150,7 +150,7 @@ func traz_chefe(tipo: String) -> void:
 	if not B.RIVAIS.has(tipo) or copias.has(tipo + "_corpo"):
 		return
 	for p in B.pecas(tipo):
-		_copias(tipo + "_" + p, B.malha(tipo + "_" + p, "_l" if leveza >= 3 else ""), m_gente, 8 if p in ["coxa", "canela"] else 4, true)
+		_copias(tipo + "_" + p, B.malha(tipo + "_" + p, "_l" if leveza >= 2 else ""), m_gente, 8 if p in ["coxa", "canela"] else 4, true)
 
 
 func _copias(nome: String, malha: Mesh, mat: Material, maximo: int, sombra: bool) -> void:
@@ -403,20 +403,27 @@ func nova_chance() -> void:
 	_folgados = 0
 	_quadros = 0
 	_lentos = 0
+	_gasto = 0.0
 
-## Aparelho que não dá conta (menos de 44 quadros por segundo) perde enfeite aos poucos.
+## Aparelho que não dá conta (menos de 52 quadros por segundo) perde enfeite aos poucos.
 ## Com a economia de bateria a tela inteira anda a 30: aí o limite é outro, senão perderia efeito à toa.
 func _process(dt: float) -> void:
 	super(dt)
 	if dt > 0.25 or not visible or fixo:
 		return
 	_quadros += 1
-	# Conta quadros lentos em vez da média: um engasgo só não derruba a qualidade
+	# O celular alterna quadro de 16 e de 33 ms: vale o tempo somado, com o engasgo solto pesando pouco
+	_gasto += minf(dt, 0.05)
 	if dt > (0.036 if tela_30 else 0.0225):
 		_lentos += 1
 	if _quadros >= 75:
-		if _lentos > 50 and leveza < 3:
-			alivia(leveza + 1)
+		if _gasto > _quadros * (0.036 if tela_30 else 0.0192) and leveza < 3:
+			if minimo > 0 and leveza == 1 and not apertado:
+				# Primeiro só menos pontos no campo: ninguém nota, e os efeitos ficam
+				apertado = true
+				_resolucao()
+			else:
+				alivia(leveza + 1)
 			_folgados = 0
 			# Já tinha tentado voltar e não deu: fica neste nível até fechar o jogo
 			if subiu:
@@ -425,6 +432,7 @@ func _process(dt: float) -> void:
 			_folgados = _folgados + 1 if _lentos <= 2 else 0
 		_quadros = 0
 		_lentos = 0
+		_gasto = 0.0
 
 
 var minimo := 0
@@ -434,6 +442,8 @@ var fixo := false
 static var subiu := false
 static var piso := 0
 static var tela_30 := false
+static var apertado := false
+var _gasto := 0.0
 
 func alivia(n: int) -> void:
 	leveza = n
@@ -455,13 +465,13 @@ func alivia(n: int) -> void:
 	cenario_leve(n >= 1)
 	m_caminho.clear()
 	_refaz_torres()
-	# Aparelho fraco: personagens com menos triângulos
+	# Celular: torres e personagens com menos triângulos, que na tela pequena não se nota
 	for tipo in B.PECAS:
 		for p in B.PECAS[tipo]:
-			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 2 else "")
+			copias[tipo + "_" + p].mesh = B.malha(tipo + "_" + p, "_l" if n >= 1 else "")
 	if B.RIVAIS.has(chefe):
 		for p in B.pecas(chefe):
-			copias[chefe + "_" + p].mesh = B.malha(chefe + "_" + p, "_l" if n >= 3 else "")
+			copias[chefe + "_" + p].mesh = B.malha(chefe + "_" + p, "_l" if n >= 2 else "")
 	print("qualidade: nível ", n)
 
 
@@ -469,7 +479,7 @@ func alivia(n: int) -> void:
 func _resolucao() -> void:
 	var s: float = [1.0, 0.85, 0.65, 0.5][leveza]
 	if minimo > 0:
-		s = minf(s, [1080.0, 860.0, 680.0, 540.0][leveza] / maxf(get_window().size.y, 1.0))
+		s = minf(s, [1080.0, 700.0 if apertado else 820.0, 640.0, 540.0][leveza] / maxf(get_window().size.y, 1.0))
 	if not is_equal_approx(get_viewport().scaling_3d_scale, s):
 		get_viewport().scaling_3d_scale = s
 
@@ -868,10 +878,10 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
 			if tr != null:
-				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 2 else "")
+				torres_no[i].mesh = B.malha(qual, "_l" if leveza >= 1 else "")
 			pe.visible = tr != null and not tr.tipo in ["braseiro", "caldeirao"]
 			if pe.visible:
-				pe.mesh = B.malha("%s_peca_%d" % [tr.tipo, tr.nivel], "_l" if leveza >= 2 else "")
+				pe.mesh = B.malha("%s_peca_%d" % [tr.tipo, tr.nivel], "_l" if leveza >= 1 else "")
 				pe.rotation = Vector3(0, giro_torre[i], 0) if tr.tipo != "sino" else Vector3.ZERO
 		if tr == null:
 			var f := 0.55 + 0.25 * sin(t * 3.0)

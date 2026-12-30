@@ -42,6 +42,14 @@ try {
 	const df = await pede("/desafio/fecha", { ...b, bilhete: da.bilhete, onda: 1, mortes: 4 });
 	confere("desafio guarda", df.novo === true && df.lugar >= 1, df);
 	confere("ranking do dia", (await pede("/desafio/painel", b)).eu.onda === 1);
+	const login = "teste." + Math.random().toString(36).slice(2, 10), prova = "ab".repeat(32);
+	const ct = await pede("/conta/cria", { ...a, login, prova, progresso: { liberado: 3 } });
+	confere("cria conta", ct.codigo === 200 && ct.id === a.id, ct);
+	if (ct.codigo === 200) a.prova = prova;
+	const ce = await pede("/conta/entra", { login, prova });
+	confere("entra na conta", ce.id === a.id && ce.progresso?.liberado === 3, ce);
+	confere("senha errada", (await pede("/conta/entra", { login, prova: "cd".repeat(32) })).codigo === 403);
+	confere("guarda na conta", (await pede("/conta/guarda", { id: ce.id, chave: ce.chave, versao: 1, progresso: { liberado: 4 } })).versao === 2);
 	const p = await pede("/painel", b);
 	confere("ranking", p.melhores.some((x) => x.eu === 1) && p.eu.lugar >= 1, p);
 } finally {

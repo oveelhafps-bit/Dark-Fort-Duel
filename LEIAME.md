@@ -84,7 +84,7 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - Pente fino: `testes/macaco.gd -- C:/pasta semente [segundos]` toca ao acaso em todas as telas e cobra regras que nunca podem quebrar;
   `testes/pente.gd` fotografa todas as telas com o recorte de câmera do iPhone; `testes/custo.gd` mede quanto pesa cada quadro.
 - Testar tudo no PC: `bash testes/roda_online.sh C:/pasta` (cerca de 1 minuto).
-- Guarda só apelido sorteado, pontos e partidas. O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.
+- Guarda apelido sorteado, pontos, partidas e, para quem criar, a conta (login, prova da senha e progresso; nada de e-mail). O servidor confia no resultado que o jogo manda: há travas simples, não impede trapaça de quem entende do assunto.
 
 ## Treino, Build, reis que crescem e Guerra online
 
@@ -99,4 +99,8 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - **Opções**: engrenagem no menu e botão na pausa (`estado = "opcoes"`, `opcoes_de` diz de onde veio). Volumes em `progresso.sons`, imagem em `progresso.grafico` (auto, bonita, leve; fora do auto `cena.fixo` impede a troca sozinha), tremor em `progresso.treme`. Testar: `testes/opcoes.gd`.
 - **Fumaça e lascas**: `_fumaca`, `_poeira`, `_voa_lasca` e `_estrela` em `partida3d.gd` (material `fumaca3d.gdshader`); a quantidade cai com `leveza`. Veneno, fogo e gelo no corpo vão em `estado` (INSTANCE_CUSTOM), não na cor da cópia. Ver: `testes/impactos.gd` (golpes) e `testes/vitrine.gd` (cena fixa para antes e depois).
 - **Torres no último nível**: `_final` em `partida3d.gd` desenha a marca de cada um dos 12 caminhos (some só no nível 3 de leveza) e `_coluna` a luz de quando a torre chega lá. Ver: `testes/torres_finais.gd`; os oito monstros de perto: `testes/monstros.gd`.
+- **Contas** (login e senha, opcionais, só no navegador): `jogo/tela_conta.gd` é a janela em HTML, `jogo/conta.gd` leva e traz o progresso, tabelas `contas` e `sessoes` no servidor (caminhos `/conta/...`). A senha vira uma prova no próprio aparelho (PBKDF2) e nunca sai dele. Som, imagem e tremor não vão para a conta. Dois aparelhos ao mesmo tempo: fica o progresso que andou mais (`Progresso.avanco`). Sem e-mail não há como recuperar senha. Testar: `bash testes/roda_online.sh C:/pasta 8793 conta`; a janela só pelo navegador.
+- **Quantos jogadores**: a conta com `dono = 1` vê os números na janela da conta. Só se liga no banco: `UPDATE contas SET dono = 1 WHERE login = '...'`. Quem joga sem conta e nunca abriu o Online não aparece.
+- **Virar app**: botão no menu do celular com o passo a passo (iPhone e Android); some quando o jogo já foi aberto pelo ícone. No iPhone o app guarda tudo separado do Safari: quem quer levar o progresso precisa da conta.
+- **Peso no celular**: as malhas `_l` saem de `testes/emagrece.js` (chamado por `testes/faz_bonecos.gd`); contar com `testes/triangulos.gd`. `driver/depth_prepass` fica desligado: no Safari cada peça era desenhada duas vezes. Se faltar fôlego, `Partida3D` primeiro baixa a definição do campo e só depois corta efeitos.
 - **Testar sem incomodar**: `nice -n 19`, `--audio-driver Dummy --max-fps 60`, um teste por vez.
