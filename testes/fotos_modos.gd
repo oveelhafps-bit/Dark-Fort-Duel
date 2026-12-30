@@ -76,6 +76,8 @@ func _menus() -> void:
 	await process_frame
 	await foto("mo_herois")
 	await toca(cena.R_VOLTAR.get_center())
+	confere("voltou para a build", cena.estado == "build")
+	await toca(cena.R_VOLTAR.get_center())
 	confere("voltou", cena.estado == "menu")
 	cena._escolhe(5)
 	cena.t += 5.0
@@ -87,14 +89,20 @@ func _menus() -> void:
 	await process_frame
 	await foto("mo_modos")
 	await toca(cena._r_modo(1).get_center())
+	confere("o modo abre a preparação", cena.estado in ["build", "herois"] and cena.preparo != "")
+	await toca(cena._r_partir().get_center())
 	confere("começou a guerra", cena.estado == "jogo" and cena.duelo.modo == "guerra" and cena.duelo.campos[0].heroi_tipo == "arqueira")
 	cena._vai_menu("menu")
 	await toca(cena.R_MODOS.get_center())
 	await toca(cena._r_modo(2).get_center())
+	confere("o modo abre a preparação", cena.estado in ["build", "herois"] and cena.preparo != "")
+	await toca(cena._r_partir().get_center())
 	confere("começou o Sem Fim", cena.duelo.modo == "semfim")
 	cena._vai_menu("menu")
 	await toca(cena.R_MODOS.get_center())
 	await toca(cena._r_modo(0).get_center())
+	confere("o modo abre a preparação", cena.estado in ["build", "herois"] and cena.preparo != "")
+	await toca(cena._r_partir().get_center())
 	confere("começou o duelo", cena.duelo.modo == "duelo" and cena.duelo.mapa == cena.rival.mapa)
 	fecha()
 

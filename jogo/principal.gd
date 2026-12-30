@@ -219,6 +219,7 @@ func _hoje() -> int:
 ## "qual" é o modo: duelo, guerra (os dois castelos no mesmo campo), ou um dos de castelo só (sem rival): semfim, torre e desafio.
 func comeca(n: int, qual := "duelo") -> void:
 	online = false
+	preparo = ""
 	_escolhe(n)
 	rival = D.rival_do_duelo(numero, progresso.evolucao())
 	recibo = ""
@@ -1894,6 +1895,28 @@ const COR_HEROI := {"guardiao": Color(1.0, 0.55, 0.2), "arqueira": Color(0.55, 1
 
 ## Cinco cartas grandes: cada uma já começa o seu modo.
 const MODOS := ["duelo", "guerra", "semfim", "torre", "desafio"]
+const NOME_MODO := {"duelo": "Duelo", "guerra": "Guerra", "semfim": "Sem Fim", "torre": "Torre dos Reis"}
+## Modo já escolhido, esperando a pessoa acertar herói e build ("" = veio pela carta do herói, só para mexer)
+var preparo := ""
+
+func _prepara(modo: String) -> void:
+	preparo = modo
+	estado = "build" if progresso.tem_build() else "herois"
+	progresso.viu_build()
+	_pinta("herois")
+
+
+## O botão Lutar da preparação. Antes de ter build a tela é a dos heróis, e ele fica no alto.
+func _r_partir() -> Rect2:
+	return Rect2(440, 634, 400, 78) if estado == "build" else Rect2(916, 22, 316, 74)
+
+
+func _parte_para_a_luta(p: Vector2) -> bool:
+	if preparo == "" or not (estado == "build" or (estado == "herois" and not progresso.tem_build())) or not _r_partir().has_point(p):
+		return false
+	som.toca("onda", 0.0)
+	comeca(numero, preparo)
+	return true
 
 func _desenha_modos() -> void:
 	_desenha_pintura(0.52)
@@ -1910,7 +1933,7 @@ func _desenha_modos() -> void:
 			["modo_guerra.jpg", "Guerra", "Os dois castelos na mesma tela, tropa contra tropa", "Contra " + r_nome, Color(1.0, 0.32, 0.22)],
 			["modo_semfim.jpg", "Sem Fim", "Ondas que não acabam. Até onde você aguenta?", "Recorde: onda %d" % progresso.recorde if progresso.recorde > 0 else "Sem recorde ainda", Color(0.35, 0.95, 0.75)],
 			["modo_torre.jpg", "Torre dos Reis", "Dez reis em sequência, e a chama não volta", "Todos derrubados!" if progresso.torre >= 10 else ("Melhor: %d de 10" % progresso.torre if progresso.torre > 0 else "Ninguém caiu ainda"), Color(1.0, 0.25, 0.3)],
-			["modo_desafio.jpg", "Desafio do Dia", D.desafio_do_dia(hoje).regra.nome + ". Igual para todos, muda todo dia", "Hoje: onda %d" % feito_hoje if feito_hoje > 0 else "Ainda não jogou hoje", Color(1.0, 0.8, 0.3)]][i]
+			["modo_desafio.jpg", "Desafio do Dia", D.desafio_do_dia(hoje).regra.nome + ". Herói do dia, igual para todos", "Hoje: onda %d" % feito_hoje if feito_hoje > 0 else "Ainda não jogou hoje", Color(1.0, 0.8, 0.3)]][i]
 		var r := _r_modo(i)
 		r.position.y += 60.0 * (1.0 - _surge(i * 2))
 		r = _aperta(r)
@@ -1919,7 +1942,7 @@ func _desenha_modos() -> void:
 		_titulo(Vector2(x, r.end.y - 142), m[1], _cabe(m[1], f_titulo, 54, 212), PAPEL, f_titulo)
 		hud.draw_multiline_string(f_forte, Vector2(x - 104, r.end.y - 110), m[2], HORIZONTAL_ALIGNMENT_CENTER, 208, 23, 3, PAPEL.darkened(0.06))
 		_meio(Vector2(x, r.end.y - 20), m[3], _cabe(m[3], f_forte, 23, 208), m[4].lightened(0.35), f_forte)
-	_meio(Vector2(640, 668), "Toque num modo para jogar", 26, PAPEL.darkened(0.12), f_forte)
+	_meio(Vector2(640, 668), "Toque num modo para escolher herói e build", 26, PAPEL.darkened(0.12), f_forte)
 
 
 func _desenha_herois() -> void:
@@ -1955,6 +1978,10 @@ func _desenha_herois() -> void:
 		_barra(Rect2(b.position + Vector2(20, 44), Vector2(b.size.x - 40, 10)), 1.0 if tr[0] >= D.TREINO_MAX else tr[1] / float(D.treino_custo(tr[0])), COR_HEROI[id])
 		if progresso.falta_dom(id):
 			_sinal(_r_treinar(i))
+	if preparo != "" and not progresso.tem_build():
+		_aceso(_r_partir(), "Lutar", 46, f_titulo)
+		_meio(Vector2(640, 702), "A build completa abre depois do Duelo %s" % _romano(D.BUILD_DUELO), 23, PAPEL.darkened(0.15), f_forte)
+		return
 	_meio(Vector2(640, 702), "Nos duelos online quem luta é sempre o Guardião", 23, PAPEL.darkened(0.15), f_forte)
 
 
@@ -1975,7 +2002,7 @@ func _desenha_build() -> void:
 	_desenha_pintura(0.52)
 	_desenha_brasas()
 	_volta_topo()
-	_titulo(Vector2(640, 88), "Sua build", 72, A.FOGO_CLARO, f_titulo)
+	_titulo(Vector2(640, 88), NOME_MODO.get(preparo, "Sua build"), 72, A.FOGO_CLARO, f_titulo)
 	for i in 3:
 		var sou: bool = progresso.qual_build == i
 		var rb := _aperta(_r_build(i))
@@ -2011,7 +2038,10 @@ func _desenha_build() -> void:
 		_meio(Vector2(x, r.end.y - 16), "Toque para trocar", 23, A.FOGO_CLARO, f_forte)
 	if progresso.falta_dom(b.heroi):
 		_sinal(_r_parte(0))
-	_meio(Vector2(640, 668), "Os reis ficam mais fortes conforme você evolui. No Online, todos lutam sem build", 25, PAPEL.darkened(0.12), f_forte)
+	if preparo != "":
+		_aceso(_r_partir(), "Lutar", 50, f_titulo)
+		return
+	_meio(Vector2(640, 668), "Vale em todos os modos, menos no Online e no Desafio do Dia", 25, PAPEL.darkened(0.12), f_forte)
 
 
 func _desenha_armas() -> void:
@@ -2495,6 +2525,10 @@ func _volta() -> void:
 		estado = "jogo"
 	elif estado == "herois" and progresso.tem_build():
 		estado = "build"
+	elif preparo != "" and estado in ["herois", "build"]:
+		preparo = ""
+		estado = "modos"
+		_pinta("guerra")
 	elif estado in ["forja", "online", "missoes", "modos", "herois", "build"]:
 		_escolhe(numero)
 		estado = "menu"
@@ -2523,9 +2557,7 @@ func toca(p: Vector2) -> void:
 				_pinta("guerra")
 				som.toca("toque")
 			elif R_HEROI.has_point(p):
-				estado = "build" if progresso.tem_build() else "herois"
-				progresso.viu_build()
-				_pinta("herois")
+				_prepara("")
 				som.toca("toque")
 			elif R_ONLINE.has_point(p):
 				som.toca("toque")
@@ -2552,13 +2584,20 @@ func toca(p: Vector2) -> void:
 				_volta()
 			for i in MODOS.size():
 				if _r_modo(i).has_point(p):
-					som.toca("onda", 0.0)
-					comeca(numero, MODOS[i])
+					if MODOS[i] == "desafio":  # nele o herói é o do dia, igual para todos
+						som.toca("onda", 0.0)
+						comeca(numero, MODOS[i])
+					else:
+						som.toca("toque")
+						_prepara(MODOS[i])
 					break
 		"herois":
+			if _parte_para_a_luta(p):
+				return
 			if R_VOLTAR.has_point(p):
 				som.toca("toque")
 				_volta()
+				return
 			for i in 3:
 				if _r_treinar(i).has_point(p) and progresso.tem_heroi(D.ORDEM_HEROIS[i]):
 					aluno = D.ORDEM_HEROIS[i]
@@ -2569,9 +2608,12 @@ func toca(p: Vector2) -> void:
 				if _r_heroi(i).has_point(p):
 					som.toca("forja" if progresso.escolhe_heroi(D.ORDEM_HEROIS[i]) else "nao")
 		"build":
+			if _parte_para_a_luta(p):
+				return
 			if R_VOLTAR.has_point(p):
 				som.toca("toque")
 				_volta()
+				return
 			for i in 3:
 				if _r_build(i).has_point(p):
 					som.toca("forja")
