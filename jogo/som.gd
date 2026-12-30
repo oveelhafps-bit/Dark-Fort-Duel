@@ -12,7 +12,14 @@ var _sons := {}
 var _vozes: Array[AudioStreamPlayer] = []
 var _vez := 0
 var _ultimo := {}
+## A que está tocando agora; a outra fica parada
 var _musica: AudioStreamPlayer
+var _musicas := {}
+var _voz: AudioStreamPlayer
+## Fala marcada para daqui a pouco: [nome, segundos que faltam]
+var _vem := []
+const MUSICA := {"musica_menu": -3.0, "musica_batalha": -7.0}
+const MUDO := -50.0
 var _t := 0.0
 
 
@@ -24,14 +31,50 @@ func _ready() -> void:
 		var v := AudioStreamPlayer.new()
 		add_child(v)
 		_vozes.append(v)
-	_musica = AudioStreamPlayer.new()
-	_musica.stream = _sons.get("musica")
-	_musica.volume_db = -14.0
-	add_child(_musica)
+	for n in ["musica_menu", "musica_batalha"]:
+		var m := AudioStreamPlayer.new()
+		m.stream = _sons[n]
+		m.volume_db = MUDO
+		add_child(m)
+		_musicas[n] = m
+	_musica = _musicas.musica_menu
+	_voz = AudioStreamPlayer.new()
+	add_child(_voz)
+	# No navegador cada som é preparado na primeira vez que toca: faz isso já, para não travar a luta
+	if OS.has_feature("web"):
+		for n in _sons:
+			AudioServer.register_stream_as_sample(_sons[n])
 
 
 func _process(dt: float) -> void:
 	_t += dt
+	if not _vem.is_empty():
+		_vem[1] -= dt
+		if _vem[1] <= 0.0:
+			_voz.stream = _sons[_vem[0]]
+			_voz.volume_db = 0.0
+			_voz.play()
+			_vem = []
+	for n in _musicas:
+		var m: AudioStreamPlayer = _musicas[n]
+		# Uma música some enquanto a outra entra; as duas abaixam para o narrador falar
+		var alvo: float = MUDO if m != _musica else MUSICA[n] - (7.0 if _voz.playing else 0.0)
+		m.volume_db = move_toward(m.volume_db, alvo, dt * (32.0 if m == _musica else 22.0))
+		if m != _musica and m.playing and m.volume_db <= MUDO:
+			m.stop()
+
+
+## O narrador. "espera" deixa o estrondo passar antes; fala nova só corta a velha se for mais importante.
+func fala(nome: String, espera := 0.0, manda := false) -> void:
+	if not ligado or not _sons.has("voz_" + nome) or ((_voz.playing or not _vem.is_empty()) and not manda):
+		return
+	_voz.stop()
+	_vem = ["voz_" + nome, espera]
+
+
+func cala() -> void:
+	_vem = []
+	_voz.stop()
 
 
 func liga(sim: bool) -> void:
@@ -41,10 +84,15 @@ func liga(sim: bool) -> void:
 		_musica.play()
 
 
-## Música baixa no menu e mais presente na partida.
+## Uma música para o menu e outra para a luta.
 func clima(em_jogo: bool) -> void:
-	var alvo := -11.0 if em_jogo else -15.0
-	_musica.volume_db = move_toward(_musica.volume_db, alvo, 0.1)
+	var qual: AudioStreamPlayer = _musicas["musica_batalha" if em_jogo else "musica_menu"]
+	if qual == _musica:
+		return
+	_musica = qual
+	if ligado and not qual.playing:
+		qual.volume_db = -30.0
+		qual.play()
 
 
 func toca(nome: String, muda_tom := 0.06) -> void:

@@ -246,6 +246,7 @@ func comeca(n: int, qual := "duelo") -> void:
 	estado = "jogo"
 	_enche_fila()
 	_limpa()
+	som.fala("comeca", 0.8)
 	cena.tamanho = duelo.campos[0].regra.get("grande", 1.0)
 	dadas.clear()
 	cena.traz_chefe(_proximo_chefe())  # carrega já, para não engasgar na hora da luta
@@ -413,6 +414,7 @@ func _procura_rival() -> void:
 			duelo.campos[1].poe_heroi(D.ORDEM_HEROIS[clampi(int(g.forja.get("quem", 0)), 0, 2)])
 	estado = "jogo"
 	_limpa()
+	som.fala("comeca", 0.8)
 	som.toca("onda", 0.0)
 	_avisa("Nenhum jogador gravado por perto: rival do computador, não vale pontos" if lista.is_empty() else "%s, %d pontos. Construa uma torre!" % [rival.nome, rival.pontos], 5.0)
 
@@ -497,6 +499,8 @@ func _limpa() -> void:
 	ferida = 0.0
 	cena.limpa()
 	cena.nova_chance()
+	dadas.erase("voz_perigo")
+	som.cala()
 	aviso = ""
 	aviso_t = 0.0
 	entrada = {}
@@ -560,7 +564,7 @@ func _process(dt: float) -> void:
 	for x in numeros:
 		x.t += dt
 	numeros = numeros.filter(func(x): return x.t < 0.9)
-	som.clima(estado in ["jogo", "escolha"])
+	som.clima(estado in ["jogo", "escolha", "pausa"])
 	for k in recuos.keys():
 		recuos[k] = maxf(recuos[k] - dt * 3.5, 0.0)
 	for e in efeitos:
@@ -629,6 +633,8 @@ func _acaba() -> void:
 	licao = progresso.treina(duelo.campos[0].heroi_tipo, D.treino_premio(mini(duelo.onda, 40), duelo.vencedor == 0)) if progresso.tem_heroi(duelo.campos[0].heroi_tipo) else {}
 	missoes_fim = progresso.conta_missoes(duelo)
 	som.toca("vitoria" if duelo.vencedor == 0 or ganho.get("recorde", false) else "derrota", 0.0)
+	if duelo.vencedor == 0 or not ganho.get("recorde", false):
+		som.fala("vitoria" if duelo.vencedor == 0 else "derrota", 1.3, true)
 	menu_lugar = -1
 	mirando = false
 
@@ -800,6 +806,9 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 		return ev.e in ["invasao", "onda"]
 	match ev.e:
 		"chegou":
+			if duelo.campos[0].chama <= 6 and duelo.campos[0].chama > 0 and not dadas.has("voz_perigo"):
+				dadas["voz_perigo"] = true
+				som.fala("perigo", 0.5)
 			# Olhando o rival: avisa em vermelho, mas quem decide voltar é o jogador
 			if vendo == 1:
 				ferida = 1.0
@@ -814,6 +823,7 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				entrada = {"tipo": ev.tipo, "t": ENTRADA_DURA}
 				aviso_t = 0.0
 				som.toca("rei", 0.0)
+				som.fala(ev.tipo, 0.9, true)
 				tremor = 8.0
 				if vendo == 0:
 					_efeito("queda", ev.p, 1.4, {"raio": 2.8, "cor": Partida3D.COR_RIVAL[ev.tipo]})

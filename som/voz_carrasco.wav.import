@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c5k783800d4cv"
-path="res://.godot/imported/musica.wav-2c16a3b99eab1dae7bb62783b5f17ad6.sample"
+uid="uid://cjrmfuvyxvnpq"
+path="res://.godot/imported/voz_carrasco.wav-47b735ac88ce393f8711818117405653.sample"
 
 [deps]
 
-source_file="res://som/musica.wav"
-dest_files=["res://.godot/imported/musica.wav-2c16a3b99eab1dae7bb62783b5f17ad6.sample"]
+source_file="res://som/voz_carrasco.wav"
+dest_files=["res://.godot/imported/voz_carrasco.wav-47b735ac88ce393f8711818117405653.sample"]
 
 [params]
 

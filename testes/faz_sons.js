@@ -90,7 +90,7 @@ mel.forEach(([em, n, d]) => { sino(b, em * T, nota(n) / 2, .16, .5); tom(b, (32 
 eco(b, T * .75, .3, 3);
 const fim = Math.round(dur * R);
 for (let i = fim; i < b.length; i++) b[i - fim] += b[i]; // a cauda entra no começo: não dá para ouvir a emenda
-grava('musica', b.slice(0, fim), .7, true);
+// Desde 30/12 as músicas são as de testes/faz_musica.py; esta ficou só de lembrança.
 for (const f of fs.readdirSync(PASTA).filter(f => f.endsWith('.wav'))) console.log(f, (fs.statSync(path.join(PASTA, f)).size / 1024 | 0) + ' KB');
 
 // Obelisco, Caldeirão, Inchado, Dragão, golpes dos rivais e Bruxa
