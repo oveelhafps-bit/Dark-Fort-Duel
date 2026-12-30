@@ -133,7 +133,7 @@ void fragment() {
 			float tom = dot(cor, vec3(0.35, 0.5, 0.15));
 			float tomado = estado.a * (1.0 - smoothstep(0.05, 1.35, altura + (extra.y - 0.5) * 0.7));
 			float beira = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 2.2);
-			cor = mix(cor, estado.rgb * (0.25 + 1.5 * tom), tomado * 0.62);
+			cor = mix(cor, estado.rgb * (0.25 + 1.5 * tom), tomado * 0.46);
 			EMISSION += estado.rgb * (beira * 0.42 * estado.a + tomado * 0.05);
 		}
 	}

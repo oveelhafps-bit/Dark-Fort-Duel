@@ -94,7 +94,14 @@ func _ready() -> void:
 	var ml := StandardMaterial3D.new()
 	ml.vertex_color_use_as_albedo = true
 	ml.roughness = 0.9
-	_copias("lasca", _malha_lasca(), ml, 80, false)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.24
+	cm.radial_segments = 12
+	cm.rings = 0
+	_copias("moeda", cm, ml, 90, false)
+	_copias("lasca", _malha_lasca(), ml, 160, false)
 	var ms := ShaderMaterial.new()
 	ms.shader = load("res://jogo/sombra3d.gdshader")
 	ms.render_priority = -1
@@ -331,6 +338,7 @@ func _desenha_fumo(dt: float) -> void:
 	var longe := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, 0.01, 0))
 	_poe("fumo", longe, Color(0, 0, 0, 0))
 	_poe("lasca", longe)
+	_poe("moeda", longe)
 	_poe("estrela", longe, Color(0, 0, 0, 0))
 
 
@@ -507,6 +515,7 @@ func limpa() -> void:
 	gelada.clear()
 	cacos.clear()
 	marcas.clear()
+	coluna.clear()
 	fumos.clear()
 	lascas.clear()
 	pisadas.clear()
@@ -854,6 +863,7 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			torres_no[i].material_override = m_torre
 			pe.material_override = m_peca
 			if tr != null and tr.caminho >= 0:
+				coluna[i] = 1.0 if nasce[i] < 1.0 or t > 0.5 else 0.0
 				var par := _pedra_do_caminho(tr.tipo, tr.caminho)
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
@@ -893,10 +903,9 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			var cc: Color = COR_CAMINHO[tr.tipo][tr.caminho]
 			_anel(p + Vector3(0, 0.03, 0), 1.02, Color(cc, 0.95 + 0.25 * sin(t * 2.5 + i)))
 			_poca(p, 1.5, Color(cc, 0.22))
-			for k in (3 if tr.caminho == 0 else 1):
-				var a: float = t * 1.5 + i + TAU * k / 3.0
-				var alto := _boca(tr.tipo, 2) * 0.62 + 0.15 * sin(t * 2.0 + k)
-				_mancha(p + Vector3(cos(a) * 0.95, alto, sin(a) * 0.95), 0.17 if tr.caminho == 0 else 0.28, Color(cc, 1.5))
+			if leveza < 3:
+				_final(tr, i, p, recuo, dt)
+			_coluna(i, p, cc, dt)
 		match tr.tipo:
 			"braseiro":
 				if not apagada:
@@ -951,6 +960,146 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		else:
 			_mancha(p + Vector3(0, 1.0, 0.3), 1.0, Color(0.45, 0.2, 1.0, 0.8))
 			_anel(p, 0.75 + 0.08 * sin(t * 8.0), Color(0.6, 0.3, 1.0, 1.3))
+
+
+## Quanto falta da coluna de luz de cada torre que acabou de chegar ao último nível (1 a 0)
+var coluna := {}
+
+func _coluna(i: int, p: Vector3, cor: Color, dt: float) -> void:
+	var q: float = coluna.get(i, 0.0)
+	if q <= 0.0:
+		return
+	if q >= 1.0:
+		_solta(p + Vector3(0, 1.0, 0), 26, Color(cor, 2.0), 3.4, 4.6, 7.0, 0.11, 1.0)
+		_estrela(p + Vector3(0, 1.5, 0), 1.8, Color(cor.lightened(0.3), 2.0))
+		_poeira(p, 9, 0.45, 1.1, 3.0)
+	coluna[i] = q - dt * 0.9
+	var abre := 1.0 - q
+	_risco(p, p + Vector3(0, 6.5, 0), 1.7 * q, Color(cor, 0.8 * q))
+	_risco(p, p + Vector3(0, 6.5, 0), 0.5 * q, Color(cor.lightened(0.6), 1.8 * q))
+	for k in 2:
+		_anel(p + Vector3(0, 0.05 + k * 1.4 * abre, 0), (1.0 + 1.6 * abre) * (1.0 - 0.3 * k), Color(cor, 2.0 * q))
+
+
+## A marca de cada caminho do último nível: dá para saber de longe qual torre é.
+func _final(tr, i: int, p: Vector3, recuo: float, dt: float) -> void:
+	var cor: Color = COR_CAMINHO[tr.tipo][tr.caminho]
+	var topo := _boca(tr.tipo, 2)
+	match "%s%d" % [tr.tipo, tr.caminho]:
+		"arqueiros0":
+			# Chuva: flechas em chamas esperam em volta, de ponta para cima
+			for k in 5:
+				var a := t * 0.9 + i + TAU * k / 5.0
+				var b := p + Vector3(cos(a) * 0.98, topo * 0.72 + 0.10 * sin(t * 2.4 + k * 1.7), sin(a) * 0.98)
+				_rastro(b - Vector3(0, 0.42, 0), b, 0.09, Color(1.0, 0.70, 0.35, 1.7))
+				_chama3(b - Vector3(0, 0.06, 0), 0.20 + 0.10 * recuo)
+		"arqueiros1":
+			# Águia: uma ave de luz dá voltas por cima da torre
+			var a := t * 1.5 + i
+			var c := p + Vector3(cos(a) * 0.85, topo + 0.95 + 0.12 * sin(t * 2.0), sin(a) * 0.85)
+			var frente := Vector3(-sin(a), 0, cos(a))
+			var lado := Vector3(cos(a), 0, sin(a))
+			var bate := sin(t * 7.0) * 0.26
+			_rastro(c - frente * 0.62, c + frente * 0.40, 0.24, Color(cor, 1.9))
+			for s in [-1.0, 1.0]:
+				var meio: Vector3 = c + lado * s * 0.42 + Vector3(0, 0.12 + bate * 0.5, 0)
+				_rastro(meio + lado * s * 0.62 - frente * 0.34 + Vector3(0, bate - 0.06, 0), meio, 0.24, Color(cor, 1.7))
+				_rastro(meio, c, 0.26, Color(cor, 1.7))
+			_mancha(c, 0.42, Color(cor, 0.55))
+		"braseiro0":
+			# Inferno: a chama vira um redemoinho alto
+			for k in 5:
+				var v := k / 5.0
+				var a := t * 5.0 + k * 1.5
+				_chama3(p + Vector3(cos(a) * 0.20 * (1.0 + v), topo + 0.15 + v * 1.35, sin(a) * 0.20 * (1.0 + v)), 0.62 - 0.30 * v + recuo * 0.15)
+			if randf() < dt * 3.0:
+				_fumaca(p + Vector3(0, topo + 1.7, 0), 1, Color(CINZA, 0.45), 0.26, 1.3, 0.1, 1.5, 0.35, 1.6)
+		"braseiro1":
+			# Brasas: roda de fogo no chão e carvões que pulam
+			for k in 8:
+				var a := TAU * k / 8.0 + t * 0.5
+				_chama3(p + Vector3(cos(a), 0.02, sin(a)) * Vector3(1.05, 1.0, 1.05), 0.24 + 0.07 * sin(t * 6.0 + k * 2.0))
+			if randf() < dt * 3.5:
+				_voa_lasca(p + Vector3(0, topo + 0.1, 0), 1, Color(3.0, 0.9, 0.2), 1.3, 2.4, 0.055, 1.0)
+		"sino0":
+			# Fúnebre: três almas sobem em espiral
+			for k in 3:
+				var v := fmod(t * 0.32 + k / 3.0 + i * 0.17, 1.0)
+				var a := v * 7.0 + k * 2.1
+				var b := p + Vector3(cos(a) * 0.9, 0.3 + v * (topo + 1.0), sin(a) * 0.9)
+				var a0 := a - 0.75
+				var b0 := p + Vector3(cos(a0) * 0.9, 0.3 + (v - 0.107) * (topo + 1.0), sin(a0) * 0.9)
+				var luz := sin(v * PI)
+				_rastro(b0, b, 0.24, Color(cor, 1.5 * luz))
+				_mancha(b, 0.26, Color(cor.lightened(0.45), 1.6 * luz))
+		"sino1":
+			# Silêncio: coroa de cristais de gelo parada no ar
+			for k in 7:
+				var a := t * 0.45 + TAU * k / 7.0
+				var b := p + Vector3(cos(a) * 0.95, topo * 0.88 + 0.06 * sin(t * 1.6 + k), sin(a) * 0.95)
+				_poe("lasca", Transform3D((Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.25)).scaled(Vector3(0.15, 0.42 + 0.12 * recuo, 0.15)), b), CRISTAL * 1.25)
+				_mancha(b, 0.20, Color(cor, 0.75))
+			_anel(p + Vector3(0, topo * 0.88, 0), 0.95, Color(cor, 0.65 + recuo))
+		"balista0":
+			# Lança: a energia corre pelo trilho e se junta na ponta
+			var d := Vector3(sin(giro_torre[i]), 0, cos(giro_torre[i]))
+			var b := p + Vector3(0, topo, 0)
+			_risco(b - d * 0.5, b + d * 1.0, 0.16 + 0.10 * recuo, Color(cor, 1.5))
+			for k in 3:
+				var v := fmod(t * 1.3 + k / 3.0, 1.0)
+				_mancha(b + d * (-0.5 + 1.5 * v), 0.13 + 0.10 * v, Color(cor.lightened(0.3), 1.6 * v))
+			_mancha(b + d * 1.0, 0.34 + 0.05 * sin(t * 9.0), Color(cor, 1.3))
+		"balista1":
+			# Matadora: mira vermelha no chão, na direção de quem ela caça
+			var d := Vector3(sin(giro_torre[i]), 0, cos(giro_torre[i]))
+			var b := p + Vector3(0, topo, 0)
+			var fim := p + d * 2.5 + Vector3(0, 0.05, 0)
+			_risco(b + d * 0.6, fim, 0.06, Color(cor, 1.5 + 0.4 * sin(t * 6.0)))
+			_anel(fim, 0.26 + 0.05 * sin(t * 4.0), Color(cor, 1.8))
+			_anel(fim, 0.11, Color(cor, 1.8))
+			_mancha(b + d * 0.7, 0.36 + 0.5 * recuo, Color(cor, 1.2))
+		"obelisco0":
+			# Tempestade: nuvem própria, com raios que descem para o cristal
+			var nuvem := p + Vector3(0, topo + 1.25, 0)
+			for k in 5:
+				var a := k * 1.256 + t * 0.35
+				var b := nuvem + Vector3(cos(a) * 0.48, 0.07 * sin(t * 1.3 + k * 2.0), sin(a) * 0.30)
+				_poe("fumo", Transform3D((camera.basis * Basis(Vector3.BACK, sin(t * 0.3 + k))).scaled(Vector3.ONE * (0.98 + 0.10 * sin(k * 2.3))), b), Color(0.24, 0.30, 0.46, 0.68), Color(0.18, 0.0, fmod(k * 0.237 + i * 0.11, 1.0)))
+			if fmod(t * 1.7 + i * 0.37, 1.0) < 0.24 or recuo > 0.3:
+				var ant := nuvem
+				var vez := int(t * 16.0)
+				for s in range(1, 5):
+					var pt := nuvem.lerp(p + Vector3(0, topo, 0), s / 4.0) + (Vector3(sin(s * 9.1 + vez * 3.7), 0, cos(s * 5.3 + vez * 2.9)) * 0.16 if s < 4 else Vector3.ZERO)
+					_risco(ant, pt, 0.10, Color(0.75, 0.90, 1.0, 2.2))
+					ant = pt
+				_mancha(nuvem, 0.95, Color(0.4, 0.65, 1.0, 0.6))
+		"obelisco1":
+			# Fulminante: feixe até o céu e dois aros cruzados girando
+			var b := p + Vector3(0, topo, 0)
+			_risco(b, b + Vector3(0, 5.0, 0), 0.26 + 0.6 * recuo, Color(0.55, 0.75, 1.0, 0.55 + 0.12 * sin(t * 8.0) + recuo))
+			_risco(b, b + Vector3(0, 5.0, 0), 0.07, Color(1.0, 1.0, 1.0, 1.2))
+			for k in 10:
+				var a := TAU * k / 10.0 + t * 2.0
+				for s in [-1.0, 1.0]:
+					_mancha(b + Vector3(cos(a) * 0.72, sin(a) * 0.36 * s, sin(a) * 0.62), 0.12, Color(cor, 1.3))
+		"caldeirao0":
+			# Praga: o caldo transborda, escorre e vira névoa no chão
+			for k in 6:
+				var a := TAU * k / 6.0 + i
+				var v := fmod(t * 0.6 + k * 0.37, 1.0)
+				var b := p + Vector3(cos(a) * 0.66, topo * (1.0 - v * v), sin(a) * 0.66)
+				_rastro(b + Vector3(0, 0.30, 0), b, 0.13, Color(cor, 1.6))
+			if randf() < dt * 3.0:
+				var a := randf() * TAU
+				_fumaca(p + Vector3(cos(a), 0.2, sin(a)) * Vector3(0.9, 1, 0.9), 1, Color(0.24, 0.55, 0.12, 0.42), 0.30, 1.8, 0.4, 0.12)
+		"caldeirao1":
+			# Ouro Podre: moedas girando em volta
+			for k in 7:
+				var a := t * 1.1 + TAU * k / 7.0
+				var b := p + Vector3(cos(a) * 0.92, topo * 0.95 + 0.20 * sin(t * 1.8 + k * 1.9), sin(a) * 0.92)
+				_poe("moeda", Transform3D((Basis(Vector3.UP, t * 4.0 + k) * Basis(Vector3.RIGHT, PI / 2.0)).scaled(Vector3.ONE * 0.145), b), Color(1.25, 0.88, 0.26))
+				if fmod(t * 0.8 + k * 0.31, 1.0) < 0.12:
+					_mancha(b, 0.30, Color(1.0, 0.9, 0.5, 1.8))
 
 
 func _vira(id: int, de: Vector2, para: Vector2, dt: float) -> float:
@@ -1329,6 +1478,10 @@ func _efeito3(ef: Dictionary, c) -> void:
 						_mancha(b, 0.22, cor)
 					if k > 0.7 and not ef.has("bateu"):
 						_solta(ate, 4, Color(cor, 1.7), 1.7, 1.5, 9.0, 0.06, 0.35)
+						if cam >= 0:
+							_estrela(ate, 0.5 if cam == 0 else 0.9, Color(cor, 1.7))
+						if cam == 0:
+							_fumaca(ate - Vector3(0, 0.2, 0), 2, Color(CINZA, 0.45), 0.20, 0.6, 0.5, 0.6, 0.9)
 				if k > 0.7:
 					ef.bateu = true
 			elif cam == 0:
@@ -1338,6 +1491,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 				if _acertou(ef, ate):
 					for s in 5:
 						_solta(de.lerp(ate, 0.3 + s * 0.17), 4, Color(0.5, 0.8, 1.0, 1.9), 1.8, 1.8, 7.0, 0.07, 0.5)
+						_poeira(de.lerp(ate, 0.3 + s * 0.17), 1, 0.3, 0.7, 0.6)
+					_estrela(ate, 1.2, Color(0.7, 0.9, 1.0, 1.8))
 				var some := 1.0 - k
 				_risco(de, ate, 0.75 * some + 0.05, Color(0.25, 0.6, 1.0, 1.6 * some))
 				_risco(de, ate, 0.20 * some + 0.03, Color(1.0, 1.0, 1.0, 2.4 * some))
@@ -1389,6 +1544,11 @@ func _efeito3(ef: Dictionary, c) -> void:
 			var r: float = D.TORRES.sino.alcance[tr.nivel if tr != null else 0] / 50.0
 			var cam: int = ef.get("caminho", -1)
 			var cor := Color(0.62, 0.42, 1.0) if cam < 0 else COR_CAMINHO.sino[cam] as Color
+			if cam >= 0 and _acertou(ef, lugar3(ef.de)):
+				if cam == 0:
+					_fumaca(lugar3(ef.de, 0.3), 9, Color(0.30, 0.12, 0.42, 0.5), 0.40, 1.1, r * 1.5, 0.3)
+				else:
+					_voa_lasca(lugar3(ef.de, 0.8), 9, CRISTAL, r * 1.3, 3.0, 0.08, 1.0)
 			for q in (2 if cam < 0 else 4):
 				_anel(lugar3(ef.de), r * k * (1.0 - 0.2 * q), Color(cor, (1.3 - 0.3 * q) * (1.0 - k)))
 			_poca(lugar3(ef.de), r * sqrt(k), Color(cor, 0.35 * (1.0 - k)))
@@ -1451,6 +1611,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 					_solta(p + Vector3(0, 0.2, 0), 11, Color(cv, 1.7), 2.2, 3.0, 9.0, 0.11, 0.7)
 					_marca(ef.p, D.TORRES.caldeirao.raio / 50.0 * 1.1, 2.4, Color(cv, 0.5), true)
 					_fumaca(p + Vector3(0, 0.25, 0), 5, Color(0.62, 0.46, 0.12, 0.55) if podre else Color(0.22, 0.50, 0.12, 0.55), 0.34, 1.2, 1.0, 0.7)
+					if podre:
+						_voa_lasca(p + Vector3(0, 0.3, 0), 6, Color(1.5, 1.05, 0.3), 1.8, 3.6, 0.07, 1.0)
 				_poca(p, D.TORRES.caldeirao.raio / 50.0 * 1.5 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				_anel(p, D.TORRES.caldeirao.raio / 50.0 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				for i in 7:
