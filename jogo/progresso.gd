@@ -11,7 +11,10 @@ var liberado := 1
 var cinzas := 0
 var forja := {}
 var vitorias := 0
-var som := true
+## Opções: volumes de 0 a 1, qualidade da imagem (auto, bonita, leve) e se a tela treme
+var sons := {"musica": 1.0, "efeitos": 1.0, "voz": 1.0}
+var grafico := "auto"
+var treme := true
 ## Quem luta por você, e a onda mais longe do modo Sem Fim
 var heroi := "guardiao"
 var recorde := 0
@@ -48,7 +51,12 @@ func _init() -> void:
 	liberado = maxi(int(d.get("liberado", 1)), 1)
 	cinzas = maxi(int(d.get("cinzas", 0)), 0)
 	vitorias = maxi(int(d.get("vitorias", 0)), 0)
-	som = bool(d.get("som", true))
+	var s = d.get("sons", {})
+	for k in sons:
+		# Quem tinha desligado o som antes de existir Opções continua sem som
+		sons[k] = clampf(float(s.get(k, 1.0 if bool(d.get("som", true)) else 0.0)) if s is Dictionary else 1.0, 0.0, 1.0)
+	grafico = str(d.get("grafico", "auto")) if str(d.get("grafico", "auto")) in ["auto", "bonita", "leve"] else "auto"
+	treme = bool(d.get("treme", true))
 	recorde = maxi(int(d.get("recorde", 0)), 0)
 	torre = clampi(int(d.get("torre", 0)), 0, D.RIVAIS_EM_CAMPO.size())
 	var de = d.get("desafio", {})
@@ -116,7 +124,7 @@ func guarda() -> void:
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
 		return
-	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "som": som, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
+	a.store_string(JSON.stringify({"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "sons": sons, "grafico": grafico, "treme": treme, "conta": conta, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}))
 	a.close()
 

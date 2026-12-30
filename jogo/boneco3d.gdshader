@@ -29,6 +29,12 @@ uniform float vento = 0.0;
 // Ouro Podre: o caldo verde que brilha vira ouro
 uniform float dourado = 0.0;
 varying float cima_local;
+// Veneno, fogo, gelo: a cor sobe dos pés e acende a beirada; o desenho do boneco continua aparecendo.
+// COLOR.a da cópia = 1 sem nada; abaixo disso, quanto do corpo está tomado (a cor vem em COLOR.rgb da cópia).
+varying float altura;
+
+varying vec4 estado;
+uniform float gente = 0.0;
 
 varying vec3 local;
 varying vec4 extra;
@@ -36,6 +42,14 @@ varying vec3 tinta;
 
 void vertex() {
 	extra = CUSTOM0;
+	altura = 0.0;
+	estado = vec4(0.0);
+
+	if (gente > 0.0) {
+		estado = vec4(INSTANCE_CUSTOM.rgb, INSTANCE_CUSTOM.a);
+		// Altura do ponto no corpo inteiro, para o volume e para o estado subir dos pés
+		altura = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	}
 	extra.x = extra.x * 2.0 - 1.0;
 	VERTEX = balanca(VERTEX, UV2.x, MODEL_MATRIX[3].xyz, TIME);
 	if (vento > 0.0) {
@@ -110,6 +124,18 @@ void fragment() {
 		vec3 cima = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
 		EMISSION += contorno * r * forca_contorno * (0.35 + 0.65 * clamp(cima.y + 0.35, 0.0, 1.0)) * (0.10 + cor) * mix(0.15, 1.0, ao);
 		BACKLIGHT = cor * 0.35 * (1.0 - metal);
+	}
+	if (gente > 0.0) {
+		// Volume pintado: pés mais escuros, cabeça e ombros mais claros. De longe o corpo se lê de uma vez
+		float sobe = smoothstep(0.0, 2.1, altura);
+		cor *= mix(vec3(0.52, 0.48, 0.60), vec3(1.16, 1.12, 1.06), sobe);
+		if (estado.a > 0.0) {
+			float tom = dot(cor, vec3(0.35, 0.5, 0.15));
+			float tomado = estado.a * (1.0 - smoothstep(0.05, 1.35, altura + (extra.y - 0.5) * 0.7));
+			float beira = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 2.2);
+			cor = mix(cor, estado.rgb * (0.25 + 1.5 * tom), tomado * 0.62);
+			EMISSION += estado.rgb * (beira * 0.42 * estado.a + tomado * 0.05);
+		}
 	}
 	if (camada >= 9) {
 		vec3 brasa = pow(COLOR.rgb, vec3(2.2));

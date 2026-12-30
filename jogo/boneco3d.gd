@@ -193,12 +193,27 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 			outro = (-1.15 * sobe + 1.35 * desce) * fica - treme
 			inclina += (-0.20 * sobe + 0.48 * desce) * fica
 			quica += (0.10 * sobe - 0.10 * desce) * fica * (2.0 if tipo == "irmas" else 1.0)
-	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira + inclina, 0.10 * s * anda - torce, 0.045 * s * anda), Vector3(0, quica, 0))
+	# Peso: o corpo passa por cima do pé que está no chão, amassa ao pisar e estica ao subir
+	var parado := 1.0 - anda
+	var pesa: float = {"cavaleiro": 1.35, "inchado": 1.6, "coveiro": 1.2, "bruxa": 0.7}.get(tipo, 1.0) if not RIVAIS.has(tipo) else 1.25
+	var lado := (0.028 * s * anda + 0.012 * sin(t * 0.9 + x.origin.z) * parado) * pesa
+	var estica := 1.0 + ((absf(c) - 0.55) * 0.035 * anda * pesa if not flutua else 0.0) + 0.008 * respira * parado
+	var bote := 0.0
+	if golpe >= 0.0 and golpe < GOLPE_CHEFE and not tipo in ["arqueira", "mago"]:
+		# Encolhe para trás, investe na batida e volta
+		bote = (-0.07 * smoothstep(0.0, 0.32, golpe) + 0.24 * smoothstep(0.35, 0.52, golpe)) * (1.0 - smoothstep(0.62, 1.0, golpe))
+		inclina += bote * 1.3
+		quica -= absf(bote) * 0.22
+	elif tipo == "arqueira" and golpe >= 0.0:
+		bote = -0.07 * smoothstep(0.28, 0.36, golpe) * (1.0 - smoothstep(0.4, 0.8, golpe))  # o coice do arco
+	var tronco := x * Transform3D(_g(0.10 * anda + 0.02 * respira + inclina, 0.13 * s * anda - torce, 0.055 * s * anda * pesa) * Basis.from_scale(Vector3(2.0 - estica, estica, 2.0 - estica)), Vector3(lado, quica, bote))
 	# O Inchado balança a barriga de um lado para o outro
 	if tipo == "inchado":
 		tronco = tronco * Transform3D(_g(0, 0, 0.07 * s * anda) * Basis.from_scale(Vector3(1.0 + 0.02 * respira, 1.0 - 0.015 * respira, 1.0 + 0.02 * respira)), Vector3.ZERO)
 	r.append(["corpo", tronco])
-	r.append(["cabeca", tronco * Transform3D(_g(-0.22 - 0.05 * anda + 0.03 * respira, -0.08 * s * anda + torce * 0.6, 0.05 * c * anda) * Basis.from_scale(Vector3.ONE * 1.22), d.pescoco)])
+	# Parado, olha em volta de vez em quando
+	var olha := 0.38 * smoothstep(0.55, 0.9, absf(sin(t * 0.45 + x.origin.x))) * signf(sin(t * 0.45 + x.origin.x)) * parado if golpe < 0.0 else 0.0
+	r.append(["cabeca", tronco * Transform3D(_g(-0.22 - 0.05 * anda + 0.03 * respira - inclina * 0.5 + 0.05 * absf(s) * anda, -0.11 * s * anda + torce * 0.6 + olha, 0.05 * c * anda - lado * 1.2 + (0.10 * sin(fase * 0.5) * anda if tipo == "esqueleto" else 0.0)) * Basis.from_scale(Vector3.ONE * 1.22), d.pescoco)])
 	var o: Vector3 = d.ombro
 	r.append(["braco", tronco * Transform3D(_g(-balanco * s * anda + 0.03 * respira + arma, 0, 0.10), o + ergue)])
 	r.append(["bracoe", tronco * Transform3D(_g(0.22 * s * anda - 0.03 * respira - 0.25 * maxf(torce, 0.0) + outro, 0, -0.10), Vector3(-o.x, o.y, o.z))])
@@ -206,7 +221,7 @@ static func pose(tipo: String, x: Transform3D, fase: float, anda: float, golpe: 
 		return r
 	for l in [-1.0, 1.0]:
 		var f: float = fase if l > 0.0 else fase + PI
-		var coxa := x * Transform3D(_g(-sin(f) * d.passo * anda - 0.06, 0, 0.05 * l), Vector3(d.quadril.x * l, d.quadril.y + quica * 0.6, 0))
+		var coxa := x * Transform3D(_g(-sin(f) * d.passo * anda - 0.06 - (maxf(bote, 0.0) * 2.4 * -l) * parado, 0, 0.05 * l), Vector3(d.quadril.x * l + lado * 0.8, d.quadril.y + quica * 0.6, bote * 0.85))
 		r.append(["coxa", coxa])
 		# O joelho dobra quando a perna passa por baixo do corpo, indo para a frente
 		r.append(["canela", coxa * Transform3D(_g(0.10 + maxf(cos(f), 0.0) * 1.05 * anda), Vector3(0, -d.joelho, 0.005))])

@@ -50,7 +50,7 @@ func _roda() -> void:
 	await create_timer(2.6).timeout
 	confere("fim: " + c.estado, c.estado == "fim" and s._voz.stream == s._sons.voz_derrota)
 	confere("no fim volta a do menu", s._musica == s._musicas.musica_menu)
-	s.liga(false)
+	s.ajusta({"musica": 0.0, "efeitos": 0.0, "voz": 0.0})
 	s.cala()
 	s.fala("vitoria", 0.0, true)
 	confere("sem som ele não fala", s._vem.is_empty())

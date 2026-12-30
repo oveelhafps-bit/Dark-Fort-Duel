@@ -57,6 +57,7 @@ func _ready() -> void:
 	super()
 	_deitado = Basis(Vector3.RIGHT, -PI / 2.0)
 	m_gente = B.material()
+	m_gente.set_shader_parameter("gente", 1.0)
 	m_gente.set_shader_parameter("claro", [0.55, 1.25, 1.0, 0.55, 1.2, 0.75, 0.75, 0.95][mapa])
 	m_gente.set_shader_parameter("forca_contorno", [1.6, 3.4, 2.6, 1.6, 3.2, 2.0, 2.0, 2.6][mapa])  # mapa escuro: mais luz na beirada
 	m_gente.next_pass = B.contorno()
@@ -78,12 +79,22 @@ func _ready() -> void:
 	_copias("chama", malha_chama(), m_chama, 220, false)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
-	for par in [["mancha", 0, 520], ["anel", 1, 90], ["rastro", 2, 760]]:
+	for par in [["mancha", 0, 520], ["anel", 1, 90], ["rastro", 2, 760], ["estrela", 3, 40]]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://jogo/brilho3d.gdshader")
 		m.set_shader_parameter("forma", par[1])
+		m.render_priority = 1  # a luz fica por cima da fumaça
 		m_brilho.append(m)
 		_copias(par[0], q, m, par[2], false)
+	var mf := ShaderMaterial.new()
+	mf.shader = load("res://jogo/fumaca3d.gdshader")
+	mf.set_shader_parameter("ruido", m_chama.get_shader_parameter("ruido"))
+	mf.set_shader_parameter("gente", 0.0)  # também leva dado próprio em cada cópia
+	_copias("fumo", q, mf, 90, false)
+	var ml := StandardMaterial3D.new()
+	ml.vertex_color_use_as_albedo = true
+	ml.roughness = 0.9
+	_copias("lasca", _malha_lasca(), ml, 80, false)
 	var ms := ShaderMaterial.new()
 	ms.shader = load("res://jogo/sombra3d.gdshader")
 	ms.render_priority = -1
@@ -139,6 +150,7 @@ func _copias(nome: String, malha: Mesh, mat: Material, maximo: int, sombra: bool
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = mat is ShaderMaterial and mat.get_shader_parameter("gente") != null
 	mm.mesh = malha
 	mm.instance_count = maximo
 	mm.visible_instance_count = 0
@@ -156,7 +168,10 @@ func _copias(nome: String, malha: Mesh, mat: Material, maximo: int, sombra: bool
 	conta[nome] = 0
 
 
-func _poe(nome: String, x: Transform3D, cor := Color.WHITE) -> void:
+## Cor do que está no corpo de quem se desenha agora (veneno, fogo, gelo), e quanto
+var estado := Color(0, 0, 0, 0)
+
+func _poe(nome: String, x: Transform3D, cor := Color.WHITE, dado := estado) -> void:
 	if not copias.has(nome):
 		traz_chefe(nome.get_slice("_", 0))
 	var mm: MultiMesh = copias[nome]
@@ -165,6 +180,8 @@ func _poe(nome: String, x: Transform3D, cor := Color.WHITE) -> void:
 		return
 	mm.set_instance_transform(i, x)
 	mm.set_instance_color(i, cor)
+	if mm.use_custom_data:
+		mm.set_instance_custom_data(i, dado)
 	conta[nome] = i + 1
 
 
@@ -226,6 +243,97 @@ func _solta(p: Vector3, n: int, cor: Color, forca := 2.0, sobe := 2.4, g := 9.0,
 			"dura": dura * randf_range(0.65, 1.2), "cor": cor, "r": r * randf_range(0.7, 1.3), "g": g, "risca": risca})
 
 
+# ---------- fumaça e lascas ----------
+
+## Fumaça, poeira e bola de fogo: {p, v, t, dura, cor, r (tamanho no começo), cresce, calor, s (semente)}
+var fumos: Array[Dictionary] = []
+## Pedaços sólidos: {p, v, t, dura, cor, r, eixo, gira}
+var lascas: Array[Dictionary] = []
+const POEIRA := [Color(0.62, 0.58, 0.60), Color(0.34, 0.38, 0.32), Color(0.40, 0.33, 0.32), Color(0.58, 0.44, 0.28), Color(0.36, 0.38, 0.42), Color(0.42, 0.42, 0.40), Color(0.46, 0.38, 0.32), Color(0.40, 0.40, 0.46)]
+const PEDRA := Color(0.55, 0.53, 0.58)
+const LENHA := Color(0.46, 0.29, 0.16)
+const OSSO := Color(0.92, 0.85, 0.66)
+const CRISTAL := Color(0.62, 0.92, 1.0)
+const CINZA := Color(0.20, 0.17, 0.18)
+
+func _malha_lasca() -> ArrayMesh:
+	# Pedrinha torta de oito lados
+	var topo := [Vector3(0, 0.62, 0.05), Vector3(0.10, -0.5, 0)]
+	var meio := [Vector3(0.5, 0.05, 0.1), Vector3(-0.05, 0.12, 0.42), Vector3(-0.46, -0.05, 0.02), Vector3(0.08, 0.0, -0.40)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var a: Vector3 = meio[i]
+		var b: Vector3 = meio[(i + 1) % 4]
+		for v in [topo[0], a, b, topo[1], b, a]:
+			st.set_smooth_group(-1)
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## "abre" é para onde os tufos correm rente ao chão; "sobe", a pressa para cima.
+func _fumaca(p: Vector3, n: int, cor: Color, r := 0.35, dura := 0.9, abre := 0.9, sobe := 0.5, calor := 0.0, cresce := 1.9) -> void:
+	n = maxi(1, int(n * [1.0, 0.85, 0.6, 0.4][leveza]))
+	var gira := randf() * TAU
+	for i in n:
+		if fumos.size() >= [84, 64, 40, 24][leveza]:
+			return
+		var a := gira + TAU * i / n + randf_range(-0.3, 0.3)
+		var f := abre * randf_range(0.7, 1.15)
+		fumos.append({"p": p + Vector3(cos(a), 0, sin(a)) * r * 0.5, "v": Vector3(cos(a) * f, sobe * randf_range(0.6, 1.3), sin(a) * f), "t": 0.0, "dura": dura * randf_range(0.75, 1.2),
+			"cor": cor, "r": r * randf_range(0.8, 1.2), "cresce": cresce, "calor": calor, "s": randf()})
+
+
+## A poeira da estrada de cada mapa
+func _poeira(p: Vector3, n: int, r := 0.3, dura := 0.8, abre := 1.0) -> void:
+	_fumaca(Vector3(p.x, 0.16, p.z), n, Color(POEIRA[mapa], 0.62), r, dura, abre, 0.28)
+
+
+func _voa_lasca(p: Vector3, n: int, cor: Color, forca := 2.2, sobe := 3.4, r := 0.10, dura := 1.3) -> void:
+	n = maxi(1, int(n * [1.0, 0.9, 0.6, 0.4][leveza]))
+	for i in n:
+		if lascas.size() >= [76, 60, 36, 20][leveza]:
+			return
+		var a := randf() * TAU
+		var f := forca * randf_range(0.35, 1.0)
+		lascas.append({"p": p + Vector3(cos(a), 0, sin(a)) * 0.12, "v": Vector3(cos(a) * f, sobe * randf_range(0.6, 1.2), sin(a) * f), "t": 0.0, "dura": dura * randf_range(0.8, 1.2),
+			"cor": cor * randf_range(0.75, 1.15), "r": r * randf_range(0.6, 1.4), "eixo": Vector3(cos(a), 0.3, sin(a)).normalized(), "gira": randf() * TAU})
+
+
+func _estrela(p: Vector3, r: float, cor: Color) -> void:
+	cacos.append({"p": p, "v": Vector3.ZERO, "t": 0.0, "dura": 0.16, "cor": cor, "r": r, "g": 0.0, "risca": false, "estrela": randf_range(-0.5, 0.5)})
+
+
+func _desenha_fumo(dt: float) -> void:
+	for x in fumos:
+		x.t += dt
+		x.v *= exp(-dt * 2.6)
+		x.v.y += dt * 0.5
+		x.p += x.v * dt
+		var k: float = x.t / x.dura
+		var r: float = x.r * (1.0 + x.cresce * sqrt(minf(k, 1.0)))
+		var base := camera.basis * Basis(Vector3.BACK, (x.s - 0.5) * 1.1)
+		_poe("fumo", Transform3D(base.scaled(Vector3.ONE * r * 2.0), x.p + camera.basis.z * r * 0.4), x.cor, Color(minf(k, 1.0), x.calor * maxf(1.0 - k * 2.4, 0.0), x.s))
+	fumos = fumos.filter(func(x): return x.t < x.dura)
+	for x in lascas:
+		x.t += dt
+		x.v.y -= 11.0 * dt
+		x.p += x.v * dt
+		if x.p.y < x.r * 0.4 and x.v.y < 0.0:
+			x.p.y = x.r * 0.4
+			x.v = Vector3(x.v.x * 0.45, -x.v.y * 0.34 if x.v.y < -1.0 else 0.0, x.v.z * 0.45)
+		x.gira += x.v.length() * dt * 5.0
+		var some := 1.0 - smoothstep(0.75, 1.0, x.t / x.dura)
+		_poe("lasca", Transform3D(Basis(x.eixo, x.gira).scaled(Vector3.ONE * x.r * 2.0 * some), x.p), x.cor)
+	lascas = lascas.filter(func(x): return x.t < x.dura)
+	# Uma cópia invisível de cada, sempre: a placa prepara o desenho ao abrir, e não no primeiro golpe
+	var longe := Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, 0.01, 0))
+	_poe("fumo", longe, Color(0, 0, 0, 0))
+	_poe("lasca", longe)
+	_poe("estrela", longe, Color(0, 0, 0, 0))
+
+
 ## Poeira e brasas que o fogo leva: sobem devagar e balançam.
 func _sobe(p: Vector3, n: int, cor: Color, raio := 0.5, r := 0.12, dura := 1.1) -> void:
 	for i in n:
@@ -256,7 +364,9 @@ func _desenha_cacos(dt: float) -> void:
 			x.v = Vector3(x.v.x * 0.55, -x.v.y * 0.35, x.v.z * 0.55)
 		var a := 1.0 - smoothstep(0.45, 1.0, x.t / x.dura)
 		var cor := Color(x.cor, x.cor.a * a)
-		if x.risca:
+		if x.has("estrela"):
+			_poe("estrela", Transform3D((camera.basis * Basis(Vector3.BACK, x.estrela)).scaled(Vector3.ONE * x.r * 2.0 * (0.6 + 0.6 * sqrt(x.t / x.dura))), x.p + camera.basis.z * 0.4), cor)
+		elif x.risca:
 			_rastro(x.p - x.v * 0.075, x.p, x.r, cor)
 		else:
 			x.p.x += sin(t * 5.0 + x.p.y * 4.0) * 0.25 * dt
@@ -279,7 +389,7 @@ var _folgados := 0
 ## Partida nova: se a passada sobrou folga, tenta os efeitos de volta. Só aqui, no começo: religar o brilho
 ## no meio da luta trava a tela enquanto a placa se prepara.
 func nova_chance() -> void:
-	if _folgados >= 6 and leveza > maxi(minimo, piso):
+	if not fixo and _folgados >= 6 and leveza > maxi(minimo, piso):
 		subiu = true
 		alivia(leveza - 1)
 	_folgados = 0
@@ -290,7 +400,7 @@ func nova_chance() -> void:
 ## Com a economia de bateria a tela inteira anda a 30: aí o limite é outro, senão perderia efeito à toa.
 func _process(dt: float) -> void:
 	super(dt)
-	if dt > 0.25 or not visible:
+	if dt > 0.25 or not visible or fixo:
 		return
 	_quadros += 1
 	# Conta quadros lentos em vez da média: um engasgo só não derruba a qualidade
@@ -310,6 +420,8 @@ func _process(dt: float) -> void:
 
 
 var minimo := 0
+## A pessoa escolheu a qualidade nas Opções: o jogo não mexe mais nela sozinho
+var fixo := false
 ## Valem até fechar o jogo, de uma partida para a outra
 static var subiu := false
 static var piso := 0
@@ -395,6 +507,9 @@ func limpa() -> void:
 	gelada.clear()
 	cacos.clear()
 	marcas.clear()
+	fumos.clear()
+	lascas.clear()
+	pisadas.clear()
 	ferida = 0.0
 
 
@@ -433,20 +548,29 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 					nasce[i] = 0.0
 			_solta(lugar3(ev.p, 0.3), 16, Color(1.0, 0.78, 0.35, 1.7), 2.2, 3.4, 8.0, 0.09, 0.8)
 			_sobe(lugar3(ev.p, 0.5), 8, Color(1.0, 0.7, 0.3, 1.2), 0.7, 0.13, 1.2)
+			_poeira(lugar3(ev.p), 9, 0.42, 1.0, 1.9)
+			_voa_lasca(lugar3(ev.p, 0.3), 7, PEDRA, 2.0, 3.2, 0.09)
 		"espada":
 			_solta(lugar3(ev.p, 0.7), 7, Color(1.0, 0.82, 0.5, 2.0), 2.6, 2.0, 9.0, 0.07, 0.35)
+			_estrela(lugar3(ev.p, 0.8), 0.55, Color(1.0, 0.85, 0.55, 1.7))
 		"golpe":
 			_solta(lugar3(ev.p, 0.4), 26, Color(1.0, 0.5, 0.14, 1.9), 4.2, 3.6, 8.0, 0.11, 0.9)
 			_marca(ev.p, 1.9, 3.5, Color(0, 0, 0, 0.6))
+			_poeira(lugar3(ev.p), 14, 0.42, 1.0, 3.6)
+			_fumaca(lugar3(ev.p, 0.4), 7, Color(CINZA, 0.6), 0.36, 0.9, 1.7, 0.9, 1.0)
+			_voa_lasca(lugar3(ev.p, 0.1), 12, PEDRA, 3.2, 4.6, 0.12)
 			_marca(ev.p, 2.0, 1.6, Color(1.0, 0.35, 0.08, 0.8), true)
 		"estourou":
 			_solta(lugar3(ev.p, 0.6), 18, Color(1.0, 0.6, 0.15, 1.8), 3.4, 3.4, 9.0, 0.12, 0.8)
 			_marca(ev.p, 1.5, 5.0, Color(0, 0, 0, 0.6))
+			_fumaca(lugar3(ev.p, 0.6), 8, Color(0.36, 0.42, 0.14, 0.75), 0.45, 1.2, 1.6, 0.8, 0.8)
+			_voa_lasca(lugar3(ev.p, 0.7), 9, Color(0.50, 0.26, 0.18), 2.6, 4.0, 0.11)
 			_marca(ev.p, 1.6, 1.8, Color(0.75, 0.9, 0.2, 0.6), true)
 		"ossos":
 			var onde := lugar3(ev.p, VOO if ev.ar else 0.5)
 			_solta(onde, 9, Color(1.0, 0.72, 0.4, 1.8), 3.2, 2.4, 8.0, 0.10, 0.55)
 			_solta(onde, 5, Color(0.95, 0.9, 0.78, 1.5), 2.6, 3.2, 9.0, 0.09, 0.7)
+			_voa_lasca(onde, 5, OSSO, 2.2, 3.2, 0.08, 0.9)
 			if not ev.ar:
 				_marca(ev.p, 1.1, 0.8, Color(1.0, 0.45, 0.12, 0.8), true)
 		"reliquia":
@@ -458,6 +582,8 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 			_solta(lugar3(ev.p, 0.2), 30, Color(cor, 1.8), 3.8, 4.2, 7.0, 0.13, 1.2)
 			_sobe(lugar3(ev.p), 16, Color(cor.lightened(0.3), 1.3), 1.3, 0.2, 1.8)
 			_marca(ev.p, 3.2, 3.0, Color(cor, 0.9), true)
+			_poeira(lugar3(ev.p), 14, 0.6, 1.4, 3.0)
+			_voa_lasca(lugar3(ev.p, 0.1), 10, PEDRA, 2.6, 4.4, 0.13)
 		"poder":
 			if ev.has("lugar"):
 				gelada[ev.lugar] = true
@@ -471,14 +597,21 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 			_solta(lugar3(ev.p, 0.5), 40, Color(0.65, 0.92, 1.0, 2.0), 5.4, 2.6, 6.0, 0.11, 1.0)
 			_sobe(lugar3(ev.p), 18, Color(0.8, 0.95, 1.0, 1.2), 2.2, 0.17, 1.7)
 			_marca(ev.p, ev.raio / 50.0 * 1.1, 2.6, Color(0.45, 0.8, 1.0, 0.9), true)
+			_fumaca(lugar3(ev.p, 0.25), 10, Color(0.80, 0.92, 1.0, 0.36), 0.5, 1.1, 3.6, 0.35)
+			_voa_lasca(lugar3(ev.p, 0.4), 13, CRISTAL, 3.8, 3.8, 0.11, 1.5)
 		"meteoro_caiu":
 			var r: float = D.HEROIS.mago.meteoro.raio / 50.0
 			_solta(lugar3(ev.p, 0.4), 42, Color(1.0, 0.5, 0.14, 2.0), 5.4, 5.0, 9.0, 0.14, 1.1)
 			_sobe(lugar3(ev.p), 14, Color(1.0, 0.45, 0.12, 1.3), 1.2, 0.2, 1.6)
 			_marca(ev.p, r * 1.3, 6.0, Color(0, 0, 0, 0.7))
+			_fumaca(lugar3(ev.p, 0.5), 11, Color(CINZA, 0.85), 0.70, 1.5, 2.2, 1.5, 1.0)
+			_poeira(lugar3(ev.p), 12, 0.5, 1.3, 4.2)
+			_voa_lasca(lugar3(ev.p, 0.2), 18, Color(0.24, 0.19, 0.19), 4.0, 5.6, 0.14, 1.6)
 			_marca(ev.p, r * 1.5, 2.6, Color(1.0, 0.34, 0.06, 1.0), true)
 		"espinhos":
-			_solta(lugar3(ev.p, 0.2), 22, Color(0.6, 0.45, 0.3, 1.2), 2.6, 3.0, 9.0, 0.12, 0.7)
+			_solta(lugar3(ev.p, 0.2), 10, Color(0.6, 0.45, 0.3, 1.2), 2.6, 3.0, 9.0, 0.12, 0.7)
+			_poeira(lugar3(ev.p), 10, 0.36, 0.9, 2.4)
+			_voa_lasca(lugar3(ev.p, 0.1), 10, LENHA, 2.4, 3.6, 0.09)
 		"prece":
 			var cor: Color = COR_PRECE[ev.id]
 			_solta(lugar3(ev.p, 1.8), 36, Color(cor, 2.0), 3.2, 5.0, 8.0, 0.13, 1.3)
@@ -492,6 +625,8 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 				_solta(lugar3(castelo, 0.6), 24, Color(0.35, 1.0, 0.85, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
 				return
 			ferida = 1.0
+			_fumaca(lugar3(castelo, 0.6), 6, Color(CINZA, 0.7), 0.42, 1.2, 1.3, 1.0, 0.7)
+			_voa_lasca(lugar3(castelo, 0.9), 9, PEDRA, 2.6, 3.8, 0.11)
 			_solta(lugar3(castelo, 0.6), 20, Color(1.0, 0.25, 0.08, 1.8), 3.2, 3.8, 8.0, 0.12, 0.9)
 
 
@@ -507,6 +642,8 @@ const COR_TIRO := {"arqueiros": Color(1.0, 0.92, 0.75), "braseiro": Color(1.0, 0
 const COR_CACO := {"esqueleto": Color(0.95, 0.88, 0.7), "cao": Color(1.0, 0.45, 0.2), "cavaleiro": Color(1.0, 0.75, 0.4), "corvo": Color(0.55, 0.35, 1.0),
 	"coveiro": Color(0.3, 1.0, 0.6), "inchado": Color(0.75, 0.9, 0.25), "fantasma": Color(0.5, 0.85, 1.0), "bruxa": Color(0.8, 0.35, 1.0)}
 
+const LASCA_DE := {"cavaleiro": Color(0.42, 0.44, 0.52), "corvo": Color(0.16, 0.13, 0.22), "coveiro": Color(0.18, 0.28, 0.22), "cao": Color(0.36, 0.20, 0.16), "inchado": Color(0.50, 0.26, 0.18), "bruxa": Color(0.30, 0.18, 0.36)}
+
 func _estilhaca(ev: Dictionary) -> void:
 	var alto := VOO if ev.tipo in ["corvo", "dragao"] else 0.6
 	var p := lugar3(ev.p, alto)
@@ -518,9 +655,16 @@ func _estilhaca(ev: Dictionary) -> void:
 		_solta(p, 16, Color(1.0, 0.95, 0.85, 2.0), 3.4, 4.0, 8.0, 0.09, 1.1)
 		_sobe(lugar3(ev.p), 26, Color(cor.lightened(0.35), 1.4), 1.5, 0.22, 2.4)
 		_marca(ev.p, 2.6, 6.0, Color(0, 0, 0, 0.7))
+		_fumaca(lugar3(ev.p, 0.6), 12, Color(cor.r * 0.35 + 0.1, cor.g * 0.35 + 0.1, cor.b * 0.35 + 0.1, 0.8), 0.7, 1.9, 2.0, 1.3)
+		_poeira(lugar3(ev.p), 12, 0.6, 1.5, 3.6)
+		_voa_lasca(p, 16, PEDRA, 3.6, 5.2, 0.13, 2.0)
 		_marca(ev.p, 3.4, 3.0, Color(cor, 0.9), true)
 		return
-	_solta(p, 9, Color(COR_CACO.get(ev.tipo, Color.WHITE), 1.6), 2.3, 2.6, 9.0, 0.085, 0.65)
+	_solta(p, 6, Color(COR_CACO.get(ev.tipo, Color.WHITE), 1.6), 2.3, 2.6, 9.0, 0.085, 0.65)
+	if ev.tipo != "fantasma":
+		if alto < 1.0:
+			_poeira(p, 4, 0.30, 0.8, 1.1)
+		_voa_lasca(p, 4, LASCA_DE.get(ev.tipo, OSSO), 1.9, 3.0, 0.075, 1.1)
 	# A alma escapa e sobe
 	cacos.append({"p": p, "v": Vector3(0, 0.7, 0), "t": 0.0, "dura": 1.1, "cor": Color(0.35, 1.0, 0.85, 1.5), "r": 0.24, "g": -2.4, "risca": false})
 	for k in 3:
@@ -534,6 +678,8 @@ func _bate_no_chao(ev: Dictionary) -> void:
 	_solta(pe, 22, Color(cor, 1.9), 4.4, 3.0, 9.0, 0.12, 0.9)
 	_marca(ev.de, 2.6, 2.2, Color(cor, 0.9), true)
 	_marca(ev.de, 1.7, 4.0, Color(0, 0, 0, 0.55))
+	_poeira(pe, 12, 0.5, 1.2, 3.8)
+	_voa_lasca(pe, 9, PEDRA, 3.0, 4.6, 0.12)
 	var la := lugar3(ev.p, 0.6)
 	match ev.id:
 		"gelo":
@@ -541,6 +687,8 @@ func _bate_no_chao(ev: Dictionary) -> void:
 			_solta(la, 24, Color(0.75, 0.95, 1.0, 2.0), 2.6, 3.4, 8.0, 0.11, 1.0)
 			_sobe(la, 12, Color(0.8, 0.95, 1.0, 1.2), 0.8, 0.16, 1.6)
 			_marca(ev.p, 1.9, 7.0, Color(0.5, 0.85, 1.0, 0.8), true)
+			_fumaca(la, 7, Color(0.80, 0.92, 1.0, 0.6), 0.5, 1.4, 1.5, 0.4)
+			_voa_lasca(la, 10, CRISTAL, 2.4, 3.8, 0.11, 1.5)
 		"machado":
 			_solta(la, 26, Color(1.0, 0.35, 0.2, 2.0), 3.6, 3.4, 9.0, 0.11, 0.9)
 			_marca(ev.p, 1.4, 4.0, Color(0, 0, 0, 0.6))
@@ -596,6 +744,9 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 		fogo2.light_energy = (0.5 + 1.7 * v2) * (1.0 + 0.15 * sin(t * 10.0 + 2.0))
 		for q in [Vector3(0, 0, -0.7), Vector3(-1.12, 0, 0.6), Vector3(1.12, 0, 0.6), Vector3(0, 0, 0.7)]:
 			_sombra(lugar3(M.forte2) + q, 1.35, 0.55)
+	# Castelo ferido solta fumaça: quanto menos chama, mais escura
+	if vida <= 0.5 and vida > 0.0 and randf() < dt * (5.0 - 6.0 * vida):
+		_fumaca(lugar3(M.forte, 1.5) + Vector3([-1.1, 0.0, 1.1][randi() % 3], 0.5, 0.5), 1, Color(CINZA, 0.55), 0.34, 2.2, 0.15, 1.3, 0.25, 2.4)
 	_torres(c, recuos, marcado, dt)
 	if marcado >= 0 and alcance > 0.0:
 		_anel(lugar3(M.lugares[marcado]), alcance / 50.0, Color(1.0, 0.72, 0.35, 0.8))
@@ -604,6 +755,7 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	if outro != null:
 		for e in outro.inimigos:
 			_inimigo(e, passo, dt, 1)
+	estado = Color(0, 0, 0, 0)
 	for m in mortos:
 		m.t += dt
 		_morto(m)
@@ -629,6 +781,7 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 	for ef in efeitos:
 		_efeito3(ef, c)
 	_desenha_cacos(dt)
+	_desenha_fumo(dt)
 	for k in copias:
 		copias[k].visible_instance_count = conta[k]
 
@@ -827,21 +980,24 @@ func _inimigo(e, passo: float, dt: float, dono := 0) -> void:
 	var p := lugar3(px)
 	var fase: float = e.prog * (0.16 if e.tipo != "cao" else 0.12) + e.id
 	var cor := Color.WHITE
+	# O último da lista é o que aparece; a cor sobe dos pés, sem apagar o desenho do monstro
+	var qual := Color(0, 0, 0, 0)
 	if e.erguido:
-		cor = Color(0.6, 1.0, 0.75)
-	if e.lento_tempo > 0.0:
-		cor = cor.lerp(Color(0.72, 0.6, 1.25), 0.55)
-	if e.queima_tempo > 0.0:
-		cor = cor.lerp(Color(1.5, 0.75, 0.45), 0.5)
-	if e.acido_tempo > 0.0:
-		cor = cor.lerp(Color(0.6, 1.5, 0.35), 0.55)
-		if e.cobica > 0.0:
-			cor = cor.lerp(Color(2.0, 1.5, 0.4), 0.6)
+		qual = Color(0.2, 1.0, 0.55, 0.6)
 	if feitico.has("ferro"):
-		cor = cor.lerp(Color(1.5, 1.25, 0.7), 0.6)
+		qual = Color(1.0, 0.72, 0.2, 0.7)
+	if e.lento_tempo > 0.0:
+		qual = Color(0.52, 0.32, 1.0, 0.85)
+	if e.queima_tempo > 0.0:
+		qual = Color(1.0, 0.34, 0.06, 0.9)
+	if e.acido_tempo > 0.0:
+		qual = Color(1.0, 0.68, 0.10, 0.95) if e.cobica > 0.0 else Color(0.36, 1.0, 0.10, 0.95)
+	if e.parado > 0.0:
+		qual = Color(0.45, 0.85, 1.0, 1.0)
 	# No chefe os efeitos só tingem de leve: a roupa dele é o que diz quem ele é
 	if D.CHEFES.has(e.tipo):
-		cor = Color.WHITE.lerp(cor, 0.3)
+		qual.a *= 0.45
+	estado = qual
 	# Clarão branco em quem apanha
 	if e.vida < vida_antes.get(e.id, e.vida) - e.vida_max * 0.03:
 		clarao[e.id] = 1.0
@@ -886,6 +1042,12 @@ func _inimigo(e, passo: float, dt: float, dono := 0) -> void:
 		if COR_RIVAL.has(e.tipo) and preparo(e) >= 0.0:
 			golpe = B.GOLPE_CHEFE + preparo(e)  # ergue a arma enquanto anuncia o golpe
 		_corpo(e.tipo, Transform3D(pe, p), fase, golpe, cor, 0.0 if e.preso or e.briga else 1.0, e.id)
+		# Quem é pesado levanta poeira a cada passo
+		if d.has("quadril") and e.tipo != "esqueleto" and not e.preso and not e.briga and dt > 0.0:
+			var pisou := int(floorf(fase / PI))
+			if pisadas.get(e.id, pisou) != pisou:
+				_poeira(p, 3 if D.CHEFES.has(e.tipo) else 1, 0.34 if D.CHEFES.has(e.tipo) else 0.2, 0.7, 0.4)
+			pisadas[e.id] = pisou
 		if COR_RIVAL.has(e.tipo):
 			_aura_do_rival(e, p, gira)
 		elif e.tipo == "rei":
@@ -927,6 +1089,8 @@ const COR_RIVAL := {
 	"carrasco": Color(0.35, 0.60, 1.0), "rainha": Color(0.60, 0.90, 1.0), "bispo": Color(1.0, 0.65, 0.20), "senhor": Color(1.0, 0.35, 0.12),
 	"viuva": Color(0.85, 0.88, 1.0), "afogado": Color(0.15, 0.95, 0.90),
 }
+
+var pisadas := {}
 
 ## De 0 a 1 enquanto o rival prepara o golpe dele; -1 fora disso.
 static func preparo(e) -> float:
@@ -1123,6 +1287,8 @@ func _heroi3(h, passo: float, mostra_alvo: bool, espada: float, dt: float, quem 
 			var atras: Vector3 = b0 * Vector3(0, 0.5, 0.45)
 			_rastro(atras, ponta, 0.6, Color(1.0, 0.55, 0.18, espada * (1.1 - k * 0.2)))
 			ponta = atras
+	if anda and corpo != "mago" and randf() < dt * 5.0:
+		_poeira(p, 1, 0.2, 0.6, 0.3)
 	_sombra(p, 0.62, 0.65)
 	_poca(p, 1.3, Color(luz, 0.22))
 	_anel(p, 0.46, Color(luz.lightened(0.15), 0.9))
@@ -1179,12 +1345,18 @@ func _efeito3(ef: Dictionary, c) -> void:
 			elif cam == 1:
 				if _acertou(ef, ate):
 					_solta(ate, 20, Color(1.0, 0.35, 0.2, 2.0), 3.6, 3.0, 9.0, 0.10, 0.7)
+					_estrela(ate, 1.3, Color(1.0, 0.5, 0.35, 2.0))
+					_poeira(p, 7, 0.36, 0.9, 2.2)
+					_voa_lasca(ate, 7, LENHA, 2.8, 3.6, 0.09)
 				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.44 * (1.0 - k) + 0.06, Color(1.0, 0.25, 0.15, 2.4 * (1.0 - k)))
 				_mancha(ate, 1.3 * (1.0 - k) + 0.2, Color(1.0, 0.25, 0.12, 1.7 * (1.0 - k)))
 				_anel(p, 1.1 * sqrt(k), Color(1.0, 0.3, 0.2, 1.6 * (1.0 - k)))
 			else:
 				if _acertou(ef, ate):
-					_solta(ate, 10, Color(1.0, 0.8, 0.5, 1.9), 2.8, 2.4, 9.0, 0.08, 0.5)
+					_solta(ate, 7, Color(1.0, 0.8, 0.5, 1.9), 2.8, 2.4, 9.0, 0.08, 0.5)
+					_estrela(ate, 0.85, Color(1.0, 0.85, 0.6, 1.8))
+					_poeira(p, 4, 0.28, 0.7, 1.4)
+					_voa_lasca(ate, 5, LENHA, 2.2, 3.0, 0.07, 0.9)
 				_rastro(de.lerp(ate, minf(k * 1.4, 0.98)), ate, 0.26 * (1.0 - k) + 0.05, Color(1.0, 0.85, 0.6, 2.2 * (1.0 - k)))
 				_anel(p, 0.6 * sqrt(k), Color(1.0, 0.8, 0.5, 1.1 * (1.0 - k)))
 				_mancha(ate, 0.7 * (1.0 - k) + 0.2, Color(1.0, 0.75, 0.4, 1.3 * (1.0 - k)))
@@ -1204,6 +1376,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 				if _acertou(ef, p):
 					_solta(p + Vector3(0, 0.25, 0), int(12 * g), Color(1.0, 0.55, 0.15, 1.9), 3.0 * g, 3.2, 8.0, 0.10, 0.8)
 					_sobe(p, 5, Color(1.0, 0.45, 0.12, 1.2), 0.6 * g, 0.13, 1.1)
+					_fumaca(p + Vector3(0, 0.35, 0), int(5 * g), Color(CINZA, 0.62), 0.34 * g, 0.95, 1.1 * g, 0.9, 1.0)
 					_marca(ef.p, 0.95 * g, 2.6, Color(0, 0, 0, 0.5))
 				_mancha(p + Vector3(0, 0.4, 0), 0.9 * g * (1.0 - q), Color(1.0, 0.9, 0.6, 1.5 * maxf(1.0 - q * 3.0, 0.0)))
 				_mancha(p + Vector3(0, 0.25, 0), (1.0 + 0.7 * q) * g, Color(1.0, 0.42, 0.1, 1.1 * (1.0 - q)))
@@ -1237,6 +1410,9 @@ func _efeito3(ef: Dictionary, c) -> void:
 				if _acertou(ef, bate):
 					_solta(bate + Vector3(0, 0.3, 0), 26, Color(0.7, 0.9, 1.0, 2.1), 4.0, 3.8, 9.0, 0.09, 0.8)
 					_marca(ef.pontos[0], 1.1, 4.0, Color(0, 0, 0, 0.6))
+					_estrela(bate + Vector3(0, 0.4, 0), 1.5, Color(0.75, 0.9, 1.0, 2.0))
+					_poeira(bate, 7, 0.4, 1.0, 2.2)
+					_voa_lasca(bate, 7, PEDRA, 2.8, 4.2, 0.1)
 				_mancha(bate + Vector3(0, 0.4, 0), 1.7, Color(0.7, 0.85, 1.0, 1.8 * brilha))
 				_anel(bate, 1.5 * sqrt(k), Color(0.7, 0.88, 1.0, 1.8 * brilha))
 				_mancha(de, 0.9, Color(0.7, 0.88, 1.0, 1.6 * brilha))
@@ -1274,6 +1450,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 				if _acertou(ef, p):
 					_solta(p + Vector3(0, 0.2, 0), 11, Color(cv, 1.7), 2.2, 3.0, 9.0, 0.11, 0.7)
 					_marca(ef.p, D.TORRES.caldeirao.raio / 50.0 * 1.1, 2.4, Color(cv, 0.5), true)
+					_fumaca(p + Vector3(0, 0.25, 0), 5, Color(0.62, 0.46, 0.12, 0.55) if podre else Color(0.22, 0.50, 0.12, 0.55), 0.34, 1.2, 1.0, 0.7)
 				_poca(p, D.TORRES.caldeirao.raio / 50.0 * 1.5 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				_anel(p, D.TORRES.caldeirao.raio / 50.0 * sqrt(q), Color(cv, 1.0 * (1.0 - q)))
 				for i in 7:
@@ -1356,6 +1533,7 @@ func _efeito3(ef: Dictionary, c) -> void:
 			_mancha(b, 0.26, Color(1.0, 0.6, 0.2, 1.6))
 			if k > 0.75 and _acertou(ef, ate):
 				_solta(ate, 7, Color(1.0, 0.65, 0.25, 1.9), 2.2, 1.9, 9.0, 0.07, 0.4)
+				_estrela(ate, 0.55, Color(1.0, 0.75, 0.4, 1.6))
 		"magia":
 			var de := lugar3(ef.de, 1.9)
 			var ate := lugar3(ef.p, VOO if ef.ar else 0.6)
@@ -1367,6 +1545,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 				var q := (k - 0.5) * 2.0
 				if _acertou(ef, ate):
 					_solta(ate, 12, Color(0.55, 0.88, 1.0, 2.0), 2.8, 2.6, 8.0, 0.08, 0.55)
+					_estrela(ate, 0.8, Color(0.6, 0.9, 1.0, 1.7))
+					_voa_lasca(ate, 4, CRISTAL, 2.0, 2.8, 0.07, 0.8)
 				_mancha(ate, 0.9 * (1.0 - q) + 0.1, Color(0.45, 0.85, 1.0, 1.6 * (1.0 - q)))
 				_anel(Vector3(ate.x, ate.y - 0.5, ate.z), D.HEROIS.mago.area / 50.0 * sqrt(q), Color(0.5, 0.88, 1.0, 1.7 * (1.0 - q)))
 		"rajada":

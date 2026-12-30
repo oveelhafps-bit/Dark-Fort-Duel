@@ -76,10 +76,9 @@ func _roda() -> void:
 	await foto("1_menu")
 	await toca(cena.R_DEPOIS.get_center())
 	confere("não pula rival", cena.numero == 1)
-	await toca(cena.R_SOM.get_center())
-	confere("desliga o som", not cena.progresso.som and AudioServer.is_bus_mute(0))
-	await toca(cena.R_SOM.get_center())
-	confere("liga o som", cena.progresso.som and not AudioServer.is_bus_mute(0) and cena.som._musica.playing)
+	await toca(cena.R_OPCOES.get_center())
+	confere("abre as opções", cena.estado == "opcoes")
+	await toca(cena.R_VOLTAR.get_center())
 	cena.progresso.cinzas = 100
 	await toca(cena.R_FORJA.get_center())
 	cena.t += 3.0

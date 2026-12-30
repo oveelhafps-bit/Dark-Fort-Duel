@@ -123,7 +123,7 @@ func _ready() -> void:
 	numero = progresso.liberado
 	som = Som.new()
 	add_child(som)
-	som.liga(progresso.som)
+	som.ajusta(progresso.sons)
 	rede = Rede.new()
 	add_child(rede)
 	cena = Partida3D.new()
@@ -463,7 +463,11 @@ func _cara() -> int:
 func _jeito_do_aparelho() -> void:
 	if OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android"):
 		cena.minimo = 1
-		cena.alivia(1)
+		if progresso.grafico == "auto":
+			cena.alivia(1)
+	cena.fixo = progresso.grafico != "auto"
+	if cena.fixo:
+		cena.alivia(0 if progresso.grafico == "bonita" else 2)
 
 
 ## Cada mapa tem a sua cena; só refaz quando o mapa muda.
@@ -480,7 +484,7 @@ func _troca_cena(mapa: int) -> void:
 	add_child(cena)
 	_jeito_do_aparelho()
 	move_child(cena, onde)
-	if leveza > cena.leveza:
+	if leveza > cena.leveza and not cena.fixo:
 		cena.alivia(leveza)
 	cena._folgados = folga
 	_ajusta()
@@ -537,7 +541,7 @@ func _notification(o_que: int) -> void:
 		if estado == "jogo":
 			estado = "pausa"
 	elif (o_que == NOTIFICATION_APPLICATION_RESUMED or o_que == NOTIFICATION_APPLICATION_FOCUS_IN) and progresso:
-		AudioServer.set_bus_mute(0, not progresso.som)
+		AudioServer.set_bus_mute(0, not som.ligado)
 
 
 func _process(dt: float) -> void:
@@ -565,7 +569,7 @@ func _process(dt: float) -> void:
 	for x in numeros:
 		x.t += dt
 	numeros = numeros.filter(func(x): return x.t < 0.9)
-	som.clima(estado in ["jogo", "escolha", "pausa"])
+	som.clima(estado in ["jogo", "escolha", "pausa"] or na_pausa())
 	for k in recuos.keys():
 		recuos[k] = maxf(recuos[k] - dt * 3.5, 0.0)
 	for e in efeitos:
@@ -641,7 +645,7 @@ func _acaba() -> void:
 
 
 func _no_menu() -> bool:
-	return estado in ["menu", "forja", "online", "missoes", "modos", "herois", "treino", "build", "b_torres", "b_arma", "b_selo"]
+	return (estado == "opcoes" and not na_pausa()) or estado in ["menu", "forja", "online", "missoes", "modos", "herois", "treino", "build", "b_torres", "b_arma", "b_selo"]
 
 
 ## Quem luta por você, com o artigo: "O Guardião", "A Arqueira".
@@ -676,7 +680,7 @@ func _mostra(dt: float) -> void:
 		alcance = c.alcance_de(c.torres[menu_lugar])
 	cena.outro = duelo.campos[1] if duelo.modo == "guerra" else null
 	cena.desenha(c, efeitos, clampf(acumulado / D.PASSO, 0.0, 1.0) if estado != "fim" else 1.0, recuos,
-		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor, dt if not estado in ["pausa", "escolha"] else 0.0)
+		menu_lugar, alcance, not _no_menu() and vendo == 0, espada_t, tremor if progresso.treme else 0.0, dt if not estado in ["pausa", "escolha"] and not na_pausa() else 0.0)
 
 
 ## Onde um ponto do campo aparece no painel (medida 1280 x 720).
@@ -1034,6 +1038,10 @@ func _desenha_hud() -> void:
 		_desenha_forja()
 		_desenha_toque()
 		return
+	if estado == "opcoes" and not na_pausa():
+		_desenha_opcoes()
+		_desenha_toque()
+		return
 	if estado == "online":
 		_desenha_online()
 		_desenha_toque()
@@ -1113,6 +1121,8 @@ func _desenha_hud() -> void:
 		_meio(Vector2(640, 114 + desce + topo), aviso, 26, cor, f_forte)
 	if menu_lugar >= 0:
 		_desenha_menu_torre(c)
+	if estado == "opcoes":
+		_desenha_opcoes()
 	if estado == "pausa":
 		_desenha_pausa()
 	elif estado == "escolha":
@@ -1520,8 +1530,8 @@ var R_FORJA: Rect2:
 ## Quem luta por você, no canto de baixo
 var R_HEROI: Rect2:
 	get: return Rect2(1264 + lado - 236, baixo - 116, 236, 100)
-## O som fica pequeno no canto, embaixo das cinzas
-var R_SOM: Rect2:
+## As opções ficam no canto, embaixo das cinzas
+var R_OPCOES: Rect2:
 	get: return Rect2(1264 + lado - 54, topo + 80, 54, 54)
 var R_VOLTAR: Rect2:
 	get: return Rect2(esquerda + 16, topo + 16, 150, 54)
@@ -1866,11 +1876,9 @@ func _desenha_menu() -> void:
 	_quadrado(R_MISSOES, "missoes", "Missões", true)
 	if progresso.tem_missao_pronta():
 		_sinal(R_MISSOES)
-	var rs := _aperta(R_SOM)
+	var rs := _aperta(R_OPCOES)
 	_vidro(rs, 27)
-	_arte("corneta", rs.grow(-8), Color.WHITE if progresso.som else Color(0.42, 0.42, 0.46))
-	if not progresso.som:
-		hud.draw_line(rs.get_center() + Vector2(-15, 15), rs.get_center() + Vector2(15, -15), VERMELHO, 5, true)
+	_engrenagem(rs.get_center(), 15.0, A.FOGO_CLARO)
 	_bolso()
 
 
@@ -2417,7 +2425,7 @@ func _desenha_pausa() -> void:
 	_esquerda(Vector2(x, 282 + k), titulo_, _cabe(titulo_, f_titulo, 56, 500), PAPEL, f_titulo)
 	_esquerda(Vector2(x, 324 + k), ("Sua chama %d     Onda %d     Recorde %d" % [duelo.campos[0].chama, duelo.onda, progresso.desafio_de(duelo.dia) if duelo.modo == "desafio" else progresso.recorde] if duelo.modo != "torre" else "Sua chama %d     Reis derrubados %d de 10" % [duelo.campos[0].chama, duelo.passados]) if duelo.sozinho else "Sua chama %d     Do rival %d     Onda %d" % [duelo.campos[0].chama, duelo.campos[1].chama, duelo.onda], 25, PAPEL.darkened(0.15), f_forte)
 	_botao(_r_final(0), "Continuar", true)
-	_botao(_r_final(1), "Som: sim" if progresso.som else "Som: não")
+	_botao(_r_final(1), "Opções")
 	_botao(_r_final(2), "Encerrar" if duelo.sozinho else "Desistir")
 
 
@@ -2511,6 +2519,10 @@ func _desenha_girar() -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
 		toca(ev.position - position)
+	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and puxa >= 0:
+		_solta_volume()
+	elif ev is InputEventMouseMotion and puxa >= 0:
+		_puxa_volume(ev.position - position)
 	elif ev.is_action_pressed("ui_cancel"):
 		_volta()
 
@@ -2523,6 +2535,12 @@ func _volta() -> void:
 		estado = "pausa"
 	elif estado == "pausa":
 		estado = "jogo"
+	elif estado == "opcoes":
+		progresso.guarda()
+		puxa = -1
+		estado = opcoes_de
+		if estado == "menu":
+			_escolhe(numero)
 	elif estado == "herois" and progresso.tem_build():
 		estado = "build"
 	elif preparo != "" and estado in ["herois", "build"]:
@@ -2570,8 +2588,8 @@ func toca(p: Vector2) -> void:
 				estado = "forja"
 				_pinta("forja")
 				som.toca("toque")
-			elif R_SOM.has_point(p):
-				_troca_som()
+			elif R_OPCOES.has_point(p):
+				_abre_opcoes("menu")
 			for i in 5:
 				var n := _primeiro() + i
 				if _r_rosto(i).has_point(p) and n != numero:
@@ -2684,11 +2702,13 @@ func toca(p: Vector2) -> void:
 						else:
 							_procura_rival()
 					_: _abre_online()
+		"opcoes":
+			_toca_opcoes(p)
 		"pausa":
 			if _r_final(0).has_point(p):
 				estado = "jogo"
 			elif _r_final(1).has_point(p):
-				_troca_som()
+				_abre_opcoes("pausa")
 			elif _r_final(2).has_point(p):
 				if duelo.sozinho and duelo.onda > 0:
 					# Parar no meio vale o que já foi feito
@@ -2740,11 +2760,167 @@ func _vai_menu(qual: String) -> void:
 	_prepara_demo()
 
 
-func _troca_som() -> void:
-	progresso.som = not progresso.som
-	progresso.guarda()
-	som.liga(progresso.som)
+# ---------- opções ----------
+
+## De onde a pessoa veio: "menu" ou "pausa"
+var opcoes_de := "menu"
+## O volume que o dedo está puxando (-1 = nenhum)
+var puxa := -1
+## "Recomeçar do zero" pede um segundo toque dentro deste tempo
+var apaga_t := -9.0
+const VOLUMES := [["musica", "Música"], ["efeitos", "Efeitos"], ["voz", "Narrador"]]
+const GRAFICOS := [["auto", "Automática"], ["bonita", "Bonita"], ["leve", "Leve"]]
+const DICA_GRAFICO := {"auto": "O jogo se ajusta para não travar", "bonita": "Tudo ligado, gasta mais bateria", "leve": "Mais lisa e gasta menos bateria"}
+
+
+func na_pausa() -> bool:
+	return estado == "opcoes" and opcoes_de == "pausa"
+
+
+func _abre_opcoes(de: String) -> void:
+	opcoes_de = de
+	apaga_t = -9.0
+	estado = "opcoes"
 	som.toca("toque")
+	if de == "menu":
+		_pinta("forja")
+
+
+func _r_volume(i: int) -> Rect2:
+	return Rect2(118, 236 + i * 112, 484, 36)
+
+
+func _r_grafico(i: int) -> Rect2:
+	return Rect2(678 + i * 163, 210, 156, 66)
+
+
+func _r_treme() -> Rect2:
+	return Rect2(678, 346, 482, 70)
+
+
+func _r_apaga() -> Rect2:
+	return Rect2(678, 470, 482, 70)
+
+
+func _toca_opcoes(p: Vector2) -> void:
+	if R_VOLTAR.has_point(p):
+		som.toca("toque")
+		_volta()
+		return
+	for i in 3:
+		if _r_volume(i).grow_individual(14, 26, 14, 26).has_point(p):
+			puxa = i
+			_puxa_volume(p)
+			return
+		if _r_grafico(i).has_point(p) and progresso.grafico != GRAFICOS[i][0]:
+			progresso.grafico = GRAFICOS[i][0]
+			progresso.guarda()
+			som.toca("toque")
+			if progresso.grafico == "auto" and cena.leveza != cena.minimo:
+				cena.alivia(cena.minimo)
+			_jeito_do_aparelho()
+	if _r_treme().has_point(p):
+		progresso.treme = not progresso.treme
+		progresso.guarda()
+		som.toca("toque")
+	elif _r_apaga().has_point(p) and opcoes_de == "menu":
+		if t - apaga_t < 4.0:
+			_recomeca()
+		else:
+			apaga_t = t
+			som.toca("nao")
+
+
+func _puxa_volume(p: Vector2) -> void:
+	var r := _r_volume(puxa)
+	# De 5 em 5, e perto do começo vira zero
+	progresso.sons[VOLUMES[puxa][0]] = snappedf(clampf((p.x - r.position.x) / r.size.x, 0.0, 1.0), 0.05)
+	som.ajusta(progresso.sons)
+
+
+## Soltou o dedo: uma amostra de como ficou.
+func _solta_volume() -> void:
+	var qual: String = VOLUMES[puxa][0]
+	puxa = -1
+	progresso.guarda()
+	if qual == "voz":
+		som.fala("comeca", 0.0, true)
+	elif qual == "efeitos":
+		som.toca("golpe")
+
+
+## Apaga a evolução. A conta do Online e as opções ficam.
+func _recomeca() -> void:
+	var antes := progresso
+	DirAccess.remove_absolute(Progresso.arquivo)
+	progresso = Progresso.new()
+	progresso.conta = antes.conta
+	progresso.sons = antes.sons
+	progresso.grafico = antes.grafico
+	progresso.treme = antes.treme
+	progresso.guarda()
+	apaga_t = -9.0
+	som.toca("derrota", 0.0)
+	_escolhe(1)
+	estado = "menu"
+
+
+func _engrenagem(c: Vector2, r: float, cor: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 32:
+		var a := TAU * i / 32.0
+		pts.append(c + Vector2(cos(a), sin(a)) * r * (1.0 if i % 4 < 2 else 0.74))
+	hud.draw_colored_polygon(pts, cor)
+	hud.draw_circle(c, r * 0.34, Color(0.09, 0.07, 0.10), true, -1, true)
+
+
+func _desenha_opcoes() -> void:
+	if opcoes_de == "menu":
+		_desenha_pintura(0.55)
+		_desenha_brasas()
+	else:
+		_veu(0.78)
+	_volta_topo()
+	_titulo(Vector2(640, 88), "Opções", 72, A.FOGO_CLARO, f_titulo)
+	var k := 30.0 * (1.0 - _surge(0))
+	for x in [90.0, 650.0]:
+		_vidro(Rect2(x, 124 + k, 540, 446), 22, Color(1, 1, 1, 0.18), 1.0, Color(0.045, 0.04, 0.07, 0.90), Color(0, 0, 0, 0.5), 18)
+	_esquerda(Vector2(118, 178 + k), "Sons", 40, PAPEL, f_titulo)
+	for i in 3:
+		var r := _r_volume(i)
+		r.position.y += k
+		var v: float = progresso.sons[VOLUMES[i][0]]
+		_esquerda(r.position + Vector2(0, -10), VOLUMES[i][1], 28, PAPEL, f_forte)
+		var s := "%d%%" % roundi(v * 100.0) if v > 0.0 else "Desligado"
+		_esquerda(Vector2(r.end.x - f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, r.position.y - 10), s, 26, A.FOGO_CLARO if v > 0.0 else APAGADO, f_forte)
+		var trilho := Rect2(r.position.x, r.get_center().y - 7, r.size.x, 14)
+		_barra(trilho, v, A.FOGO)
+		var bola := Vector2(trilho.position.x + 16 + (trilho.size.x - 32) * v, r.get_center().y)
+		if puxa == i:
+			A.brilho(hud, bola, 52, Color(1, 0.5, 0.15, 0.7))
+		hud.draw_circle(bola + Vector2(0, 2), 18, Color(0, 0, 0, 0.5), true, -1, true)
+		hud.draw_circle(bola, 17, Color("ffe9c4") if v > 0.0 else Color(0.55, 0.52, 0.55), true, -1, true)
+		hud.draw_circle(bola, 9, A.FOGO if v > 0.0 else Color(0.35, 0.33, 0.36), true, -1, true)
+	_esquerda(Vector2(678, 178 + k), "Imagem", 40, PAPEL, f_titulo)
+	for i in 3:
+		var r := _aperta(Rect2(_r_grafico(i).position + Vector2(0, k), _r_grafico(i).size))
+		var sou: bool = progresso.grafico == GRAFICOS[i][0]
+		_vidro(r, 16, Color(A.FOGO_CLARO, 0.95) if sou else Color(1, 1, 1, 0.22), 1.0, Color(0.36, 0.13, 0.05, 0.92) if sou else Color(0.055, 0.05, 0.085, 0.80))
+		_meio(r.get_center() + Vector2(0, 10), GRAFICOS[i][1], 27, PAPEL if sou else PAPEL.darkened(0.25), f_forte)
+	_meio(Vector2(919, 310 + k), DICA_GRAFICO[progresso.grafico], 25, PAPEL.darkened(0.15), f_forte)
+	var rt := _aperta(Rect2(_r_treme().position + Vector2(0, k), _r_treme().size))
+	_vidro(rt, 16, Color(1, 1, 1, 0.22), 1.0, Color(0.055, 0.05, 0.085, 0.80))
+	_texto(rt.position + Vector2(22, 45), "Tela treme nos golpes", 28, PAPEL, f_forte)
+	var chave := Rect2(rt.end.x - 92, rt.get_center().y - 19, 70, 38)
+	_vidro(chave, 19, Color(1, 1, 1, 0.25), 1.0, A.FOGO if progresso.treme else Color(0.16, 0.15, 0.19), Color(0, 0, 0, 0), 0)
+	hud.draw_circle(Vector2(chave.end.x - 19 if progresso.treme else chave.position.x + 19, chave.get_center().y), 14, Color("ffe9c4"), true, -1, true)
+	if opcoes_de == "menu":
+		var pede := t - apaga_t < 4.0
+		var ra := _aperta(Rect2(_r_apaga().position + Vector2(0, k), _r_apaga().size))
+		_vidro(ra, 16, Color(VERMELHO, 0.95 if pede else 0.45), 1.0, Color(0.40, 0.05, 0.04, 0.95) if pede else Color(0.055, 0.05, 0.085, 0.80))
+		_meio(ra.get_center() + Vector2(0, 10), "Toque de novo: apaga tudo" if pede else "Recomeçar do zero", 28, PAPEL if pede else VERMELHO.lightened(0.3), f_forte)
+	_meio(Vector2(640, 622), "Músicas criadas com ACE-Step 1.5. Narrador: Kokoro.", 23, PAPEL.darkened(0.25), f_forte)
+	_meio(Vector2(640, 652), "Letras Grenze Gotisch e Alegreya Sans. Feito com Godot.", 23, PAPEL.darkened(0.25), f_forte)
 
 
 func _toca_jogo(p: Vector2) -> void:
