@@ -90,3 +90,4 @@ As ilustrações das cartas (`arte/menu/carta_*.jpg`) vêm do gerador local; `ro
 - **Difícil:** cada rei vencido (duelos 1 a 10) pode ser enfrentado de novo, mais forte. Com metade da vida ele se enfurece e alterna o poder antigo com um novo (`FURIAS`). A primeira vitória dá uma coroa e 150 cinzas. Medir: `bash testes/roda_dificil.sh`.
 - **Guerra online:** mesma ideia do Duelo gravado, no campo da Guerra. Usa `VERSAO_GUERRA` (1000 para cima); mudou número ou regra da Guerra, suba essa versão. Os pontos são os mesmos do Duelo. Publicar o servidor antes do jogo.
 - Testes: `testes/regras_novas.gd`, `testes/fotos_novas.gd`, `bash testes/roda_online.sh C:/pasta 8792 online_guerra`.
+- **Curva do Sem Fim:** até a onda 12 a vida sobe depressa; depois (`SEMFIM_CHEIO`) só `SEMFIM_DEPOIS` por onda, porque as torres já estão no máximo. Antes subia 24% para sempre e a onda 22 virava parede. Medir: `bash testes/roda_semfim.sh [forja] [pessoas]`.

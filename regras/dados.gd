@@ -345,6 +345,9 @@ const SEMFIM_CHEFE := 5
 ## Depois desta onda a vida dos monstros sobe mais depressa que o normal
 const SEMFIM_APERTA := 5
 const SEMFIM_VIDA := 1.09
+## Daqui em diante as torres já estão no máximo: a vida passa a subir só isto por onda, para o fim chegar aos poucos
+const SEMFIM_CHEIO := 12
+const SEMFIM_DEPOIS := 1.14
 const SEMFIM_RELIQUIAS := [2, 5, 8, 12, 16, 20, 24, 28]
 const PRECES := [
 	{"id": "ouro", "nome": "Tesouro", "custo": 22, "ouro": 70, "dica": "Mais 70 de ouro"},
@@ -535,6 +538,11 @@ static func onda_semfim(mapa: int, n: int) -> Array:
 	if n % SEMFIM_CHEFE == 0:
 		saida.append(["rei", 1, 1.0, 4.0])
 	return saida
+
+
+## Quanto a vida da onda "n" sobe além do normal (VIDA_POR_ONDA).
+static func dureza_semfim(n: int) -> float:
+	return pow(SEMFIM_VIDA, clampi(n - SEMFIM_APERTA, 0, SEMFIM_CHEIO - SEMFIM_APERTA)) * pow(SEMFIM_DEPOIS / VIDA_POR_ONDA, maxi(n - SEMFIM_CHEIO, 0))
 
 
 static func premio_semfim(onda: int) -> int:

@@ -26,6 +26,7 @@ func _init() -> void:
 	_dificil()
 	_guerra()
 	_guardado()
+	_semfim()
 	print("NOVAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)
 
@@ -156,6 +157,14 @@ func _dificil() -> void:
 	c._sofre_poder("execucao", null, e)
 	confere("execução cala as duas mais perto", c.torres[1].apagada > 0.0 and range(3).filter(func(i): return c.torres[i].apagada > 0.0).size() <= 2)
 	confere("rival normal não enfurece", not D.rival_do_duelo(3).dificil)
+
+
+## A vida no Sem Fim sobe sempre, mas sem pulo: já houve uma parede na onda 22.
+func _semfim() -> void:
+	var vida := func(n: int) -> float: return pow(D.VIDA_POR_ONDA, n - 1) * D.dureza_semfim(n)
+	confere("sobe sempre e nunca de uma vez", range(1, 60).all(func(n): return vida.call(n + 1) > vida.call(n) * 1.1 and vida.call(n + 1) < vida.call(n) * 1.25))
+	confere("até a 12 é como antes", is_equal_approx(D.dureza_semfim(12), pow(1.09, 7)) and D.dureza_semfim(5) == 1.0)
+	confere("a 22 pesa menos da metade do que pesava", D.dureza_semfim(22) < pow(1.09, 17) * 0.5)
 
 
 func _guerra() -> void:

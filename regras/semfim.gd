@@ -38,7 +38,7 @@ func proximo_chefe() -> String:
 func anda() -> void:
 	# A onda que vai entrar já nasce com a dureza dela
 	var n := onda + int(onda < total and falta_onda() <= D.PASSO)
-	campos[0].dureza = pow(D.SEMFIM_VIDA, maxi(n - D.SEMFIM_APERTA, 0))
+	campos[0].dureza = D.dureza_semfim(n)
 	super()
 
 
