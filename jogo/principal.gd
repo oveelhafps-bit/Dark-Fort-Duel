@@ -263,7 +263,7 @@ var f_forte: Font
 
 
 
-## A manopla de ferro no lugar da seta. É o cursor do sistema, que não atrasa; no celular não existe.
+## A flecha de aço no lugar da seta (ponta em 8, 8). É o cursor do sistema, que não atrasa; no celular não existe.
 var _cursores := {}
 
 func _poe_cursor(apertado := false) -> void:
@@ -272,7 +272,7 @@ func _poe_cursor(apertado := false) -> void:
 	var qual := "cursor_aperta" if apertado else "cursor"
 	if not _cursores.has(qual):
 		_cursores[qual] = load("res://arte/menu/%s.png" % qual)
-	Input.set_custom_mouse_cursor(_cursores[qual], Input.CURSOR_ARROW, Vector2(5, 5))
+	Input.set_custom_mouse_cursor(_cursores[qual], Input.CURSOR_ARROW, Vector2(8, 8))
 
 
 func _ready() -> void:
