@@ -83,6 +83,7 @@ func _ready() -> void:
 	if chefe != "":
 		traz_chefe(chefe)
 	_copias("chama", malha_chama(), m_chama, 220, false)
+	_copias("coroa", B.malha("coroa_0", "_l"), m_gente, 24, true)
 	_copias("estaca", B.malha("estaca_0", "_l"), m_gente, 48, true)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -563,9 +564,9 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 			var d: Vector2 = ev.p - ev.de
 			giro_torre[ev.lugar] = atan2(d.x, d.y)
 			if ev.get("dourado", false):
-				_solta(lugar3(ev.p, 0.5), 16, Color(1.0, 0.30, 0.05, 2.4), 3.0, 3.6, 9.0, 0.10, 0.7)
-				_estrela(lugar3(ev.p, 0.7), 1.1, Color(1.0, 0.36, 0.08, 2.2))
-				_solta(lugar3(ev.de, _boca(ev.tipo, 1)), 8, Color(1.0, 0.36, 0.08, 2.0), 1.6, 2.2, 7.0, 0.08, 0.5)
+				_solta(lugar3(ev.p, 0.5), 16, Color(1.0, 0.95, 0.86, 1.8), 3.0, 3.6, 9.0, 0.10, 0.7)
+				_estrela(lugar3(ev.p, 0.7), 1.1, Color(1.0, 0.95, 0.86, 1.7))
+				_solta(lugar3(ev.de, _boca(ev.tipo, 1)), 8, Color(1.0, 0.95, 0.86, 1.6), 1.6, 2.2, 7.0, 0.08, 0.5)
 			# Clarão na boca da torre
 			var boca := lugar3(ev.de, _boca(ev.tipo, 1))
 			var cb: Color = COR_TIRO[ev.tipo] if ev.caminho < 0 else COR_CAMINHO[ev.tipo][ev.caminho]
@@ -842,15 +843,16 @@ func _pedra_do_caminho(tipo: String, qual: int) -> Array:
 	return m_caminho[k]
 
 
-## Torre com o item no nível 10: o mesmo material de antes, em ferro negro com veias de lava.
-func _veias_de_lava(tipo: String, qual: int) -> Array:
-	var k := "lava_" + tipo + str(qual)
+## Torre com o item no nível 10: as mesmas cores, com acabamento melhor, e a coroa girando em cima.
+func _caprichada(tipo: String, qual: int) -> Array:
+	var k := "lenda_" + tipo + str(qual)
 	if not m_caminho.has(k):
 		var de: Array = _pedra_do_caminho(tipo, qual) if qual >= 0 else [m_torre, m_peca]
 		var par := [de[0].duplicate(), de[1].duplicate()]
 		for m in par:
-			m.set_shader_parameter("lava", 1.0)
-			m.set_shader_parameter("neve", 0.0)
+			m.set_shader_parameter("lenda", 1.0)
+			# Neve só um pouco: o trabalho da torre tem que aparecer
+			m.set_shader_parameter("neve", float(m.get_shader_parameter("neve") if m.get_shader_parameter("neve") != null else 0.0) * 0.35)
 			m.next_pass = m_torre.next_pass
 		m_caminho[k] = par
 	return m_caminho[k]
@@ -934,7 +936,7 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
 			if rica:
-				var par := _veias_de_lava(tr.tipo, tr.caminho)
+				var par := _caprichada(tr.tipo, tr.caminho)
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
 			if tr != null:
@@ -961,7 +963,7 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		if outro != null and i >= c.torres.size():
 			_anel(p + Vector3(0, 0.02, 0), 0.92, Color(0.75, 0.30, 1.0, 1.0))
 		if rica and not apagada:
-			_anel(p + Vector3(0, 0.025, 0), 0.86, Color(1.0, 0.30, 0.05, 0.9 + 0.2 * sin(t * 2.0 + i)))
+			_poe("coroa", Transform3D(Basis(Vector3.UP, t * 0.8 + i).scaled(Vector3.ONE * 1.15 * nasce[i]), p + Vector3(0, _boca(tr.tipo, tr.nivel) + {"sino": 2.1, "braseiro": 1.5, "obelisco": 1.35}.get(tr.tipo, 0.95) + 0.06 * sin(t * 2.0 + i), 0)), Color.WHITE, Color(0, 0, 0, 0))
 		if c.furia > 0.0 and i < c.torres.size() and not apagada:
 			# Prece da Fúria: a torre inteira em brasa
 			var fu: float = minf(c.furia, 1.0)
@@ -1846,8 +1848,8 @@ func _efeito3(ef: Dictionary, c) -> void:
 				var a := TAU * i / 8.0
 				_mancha(p + Vector3(cos(a) * 1.0 * sqrt(k), 0.2 + 0.4 * k, sin(a) * 1.0 * sqrt(k)), 0.4, Color(0.75, 0.68, 0.66, 0.55 * (1.0 - k)))
 		"brilho_ouro":
-			_mancha(p + Vector3(0, 0.5, 0), 1.0, Color(1.0, 0.32, 0.06, 1.4 * (1.0 - k)))
-			_anel(p, 0.9 * k, Color(1.0, 0.32, 0.06, 1.8 * (1.0 - k)))
+			_mancha(p + Vector3(0, 0.5, 0), 1.0, Color(1.0, 0.95, 0.86, 1.4 * (1.0 - k)))
+			_anel(p, 0.9 * k, Color(1.0, 0.95, 0.86, 1.8 * (1.0 - k)))
 		"ergue":
 			_mancha(p + Vector3(0, 0.5, 0), 1.1, Color(0.3, 1.0, 0.55, 1.2 * (1.0 - k)))
 			_anel(p, 0.8 * k, Color(0.3, 1.0, 0.55, 1.2 * (1.0 - k)))

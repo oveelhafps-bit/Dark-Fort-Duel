@@ -244,6 +244,14 @@ module.exports = F => {
       for (let i = 1; i < 14; i += 2) { const q = v[i], m = [.015 + .15 * (i / 14) ** 2, q[1]]; p.u(E, 0, cap(q, [q[0] + (q[0] - m[0]) * 1.1, q[1] + .03, q[2] * 2.1], .012, .002)); }
       G('estaca_0', p);
     },
+    // Forja Dourada: a coroa que flutua sobre a torre do item no nível 10
+    coroa() {
+      const OU = M('#ffdc78', .9, .22, { sujo: 0 }), OU2 = M('#ffc04a', .9, .15, { sujo: .1 }), RB = M('#ff2a1e', 0, .8, { sujo: 0 });
+      const p = new Peca(.012), n = 6; p.u(OU, .006, torno([0, 0, 0], [[.235, 0], [.25, .10]].map(v => v), {}) ); 
+      p.u(OU2, .004, anel([0, 0, 0], .245, .245, .028), anel([0, .10, 0], .255, .255, .02));
+      for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, c = cos(a), s = sin(a); p.u(OU, .01, cap([.25 * c, .09, .25 * s], [.285 * c, .27, .285 * s], .052, .012)); p.u(OU2, 0, el([.29 * c, .295, .29 * s], [.03, .03, .03])); p.u(fino(RB), 0, el([.262 * c, .05, .262 * s], [.026, .032, .026])); }
+      G('coroa_0', p);
+    },
     senhor() {
       const CO = M('#5d3d2a', 0, 0, { sujo: .9 }), CO2 = M('#8f6240', 0, 0, { sujo: .8 }), AR = M('#71676a', .8, 0, { sujo: .7 }), L1 = PELO('#8b7360'), L2 = PELO('#45362d'), L3 = PELO('#cdb99c'), PELE = M('#c49574', 0, 0, { sujo: .6 }), O = M('#c8923c', .9, 0, { sujo: .6 }), R = P('#8d2618', .5), BRA = M('#ff6a1e', 0, 1, { sujo: 0 });
       let p = new Peca(.0155); p.u(CO, .02, el([0, .59, 0], [.165, .2, .125]), el([0, .74, .005], [.215, .175, .15])); p.espelho(AR, .01, el([.085, .765, .09], [.1, .088, .078])); for (let i = 0; i < 3; i++) p.u(i % 2 ? CO : AR, 0, torno([0, .575 + i * .04, .01], [[.17, 0], [.164, .03], [.15, .05]], { zf: .86 })); p.espelho(O, .003, cap([.01, .72, .165], [.15, .71, .12], .0085)); p.u(O, 0, cap([0, .85, .14], [0, .7, .168], .0095));

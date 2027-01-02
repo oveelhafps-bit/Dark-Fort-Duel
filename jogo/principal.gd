@@ -14,7 +14,10 @@ const Partida3D = preload("res://jogo/partida3d.gd")
 const Som = preload("res://jogo/som.gd")
 const Progresso = preload("res://jogo/progresso.gd")
 const Rede = preload("res://jogo/rede.gd")
+const Discord = preload("res://jogo/discord.gd")
 const Conta = preload("res://jogo/conta.gd")
+const Ficha = preload("res://jogo/ficha.gd")
+const Atualiza = preload("res://jogo/atualiza.gd")
 const Gravacao = preload("res://regras/gravacao.gd")
 
 const PAPEL := Color("e9dfc8")
@@ -99,6 +102,8 @@ var conta_i := 0
 var rato := Vector2(-9999, -9999)
 var olhar := Vector2.ZERO
 var no_celular := false
+## App de PC (Windows). Os testes ligam à mão para ver os botões dele
+var no_app := OS.has_feature("app_pc")
 ## A peça embaixo do cursor cresce um pouco; a que ele deixou volta devagar
 var _sobre := [Vector2(-1, -1), 0.0]
 var _solta := [Vector2(-1, -1), 0.0]
@@ -299,7 +304,11 @@ func _ready() -> void:
 			convite = "App de PC"
 	if OS.has_feature("app_pc"):
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
-		_ve_versao()
+		if Discord.tem():
+			discord = Discord.new()
+			add_child(discord)
+		atualiza = Atualiza.new()
+		add_child(atualiza)
 	cena = Partida3D.new()
 	cena.mapa = D.mapa_do_duelo(numero)
 	mundo = Node2D.new()
@@ -402,12 +411,16 @@ func _hoje() -> int:
 	return D.dia_de(Time.get_unix_time_from_system())
 
 
+## Quantas vezes a fase em jogo já tinha sido vencida: cada repetição volta mais difícil
+var vez := 0
+
 ## "qual" é o modo: duelo, guerra (os dois castelos no mesmo campo), ou um dos de castelo só (sem rival): semfim, torre e desafio.
 func comeca(n: int, qual := "duelo") -> void:
 	online = false
 	preparo = ""
 	_escolhe(n)
-	rival = D.rival_do_duelo(numero, progresso.evolucao())
+	vez = progresso.vezes(numero) if qual == "duelo" else 0
+	rival = D.rival_do_duelo(numero, progresso.evolucao(), vez)
 	recibo = ""
 	pontos_fim = ""
 	match qual:
@@ -722,6 +735,8 @@ func _avisa(texto: String, tempo := 2.2) -> void:
 
 
 func _notification(o_que: int) -> void:
+	if o_que == NOTIFICATION_WM_MOUSE_EXIT:
+		rato = Vector2(-9999, -9999)
 	if not (OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android")):
 		return
 	if o_que == NOTIFICATION_APPLICATION_PAUSED or o_que == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -745,6 +760,10 @@ func _process(dt: float) -> void:
 		entrou = t
 	_anda_portao(dt)
 	_move_menu(dt)
+	if discord:
+		_conta_ao_discord()
+	if atualiza:
+		_segue_atualizacao()
 	espada_t = maxf(espada_t - dt * 4.0, 0.0)
 	cena.espada2 = maxf(cena.espada2 - dt * 4.0, 0.0)
 	aviso_t = maxf(aviso_t - dt, 0.0)
@@ -1070,20 +1089,22 @@ func _noticia(ev: Dictionary, lado: int) -> bool:
 				_avisa("O rival mandou: " + D.ENVIOS[ev.qual].nome)
 		"onda":
 			var com_chefe := duelo.tropa_da_onda(duelo.onda).any(func(g): return D.CHEFES.has(g[0]))
-			if duelo.sozinho:
+			if not duelo.campos[0].poder_vem.is_empty():
+				pass  # o aviso do golpe do rival manda mais
+			elif duelo.sozinho:
 				if duelo.modo == "torre":
 					_avisa("%s vem aí!" % D.INIMIGOS[duelo.chefe_de(0)].nome if com_chefe else "%dº rei: a escolta chegou" % duelo.andar(), 2.5)
 				else:
 					_avisa("Onda %d: %s!" % [duelo.onda, D.INIMIGOS[duelo.chefe_de(0)].nome] if com_chefe else "Onda %d" % duelo.onda, 2.5)
-				if not com_chefe:
-					cena.traz_chefe(_proximo_chefe())
 			else:
 				var chefe: String = D.INIMIGOS[duelo.chefe_de(0)].nome
 				_avisa("Última onda: %s!" % chefe if duelo.onda >= duelo.total else ("Onda %d: %s!" % [duelo.onda, chefe] if com_chefe else "Onda %d" % duelo.onda), 2.5)
+			if duelo.sozinho and not com_chefe:
+				cena.traz_chefe(_proximo_chefe())
 			for g in duelo.tropa_da_onda(duelo.onda):
 				if D.CHEFES.has(g[0]) and duelo.chefe_de(0) != g[0]:
 					continue
-				if APRESENTA.has(g[0]) and not progresso.vistos.has(g[0]):
+				if duelo.campos[0].poder_vem.is_empty() and APRESENTA.has(g[0]) and not progresso.vistos.has(g[0]):
 					progresso.vistos.append(g[0])
 					progresso.guarda()
 					_avisa("%s: %s" % [D.INIMIGOS[g[0]].nome, APRESENTA[g[0]]], 5.0)
@@ -1240,6 +1261,10 @@ func _desenha_hud() -> void:
 		return
 	if estado == "menu":
 		_desenha_menu()
+		if atualiza and atualiza.fase == "abrindo":
+			_veu(0.72)
+			_titulo(Vector2(640, 350), "Abrindo a versão nova", 76, A.FOGO_CLARO, f_titulo)
+			_meio(Vector2(640, 400), "O jogo volta sozinho em alguns segundos", 28, PAPEL, f_forte)
 		_desenha_toque()
 		return
 	if estado == "forja":
@@ -1266,11 +1291,15 @@ func _desenha_hud() -> void:
 	_desenha_sombras()
 	# Recursos
 	var x := esquerda + 12.0
-	for par in [["chama", c.chama, PAPEL if c.chama > 6 else VERMELHO], ["ouro", c.ouro, PAPEL], ["almas", c.almas, PAPEL]]:
+	# As almas moram ao lado das cartas que elas compram, não lá em cima
+	for par in [["chama", c.chama, PAPEL if c.chama > 6 else VERMELHO], ["ouro", c.ouro, PAPEL], ["almas", c.almas, A.ALMA]]:
 		var larg := 56.0 + 14.0 * str(par[1]).length()
-		_vidro(Rect2(x, 11 + topo, larg, 40), 20)
-		_arte(par[0], Rect2(x + 3, 11 + topo, 40, 40))
-		_conta(par[0], Vector2(x + 45, 40 + topo), par[1], par[2])
+		var p := Vector2(x, 11 + topo)
+		if par[0] == "almas":
+			p = Vector2(_r_envio(0).position.x - 10 - larg, baixo - 56)
+		_vidro(Rect2(p, Vector2(larg, 40)), 20, Color(A.ALMA, 0.5) if par[0] == "almas" else LINHA)
+		_arte(par[0], Rect2(p + Vector2(3, 0), Vector2(40, 40)))
+		_conta(par[0], p + Vector2(45, 29), par[1], par[2])
 		x += larg + 8.0
 	# Onda: a barrinha embaixo mostra quanto falta para a próxima
 	var falta := duelo.falta_onda()
@@ -1297,10 +1326,9 @@ func _desenha_hud() -> void:
 		hud.draw_line(Vector2(bx, 66 + topo), Vector2(bx + bl, 66 + topo), Color(1, 1, 1, 0.13), 3.0)
 		hud.draw_line(Vector2(bx, 66 + topo), Vector2(bx + bl * cheia, 66 + topo), A.FOGO, 3.0)
 	_vidro(R_VELOCIDADE, 24)
-	_meio(R_VELOCIDADE.get_center() + Vector2(0, 8), "%dx" % velocidade, 25, PAPEL if velocidade == 1 else A.FOGO_CLARO, f_forte)
+	_arte("ic_vel%d" % velocidade, R_VELOCIDADE.grow(-8.0))
 	_vidro(R_PAUSA, 24)
-	for q in [-7, 2]:
-		hud.draw_rect(Rect2(R_PAUSA.get_center() + Vector2(q, -8), Vector2(5, 16)), PAPEL)
+	_arte("ic_pausa", R_PAUSA.grow(-8.0))
 	if vendo == 1:
 		_desenha_visita()
 	_desenha_reliquias()
@@ -1483,7 +1511,9 @@ func _desenha_rival() -> void:
 	var tam := _cabe(nome, f_forte, 23, 152)
 	_rosto(Rect2(r.position + Vector2(4, 4), Vector2(40, 40)), 19.9, _cara())
 	_texto(r.position + Vector2(54, 23), nome, tam, PAPEL, f_forte)
-	_texto(r.position + Vector2(54, 43), "Castelo roxo" if duelo.modo == "guerra" else ("Ver campo" if vendo == 0 else "Voltar"), 21, A.ALMA if duelo.modo != "guerra" else Color("d59bff"), f_forte)
+	if duelo.modo != "guerra":
+		_arte("ic_olho", Rect2(r.position + Vector2(50, 23), Vector2(26, 26)))
+	_texto(r.position + Vector2(54 if duelo.modo == "guerra" else 80, 43), "Castelo roxo" if duelo.modo == "guerra" else ("Ver campo" if vendo == 0 else "Voltar"), 21, A.ALMA if duelo.modo != "guerra" else Color("d59bff"), f_forte)
 	_arte("chama", Rect2(r.position + Vector2(208, 6), Vector2(38, 38)))
 	_texto(r.position + Vector2(244, 34 + 3.0 * pulo), str(duelo.campos[1].chama), 25 + int(10.0 * pulo), (PAPEL if duelo.campos[1].chama > 6 else A.FOGO).lerp(A.ALMA, pulo), f_forte)
 
@@ -1749,7 +1779,7 @@ func _desenha_menu_torre(c: Campo) -> void:
 		_tecla(r1.position + Vector2(20, 20), 1)
 		_meio_contornado(Vector2(m1, r1.position.y + 104), "Melhorar", 29, PAPEL if pode else APAGADO)
 		_meio_contornado(Vector2(m1, r1.position.y + 129), "nível %d" % (tr.nivel + 2), 23, PAPEL.darkened(0.2))
-		_meio_contornado(Vector2(m1, r1.position.y + 154), "dano %d > %d" % [d.dano[tr.nivel], d.dano[tr.nivel + 1]], 23, A.FOGO_CLARO)
+		_meio_contornado(Vector2(m1, r1.position.y + 154), "dano %d > %d" % [roundi(Ficha.dano_de(c, tr)), roundi(Ficha.dano_de(c, Ficha.faz_torre(tr.tipo, tr.nivel + 1)))], 23, A.FOGO_CLARO)
 		_arte("ouro", Rect2(r1.position + Vector2(50, 160), Vector2(29, 29)))
 		_texto(r1.position + Vector2(82, 184), str(custo), 27, PAPEL if pode else VERMELHO, f_forte)
 	else:
@@ -1789,22 +1819,30 @@ var R_MODOS: Rect2:
 var R_ONLINE: Rect2:
 	get: return Rect2(coluna() + 456, 578, 94, 94) if Rede.tem() else Rect2()
 var R_MISSOES: Rect2:
-	get: return Rect2(coluna() + (562 if Rede.tem() else 456), 578, 94, 94)
+	get: return Rect2(1264 + lado - 460, 578, 94, 94)
 var R_FORJA: Rect2:
-	get: return Rect2(coluna() + (668 if Rede.tem() else 562), 578, 94, 94)
+	get: return Rect2(1264 + lado - 354, 578, 94, 94)
 ## Quem luta por você, no canto de baixo
 var R_HEROI: Rect2:
-	get: return Rect2(1264 + lado - 236, baixo - 116, 236, 100)
-## As opções ficam no canto, embaixo das cinzas
+	get: return Rect2(1264 + lado - 236, 575, 236, 100)
+## Uma linha só no canto de cima, da direita para a esquerda: sair (app de PC), opções, conta, cinzas e o convite
+var R_SAIR: Rect2:
+	get: return Rect2(1264 + lado - 54, topo + 16, 54, 54) if no_app else Rect2()
 var R_OPCOES: Rect2:
-	get: return Rect2(1264 + lado - 54, topo + 80, 54, 54)
+	get: return Rect2(1264 + lado - (116 if no_app else 54), topo + 16, 54, 54)
+## Entrar na conta; depois de entrar fica só o elmo
+var R_CONTA: Rect2:
+	get:
+		var l := 54.0 if progresso.com_login() else 150.0
+		return Rect2(R_OPCOES.position.x - 8 - l, topo + 16, l, 54) if _tem_conta() else Rect2()
 ## "Virar app" no celular, "App de PC" no navegador do computador, "Atualizar" no app de PC antigo; vazio não aparece
 var convite := ""
 var R_APP: Rect2:
-	get: return Rect2(1264 + lado - 212, topo + 144, 202, 54) if convite != "" else Rect2()
-## Entrar na conta; depois de entrar fica só o bonequinho
-var R_CONTA: Rect2:
-	get: return Rect2() if not Conta.tem() else Rect2(1264 + lado - 118, topo + 80, 54, 54) if progresso.com_login() else Rect2(1264 + lado - 212, topo + 80, 148, 54)
+	get: return Rect2(_fim_cinzas() - _larg_cinzas() - 210, topo + 16, 202, 54) if convite != "" else Rect2()
+func _tem_conta() -> bool:
+	return Conta.tem() or no_app
+
+
 var R_VOLTAR: Rect2:
 	get: return Rect2(esquerda + 16, topo + 16, 150, 54)
 
@@ -1869,7 +1907,14 @@ func _r_recebe(i: int) -> Rect2:
 func _r_final(i: int) -> Rect2:
 	if estado == "pausa":
 		return [Rect2(532, 360, 506, 78), Rect2(532, 454, 246, 64), Rect2(792, 454, 246, 64)][i]
+	# Depois de vencer um duelo são quatro botões: o próximo, repetir mais difícil, Forja e Menu
+	if _pode_repetir():
+		return Rect2(_lado_fim() + [0, 0, 292, 292][i], [556, 642, 642, 556][i], 280, [74, 56, 56, 74][i])
 	return Rect2(_lado_fim() + [0, 296, 442][i], 572, [280, 130, 130][i], 84)
+
+
+func _pode_repetir() -> bool:
+	return estado == "fim" and duelo.vencedor == 0 and duelo.modo == "duelo" and not online
 
 
 ## No fim, os textos ficam do lado vazio da pintura: o herói vence à esquerda, o rival à direita.
@@ -2157,6 +2202,10 @@ func _desenha_menu() -> void:
 	_esquerda(Vector2(x, 288), "Duelo %s" % str(numero), 26, Color(A.FOGO, some), f_forte)
 	hud.draw_circle(Vector2(x + 14 + f_forte.get_string_size("Duelo " + str(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 280), 3, Color(PAPEL, 0.6 * some))
 	_esquerda(Vector2(x + 28 + f_forte.get_string_size("Duelo " + str(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, 288), D.TODOS[r.mapa].nome, 26, Color(PAPEL.darkened(0.12), some), f_forte)
+	if progresso.vezes(numero) > 0:
+		var xv := x + 28 + f_forte.get_string_size("Duelo " + str(numero), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + f_forte.get_string_size(D.TODOS[r.mapa].nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+		hud.draw_circle(Vector2(xv + 14, 280), 3, Color(PAPEL, 0.6 * some))
+		_esquerda(Vector2(xv + 28, 288), "%dª vez, mais difícil" % (progresso.vezes(numero) + 1), 26, Color(A.FOGO_CLARO, some), f_forte)
 	_esquerda(Vector2(x - 2, 352), r.nome, tam, Color(PAPEL, some), f_titulo)
 	var gp: Dictionary = D.poder(r.poder)
 	_esquerda(Vector2(x, 387), gp.nome + ":", 23, Color(A.FOGO_CLARO, some), f_forte)
@@ -2166,47 +2215,47 @@ func _desenha_menu() -> void:
 		PackedColorArray([Color(A.FOGO, 0.9), Color(A.FOGO, 0), Color(A.FOGO, 0), Color(A.FOGO, 0.9)]))
 	_desenha_galeria()
 	_aceso(_chega(R_LUTAR, 4), "Lutar", 58, f_titulo)
-	_quadrado(_chega(R_MODOS, 6), "guerra", "Modos", true)
+	_quadrado(_chega(R_MODOS, 6), "ic_modos", "Modos", true)
 	_desenha_chip_heroi()
 	if Rede.tem():
-		_quadrado(_chega(R_ONLINE, 7), "espadas", "Online", true)
-	_quadrado(_chega(R_FORJA, 9), "bigorna", "Forja", true)
+		_quadrado(_chega(R_ONLINE, 7), "ic_online", "Online", true)
+	_quadrado(_chega(R_FORJA, 9), "ic_forja", "Forja", true)
 	if D.FORJA.any(func(f): return progresso.pode_forjar(f.id)):
 		_sinal(_chega(R_FORJA, 9))
-	_quadrado(_chega(R_MISSOES, 8), "missoes", "Missões", true)
+	_quadrado(_chega(R_MISSOES, 8), "ic_missoes", "Missões", true)
 	if progresso.tem_missao_pronta():
 		_sinal(_chega(R_MISSOES, 8))
-	var rs := _aperta(R_OPCOES)
-	_vidro(rs, 27)
-	_engrenagem(rs.get_center(), 15.0, A.FOGO_CLARO)
+	_redondo(R_OPCOES, "ic_opcoes", "Opções")
+	if R_SAIR.size.x > 0.0:
+		_redondo(R_SAIR, "ic_sair", "Sair do jogo")
 	if convite != "":
 		var ra := _aperta(R_APP)
-		_vidro(ra, 27)
-		var ca := ra.position + Vector2(29, 27)
-		if convite == "Virar app":
-			hud.draw_rect(Rect2(ca - Vector2(8, 13), Vector2(16, 26)), A.FOGO_CLARO, false, 2.5, true)
-			hud.draw_circle(ca + Vector2(0, 9), 1.8, A.FOGO_CLARO, true, -1, true)
-		else:
-			hud.draw_rect(Rect2(ca - Vector2(14, 11), Vector2(28, 18)), A.FOGO_CLARO, false, 2.5, true)
-			hud.draw_line(ca + Vector2(0, 7), ca + Vector2(0, 12), A.FOGO_CLARO, 3.0, true)
-			hud.draw_line(ca + Vector2(-8, 12), ca + Vector2(8, 12), A.FOGO_CLARO, 3.0, true)
-		_texto(ra.position + Vector2(52, 36), convite, 27, PAPEL, f_forte)
-	if Conta.tem():
-		var rc := _aperta(R_CONTA)
-		_vidro(rc, 27)
-		var cc := rc.position + Vector2(27, 27)
-		hud.draw_circle(cc + Vector2(0, -6), 7.5, A.FOGO_CLARO, true, -1, true)
-		hud.draw_colored_polygon(PackedVector2Array(range(13).map(func(i): return cc + Vector2(cos(PI + PI * i / 12.0) * 13.0, 15.0 + sin(PI + PI * i / 12.0) * 12.0))), A.FOGO_CLARO)
+		if atualiza and atualiza.fase == "tem":
+			A.brilho(hud, ra.get_center(), 170, Color(1.0, 0.5, 0.15, 0.55 + 0.25 * sin(t * 3.0)))
+		_vidro(ra, 27, Color(A.FOGO_CLARO, 0.55))
+		_arte("ic_baixa", Rect2(ra.position + Vector2(6, 4), Vector2(46, 46)))
+		_texto(ra.position + Vector2(58, 36), convite, _cabe(convite, f_forte, 27, 132), PAPEL, f_forte)
+		if atualiza and atualiza.fase == "baixando":
+			hud.draw_rect(Rect2(ra.position.x + 58, ra.end.y - 11, 126, 4), Color(1, 1, 1, 0.18))
+			hud.draw_rect(Rect2(ra.position.x + 58, ra.end.y - 11, 126 * atualiza.parte(), 4), A.FOGO_CLARO)
+	if _tem_conta():
 		if progresso.com_login():
-			hud.draw_circle(cc + Vector2(15, 14), 6, Color(0.05, 0.04, 0.07), true, -1, true)
-			hud.draw_circle(cc + Vector2(15, 14), 4.5, Color(0.45, 0.95, 0.45), true, -1, true)
+			_redondo(R_CONTA, "ic_conta", "Sua conta")
+			var cc := R_CONTA.end - Vector2(10, 10)
+			hud.draw_circle(cc, 7, Color(0.05, 0.04, 0.07), true, -1, true)
+			hud.draw_circle(cc, 5, Color(0.45, 0.95, 0.45), true, -1, true)
 		else:
-			_texto(rc.position + Vector2(52, 36), "Conta", 27, PAPEL, f_forte)
+			var rc := _aperta(R_CONTA)
+			_vidro(rc, 27)
+			_arte("ic_conta", Rect2(rc.position + Vector2(6, 4), Vector2(46, 46)))
+			_texto(rc.position + Vector2(58, 36), "Conta", 27, PAPEL, f_forte)
 	_bolso()
 	if aviso_t > 0.0:
 		var larg := f_forte.get_string_size(aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 44
-		_vidro(Rect2(640 - larg / 2, topo + 20, larg, 48), 24, Color(A.FOGO_CLARO, 0.8), minf(aviso_t * 2.0, 1.0), Color(0.05, 0.04, 0.08, 0.95))
-		_meio(Vector2(640, topo + 53), aviso, 26, Color(PAPEL, minf(aviso_t * 2.0, 1.0)), f_forte)
+		# Com um convite na linha de cima, o aviso desce para não tapar o botão
+		var ya := topo + (84.0 if convite != "" else 20.0)
+		_vidro(Rect2(640 - larg / 2, ya, larg, 48), 24, Color(A.FOGO_CLARO, 0.8), minf(aviso_t * 2.0, 1.0), Color(0.05, 0.04, 0.08, 0.95))
+		_meio(Vector2(640, ya + 33), aviso, 26, Color(PAPEL, minf(aviso_t * 2.0, 1.0)), f_forte)
 
 
 ## Retrato de quem luta por você; o toque abre a escolha.
@@ -2571,18 +2620,261 @@ func _aceso(r: Rect2, s: String, tam: int, fonte: Font) -> void:
 func _quadrado(r: Rect2, desenho: String, nome: String, ligado: bool) -> void:
 	r = _aperta(r)
 	_vidro(r, 18, Color(1, 1, 1, 0.20), 1.0, Color(0.055, 0.05, 0.085, 0.72))
-	var p := r.get_center() - Vector2(0, 12)
-	_arte(desenho, Rect2(p - Vector2(32, 32), Vector2(64, 64)), Color.WHITE if ligado else Color(0.42, 0.42, 0.46))
+	# O desenho passa da borda de cima: fica maior sem o botão crescer
+	var p := r.get_center() - Vector2(0, 19)
+	_arte(desenho, Rect2(p - Vector2(40, 40), Vector2(80, 80)), Color.WHITE if ligado else Color(0.42, 0.42, 0.46))
 	if not ligado:
 		hud.draw_line(p + Vector2(-24, 24), p + Vector2(24, -24), Color(0.03, 0.01, 0.01), 10, true)
 		hud.draw_line(p + Vector2(-24, 24), p + Vector2(24, -24), VERMELHO, 5, true)
 	_meio(Vector2(p.x, r.end.y - 11), nome, 23, PAPEL, f_forte)
 
 
+## Botão redondo só com o desenho; no PC o nome aparece quando o cursor passa em cima.
+func _redondo(r: Rect2, desenho: String, nome: String) -> void:
+	var q := _aperta(r)
+	_vidro(q, 27, Color(1, 1, 1, 0.22), 1.0, Color(0.055, 0.05, 0.085, 0.78))
+	_arte(desenho, q.grow(-4.0))
+	_dica_do_rato(r, nome)
+
+
+func _dica_do_rato(r: Rect2, s: String) -> void:
+	if no_celular or not r.has_point(rato):
+		return
+	var l := f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 28
+	var q := Rect2(clampf(r.get_center().x - l / 2.0, esquerda + 8, 1272 + lado - l), r.end.y + 8, l, 36)
+	_vidro(q, 12, Color(A.FOGO_CLARO, 0.5), 1.0, Color(0.05, 0.04, 0.08, 0.95))
+	_meio(q.get_center() + Vector2(0, 7), s, 22, PAPEL, f_forte)
+
+
+# ---------- números ao passar o mouse (só no PC) ----------
+
+const FICHA_BOM := Color("8fe07a")
+const FICHA_RUIM := Color("ff8a6b")
+var por_dedo := false
+## De quem é a ficha e há quanto tempo o mouse está nele: passar correndo por cima não abre nada
+var ficha_de := ""
+var ficha_desde := 0.0
+
+
+## [chave, retângulo que não pode ser tapado, função que faz a ficha, só a carta (se o retângulo for o menu inteiro)], ou [] se não há nada embaixo do mouse.
+func _embaixo_do_rato() -> Array:
+	match estado:
+		"escolha":
+			for i in duelo.oferta[0].size():
+				if _r_reliquia(i).has_point(rato):
+					return ["escolha%d" % i, _r_reliquia(i), Ficha.reliquia.bind(duelo.campos[0], duelo.oferta[0][i])]
+		"jogo":
+			if not mirando:
+				return _embaixo_na_luta()
+		"forja":
+			for i in range(pagina_forja * D.FORJA_PAGINA, (pagina_forja + 1) * D.FORJA_PAGINA):
+				if _r_forja(i).has_point(rato):
+					return ["forja%d" % i, _r_forja(i), Ficha.forja.bind(D.FORJA[i].id, progresso.nivel(D.FORJA[i].id))]
+		"herois":
+			for i in 3:
+				if _r_heroi(i).has_point(rato):
+					return ["heroi%d" % i, _r_heroi(i), func(): return Ficha.heroi(_campo_de_prova(D.ORDEM_HEROIS[i], progresso.build().arma if D.ORDEM_HEROIS[i] == progresso.heroi else 0))]
+		"b_arma":
+			for i in 3:
+				if _r_heroi(i).has_point(rato):
+					return ["arma%d" % i, _r_heroi(i), func(): return Ficha.heroi(_campo_de_prova(progresso.heroi, i))]
+		"b_torres", "b_selo":
+			for i in 6:
+				if _r_seis(i).has_point(rato):
+					return ["seis%d" % i, _r_seis(i), (func(): return Ficha.torre_toda(_campo_de_prova(progresso.heroi, 0), D.ORDEM_TORRES[i])) if estado == "b_torres" else Ficha.selo.bind(D.ORDEM_SELOS[i])]
+	return []
+
+
+## Um campo com tudo o que a pessoa já tem, só para fazer a conta nos menus.
+func _campo_de_prova(heroi: String, arma: int) -> Campo:
+	var c := Campo.new(0)
+	c.poe_forja(progresso.forja)
+	c.poe_heroi(heroi)
+	c.poe_treino(progresso.treino_de(heroi)[0], progresso.treino[heroi].dons)
+	if progresso.tem_build():
+		c.poe_build([], arma, progresso.build().selo)
+	return c
+
+
+func _embaixo_na_luta() -> Array:
+	var meu := duelo.campos[0]
+	var c := duelo.campos[vendo]
+	if menu_lugar >= 0:
+		var tr = meu.torres[menu_lugar]
+		var n := _quantas(tr)
+		for i in n:
+			var r := _r_opcao(i, n)
+			if not r.has_point(rato):
+				continue
+			# A ficha fica ao lado do menu inteiro, para não tapar as outras cartas
+			if tr == null:
+				return ["opcao%d" % i, _r_menu(n), Ficha.nova.bind(meu, _torres_da_vez()[i]), r]
+			if i == n - 1 or tr.nivel == 2:
+				return ["agora", _r_menu(n), Ficha.torre.bind(meu, tr), r]
+			return ["melhora%d" % i, _r_menu(n), Ficha.melhoria.bind(meu, tr, i if tr.nivel == 1 else -1), r]
+		return []
+	for i in 4:
+		if _r_envio(i).has_point(rato):
+			if duelo.sozinho:
+				return ["prece%d" % i, _r_envio(i), Ficha.prece.bind(meu, meu.preces[i])]
+			return ["envio%d" % i, _r_envio(i), Ficha.envio.bind(meu, duelo.campos[1], D.CARTAS[duelo.mapa][i], duelo.modo == "guerra")]
+	for i in 2:
+		var p: Vector2 = [R_GOLPE, R_MURALHA][i]
+		if rato.distance_to(p) <= raio_poder[i]:
+			return ["magia%d" % i, Rect2(p, Vector2.ZERO).grow(raio_poder[i]), Ficha.magia.bind(meu, i)]
+	for i in c.reliquias.size():
+		if _r_tem(i).has_point(rato):
+			return ["tem%d" % i, _r_tem(i), Ficha.reliquia.bind(c, c.reliquias[i])]
+	# Botões e faixas de cima não deixam ver o que está atrás deles
+	if rato.y < 58.0 + topo or R_RIVAL.has_point(rato):
+		return []
+	var guerra: bool = duelo.modo == "guerra"
+	var campos: Array = duelo.campos if guerra else [c]
+	# No campo tudo anda: a ficha se guia pelo mouse, para não tremer
+	var em_volta := Rect2(rato, Vector2.ZERO).grow(46.0)
+	var achado: Array = []
+	var perto := 1.0
+	for q in campos:
+		for e in q.inimigos:
+			if e.sumido and e.tipo != "fantasma" and q != meu:
+				continue
+			var alto: float = Partida3D.B.CORPOS[e.tipo].alto
+			var k: float = rato.distance_to(_p_px(e.pos + cena.desvio.get(e.id, Vector2.ZERO), alto * 0.45)) / (62.0 if D.CHEFES.has(e.tipo) else 30.0)
+			if k < perto:
+				perto = k
+				achado = ["monstro%d" % e.id, em_volta, Ficha.monstro.bind(q, e, q == meu, guerra)]
+		if q.heroi.volta <= 0.0:
+			var k := rato.distance_to(_p_px(q.heroi.pos, 0.95)) / 36.0
+			if k < perto:
+				perto = k
+				achado = ["heroi%d" % duelo.campos.find(q), em_volta, Ficha.heroi.bind(q)]
+	if not achado.is_empty():
+		return achado
+	for q in campos:
+		for i in q.torres.size():
+			if q.torres[i] == null:
+				continue
+			var pe := _p_px(q.lugares[i])
+			var r := Rect2(pe.x - 40, pe.y - 92, 80, 112)
+			if r.has_point(rato):
+				return ["torre%d_%d" % [duelo.campos.find(q), i], r, Ficha.torre.bind(q, q.torres[i])]
+		var porta := _p_px(q.forte)
+		var rc := Rect2(porta.x - 62, porta.y - 110, 124, 140)
+		if rc.has_point(rato):
+			return ["castelo%d" % duelo.campos.find(q), rc, Ficha.castelo.bind(q)]
+	return []
+
+
+func _desenha_ficha() -> void:
+	if no_celular or por_dedo or em_pe or rato.x < -9000.0 or not duelo and not _no_menu():
+		return
+	var quem := _embaixo_do_rato()
+	var chave: String = "" if quem.is_empty() else estado + quem[0]
+	if chave != ficha_de:
+		ficha_de = chave
+		ficha_desde = t
+	var forca := clampf((t - ficha_desde - 0.18) * 8.0, 0.0, 1.0)
+	if chave == "" or forca <= 0.0:
+		return
+	_pinta_ficha(quem[2].call(), [quem[1]] if quem.size() < 4 else [quem[1], quem[3]], forca)
+
+
+## Ao lado do alvo, onde couber. O que está embaixo na tela abre para cima e o que está no alto abre para baixo,
+## para não tapar os vizinhos. "alvos": o preferido e, se não couber em volta dele, o menor.
+func _lugar_da_ficha(alvos: Array, tam: Vector2) -> Vector2:
+	var area := Rect2(esquerda + 8, topo + 4, 1264 + lado - esquerda, baixo - topo - 8)
+	# Na luta, o painel de cima fica à mostra sempre que dá
+	var teto := minf(topo + 82.0 if estado == "jogo" else area.position.y, area.end.y - tam.y)
+	for alvo in alvos:
+		var m: Vector2 = alvo.get_center()
+		var y := clampf(m.y - tam.y / 2.0, teto, maxf(area.end.y - tam.y, teto))
+		var x := clampf(m.x - tam.x / 2.0, area.position.x, area.end.x - tam.x)
+		var lados := [Vector2(alvo.end.x + 10, y), Vector2(alvo.position.x - 10 - tam.x, y)]
+		var cima := Vector2(x, alvo.position.y - 8 - tam.y)
+		var chao := Vector2(x, alvo.end.y + 10)
+		for p in [cima] + lados if m.y > baixo - 130.0 else ([chao] + lados if m.y < topo + 110.0 else lados + [cima, chao]):
+			if area.encloses(Rect2(p, tam)):
+				return p
+	# Não coube em lado nenhum: encosta na borda mais longe do alvo
+	var longe: bool = alvos[-1].get_center().x > area.get_center().x
+	return Vector2(area.position.x if longe else area.end.x - tam.x, clampf(alvos[-1].get_center().y - tam.y / 2.0, area.position.y, maxf(area.end.y - tam.y, area.position.y)))
+
+
+func _pinta_ficha(f: Dictionary, alvos: Array, forca: float) -> void:
+	var larg := func(s: String, tam: int) -> float: return f_forte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var w := maxf(larg.call(f.nome, 28), larg.call(f.sub, 20))
+	# Linha com lista no valor é tabela: cada coluna tem a largura do maior número dela
+	var colunas := [0.0, 0.0, 0.0, 0.0]
+	for l in f.linhas:
+		if l[1] is Array:
+			for k in l[1].size():
+				colunas[k] = maxf(colunas[k], larg.call(l[1][k], 21) + 24.0)
+	var soma: float = colunas.reduce(func(a, b): return a + b)
+	for l in f.linhas:
+		if l[1] is Array:
+			w = maxf(w, larg.call(l[0], 21) + 12.0 + soma)
+			continue
+		var v: String = l[1] + ("" if l.size() < 3 or l[2] == "" else l[2] + "  >  ")
+		w = maxf(w, larg.call(l[0], 21) + 34.0 + larg.call(v, 22))
+	for e in f.efeitos:
+		w = maxf(w, minf(larg.call(e[0], 20) + 18.0, 400.0))
+	w += 36.0
+	# Efeito comprido quebra em mais linhas
+	var altos := []
+	var h: float = 74.0 + 26.0 * f.linhas.size()
+	for e in f.efeitos:
+		altos.append(f_forte.get_multiline_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, w - 54.0, 20).y)
+		h += altos[-1] + 2.0
+	if not f.efeitos.is_empty():
+		h += 16.0
+	var r := Rect2(_lugar_da_ficha(alvos, Vector2(w, h)), Vector2(w, h))
+	_vidro(r, 14, Color(A.FOGO_CLARO, 0.55), forca, Color(0.045, 0.036, 0.07, 0.96), Color(0, 0, 0, 0.45 * forca), 10)
+	var x := r.position.x + 18.0
+	var fim := r.end.x - 18.0
+	var y := r.position.y + 32.0
+	_texto(Vector2(x, y), f.nome, 28, Color(A.FOGO_CLARO, forca), f_forte)
+	_texto(Vector2(x, y + 22), f.sub, 20, Color(PAPEL.darkened(0.25), forca), f_forte)
+	y += 50.0
+	for l in f.linhas:
+		_texto(Vector2(x, y), l[0], 21, Color(PAPEL.darkened(0.18), forca), f_forte)
+		if l[1] is Array:
+			var cx := fim
+			for k in range(l[1].size() - 1, -1, -1):
+				_texto(Vector2(cx - larg.call(l[1][k], 21), y), l[1][k], 21, Color(A.FOGO_CLARO if l[0] == "" else (PAPEL if l[1][k] != "-" else PAPEL.darkened(0.5)), forca), f_forte)
+				cx -= colunas[k]
+			y += 26.0
+			continue
+		var muda: bool = l.size() > 2
+		var lv: float = larg.call(l[1], 22)
+		_texto(Vector2(fim - lv, y), l[1], 22, Color(FICHA_BOM if muda else PAPEL, forca), f_forte)
+		if muda and l[2] != "":
+			var antes: String = l[2] + "  >  "
+			_texto(Vector2(fim - lv - larg.call(antes, 22), y), antes, 22, Color(PAPEL.darkened(0.25), forca), f_forte)
+		y += 26.0
+	if f.efeitos.is_empty():
+		return
+	hud.draw_rect(Rect2(x, y - 14, fim - x, 1), Color(1, 1, 1, 0.16 * forca))
+	y += 10.0
+	for i in f.efeitos.size():
+		var e: Array = f.efeitos[i]
+		var cor: Color = FICHA_BOM if e[1] > 0 else (FICHA_RUIM if e[1] < 0 else PAPEL.darkened(0.15))
+		hud.draw_rect(Rect2(x, y - 11, 7, 7), Color(cor, forca))
+		hud.draw_multiline_string(f_forte, Vector2(x + 18, y), e[0], HORIZONTAL_ALIGNMENT_LEFT, w - 54.0, 20, -1, Color(cor, forca))
+		y += altos[i] + 2.0
+
+
 ## Suas cinzas, no canto de cima.
+func _larg_cinzas() -> float:
+	return 84.0 + 15.0 * str(progresso.cinzas).length()
+
+
+func _fim_cinzas() -> float:
+	return 1264 + lado if estado != "menu" else (R_CONTA if _tem_conta() else R_OPCOES).position.x - 8
+
+
 func _bolso() -> void:
-	var larg := 84.0 + 15.0 * str(progresso.cinzas).length()
-	var r := Rect2(1264 + lado - larg, topo + 16, larg, 54)
+	var larg := _larg_cinzas()
+	var r := Rect2(_fim_cinzas() - larg, topo + 16, larg, 54)
 	_vidro(r, 27)
 	_cinzas(r.get_center() + Vector2(0, 10), roundi(cinzas_v), 29)
 
@@ -2749,6 +3041,7 @@ func _desenha_forja() -> void:
 
 ## Anel que se abre onde o dedo tocou.
 func _desenha_toque() -> void:
+	_desenha_ficha()
 	_desenha_fagulhas()
 	if toque_t > 0.0:
 		hud.draw_arc(toque_p, 14.0 + 26.0 * (1.0 - toque_t), 0, TAU, 28, Color(1.0, 0.85, 0.6, 0.7 * toque_t), 3)
@@ -2796,7 +3089,7 @@ func _desenha_fim() -> void:
 	var semfim: bool = duelo.sozinho
 	var torre: bool = duelo.modo == "torre"
 	var melhor: int = progresso.desafio_de(duelo.dia) if duelo.modo == "desafio" else progresso.recorde
-	_esquerda(Vector2(x, 150), {"semfim": "Sem Fim: ", "torre": "Torre dos Reis: ", "desafio": "Desafio do Dia: "}[duelo.modo] + (duelo.regra.nome if duelo.modo == "desafio" else D.TODOS[duelo.mapa].nome) if semfim else "%s: %s" % [("Guerra online" if duelo.modo == "guerra" else "Online") if online else ("Guerra" if duelo.modo == "guerra" else "Duelo " + str(numero)), rival.get("nome", "")], 27, A.FOGO, f_forte)
+	_esquerda(Vector2(x, 150), {"semfim": "Sem Fim: ", "torre": "Torre dos Reis: ", "desafio": "Desafio do Dia: "}[duelo.modo] + (duelo.regra.nome if duelo.modo == "desafio" else D.TODOS[duelo.mapa].nome) if semfim else "%s: %s" % [("Guerra online" if duelo.modo == "guerra" else "Online") if online else ("Guerra" if duelo.modo == "guerra" else "Duelo " + str(numero) + (", %dª vez" % (vez + 1) if vez > 0 else "")), rival.get("nome", "")], 27, A.FOGO, f_forte)
 	var conta := smoothstep(0.35, 1.4, t - entrou)
 	_esquerda(Vector2(x - 4 + (60.0 if v == 0 or semfim else -60.0) * (1.0 - _surge(0)), 268), ("Vitória" if v == 0 else ("%d %s" % [duelo.passados, "rei" if duelo.passados == 1 else "reis"] if torre else "Onda %d" % duelo.onda)) if semfim else ["Vitória", "Derrota", "Empate"][v], 144, A.FOGO_CLARO if v == 0 or ganho.get("recorde", false) else PAPEL, f_titulo)
 	var a := duelo.campos[0]
@@ -2847,6 +3140,8 @@ func _desenha_fim() -> void:
 		_vidro(Rect2(x, topo + 24, larg, 46), 23, Color(A.FOGO_CLARO, 0.8), 1.0, Color(0.24, 0.09, 0.04, 0.88))
 		_texto(Vector2(x + 22, topo + 55), frase, 24, PAPEL, f_forte)
 	_botao(_r_final(0), "Voltar ao online" if online else ("Próximo duelo" if v == 0 and _depois() != numero else ("Tentar de novo" if v == 1 else "Lutar de novo")), true)
+	if _pode_repetir():
+		_botao(_r_final(3), "Repetir mais difícil")
 	_botao(_r_final(1), "Forja")
 	_botao(_r_final(2), "Menu")
 
@@ -2876,9 +3171,13 @@ func _desenha_girar() -> void:
 # ---------- toque ----------
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if atualiza and atualiza.fase == "abrindo":
+		return
 	if not no_celular and ev is InputEventMouse:
 		var antes := rato
 		rato = ev.position - position
+		# Tela de toque que o navegador chama de computador: o dedo não fica "em cima" de nada
+		por_dedo = ev.device == InputEvent.DEVICE_ID_EMULATION
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			_poe_cursor(ev.pressed)
 			if ev.pressed:
@@ -2896,8 +3195,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.pressed and not ev.echo and OS.has_feature("app_pc") and (ev.keycode == KEY_F11 or (ev.keycode == KEY_ENTER and ev.alt_pressed)):
 		_tela_cheia(DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif ev.is_action_pressed("ui_cancel"):
-		if estado == "menu" and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
-			_tela_cheia(false)
 		_volta()
 
 
@@ -2957,24 +3254,56 @@ func _tela_cheia(sim: bool) -> void:
 
 
 ## ---------- app de PC ----------
+var sair_t := -9.0
+var discord: Discord
+var _desde := [&"", 0]
+
+## O que aparece no perfil do Discord. O nome do adversário online não vai.
+func _conta_ao_discord() -> void:
+	var luta := estado in ["jogo", "pausa", "escolha"] or na_pausa()
+	var cima := "No menu"
+	var em_baixo := "Já chegou ao duelo %d" % progresso.liberado
+	if luta:
+		if duelo.sozinho:
+			cima = NOME_MODO.get(duelo.modo, "Desafio do Dia")
+			em_baixo = "%d reis vencidos" % duelo.passados if duelo.modo == "torre" else "Onda %d" % duelo.onda
+		else:
+			cima = "Duelo online" if online else "%s: %s" % ["Guerra" if duelo.modo == "guerra" else "Duelo %d" % numero, rival.get("nome", "")]
+			em_baixo = "Onda %d de %d" % [duelo.onda, duelo.total]
+	var chave := StringName(cima)
+	if _desde[0] != chave:
+		_desde = [chave, int(Time.get_unix_time_from_system())]
+	discord.ligado = progresso.no_discord
+	discord.mostra(cima, em_baixo, _desde[1])
+
 const SITE := "https://oveelhafps-bit.github.io/Dark-Fort-Duel/"
 const INSTALADOR := "https://github.com/oveelhafps-bit/Dark-Fort-Duel/releases/latest/download/DarkFortDuel-Instalar.exe"
 
-## O site diz qual é o instalador mais novo. Sem internet, ou igual ao daqui, nada aparece.
-func _ve_versao() -> void:
-	var h := HTTPRequest.new()
-	h.timeout = 10.0
-	add_child(h)
-	if h.request(SITE + "versao_pc.txt") == OK:
-		var r: Array = await h.request_completed
-		if r[0] == HTTPRequest.RESULT_SUCCESS and r[1] == 200 and versao_nova(str(ProjectSettings.get_setting("application/config/version", "")), r[3].get_string_from_utf8()):
-			convite = "Atualizar"
-	h.queue_free()
+## Atualização por dentro do jogo, só no app de PC (jogo/atualiza.gd)
+var atualiza: Atualiza
+var _fase_antes := ""
 
 
-static func versao_nova(daqui: String, de_la: String) -> bool:
-	de_la = de_la.strip_edges()
-	return daqui.is_valid_int() and de_la.is_valid_int() and int(de_la) > int(daqui)
+func _segue_atualizacao() -> void:
+	var f := atualiza.fase
+	convite = {"": "", "tem": "Atualizar", "instalador": "Atualizar", "baixando": "Baixando %d%%" % int(atualiza.parte() * 100.0), "conferindo": "Conferindo"}.get(f, "Abrindo")
+	if f == "tem" and _fase_antes == "" and estado == "menu":
+		_avisa("Chegou versão nova! Clique em Atualizar", 5.0)
+	_fase_antes = f
+	if atualiza.erro != "" and estado == "menu":
+		_avisa(atualiza.erro, 5.0)
+		AudioServer.set_bus_mute(0, not som.ligado)
+		atualiza.erro = ""
+	# Baixou durante uma luta? Espera a pessoa voltar ao menu para trocar
+	elif f == "pronto" and estado == "menu":
+		AudioServer.set_bus_mute(0, true)  # as duas abertas ao mesmo tempo tocariam em dobro
+		atualiza.abre()
+
+
+func _toca_atualizar() -> void:
+	match atualiza.fase:
+		"tem": atualiza.baixa()
+		"instalador": OS.shell_open(INSTALADOR)
 
 
 func _volta() -> void:
@@ -3042,6 +3371,8 @@ func toca(p: Vector2) -> void:
 				som.toca("toque")
 				if convite == "Virar app":
 					conta.ensina_app()
+				elif atualiza:
+					_toca_atualizar()
 				else:
 					OS.shell_open(INSTALADOR)
 			elif R_CONTA.has_point(p):
@@ -3049,6 +3380,11 @@ func toca(p: Vector2) -> void:
 				conta.abre()
 			elif R_OPCOES.has_point(p):
 				_abre_opcoes("menu")
+			elif R_SAIR.has_point(p):
+				if t - sair_t < 3.0:
+					get_tree().quit()
+				sair_t = t
+				_avisa("Clique de novo para sair do jogo", 3.0)
 			for i in 5:
 				var n := _primeiro() + i
 				if _r_rosto(i).has_point(p) and n != numero:
@@ -3199,6 +3535,8 @@ func toca(p: Vector2) -> void:
 			elif _r_final(0).has_point(p):
 				_escolhe(_depois())
 				_pelo_portao(comeca.bind(numero, duelo.modo))
+			elif _pode_repetir() and _r_final(3).has_point(p):
+				_pelo_portao(comeca.bind(numero))
 			elif _r_final(1).has_point(p):
 				_vai_menu("forja")
 			elif _r_final(2).has_point(p):
@@ -3268,12 +3606,26 @@ func _r_grafico(i: int) -> Rect2:
 	return Rect2(678 + i * 163, 210, 156, 66)
 
 
+## Linha de liga e desliga das opções.
+func _chave(r: Rect2, k: float, nome: String, sim: bool) -> void:
+	r = _aperta(Rect2(r.position + Vector2(0, k), r.size))
+	_vidro(r, 16, Color(1, 1, 1, 0.22), 1.0, Color(0.055, 0.05, 0.085, 0.80))
+	_texto(Vector2(r.position.x + 22, r.get_center().y + 10), nome, 28, PAPEL, f_forte)
+	var chave := Rect2(r.end.x - 92, r.get_center().y - 19, 70, 38)
+	_vidro(chave, 19, Color(1, 1, 1, 0.25), 1.0, A.FOGO if sim else Color(0.16, 0.15, 0.19), Color(0, 0, 0, 0), 0)
+	hud.draw_circle(Vector2(chave.end.x - 19 if sim else chave.position.x + 19, chave.get_center().y), 14, Color("ffe9c4"), true, -1, true)
+
+
 func _r_treme() -> Rect2:
-	return Rect2(678, 346, 482, 70)
+	return Rect2(678, 334, 482, 62) if no_app else Rect2(678, 346, 482, 70)
+
+
+func _r_discord() -> Rect2:
+	return Rect2(678, 406, 482, 62) if no_app else Rect2()
 
 
 func _r_apaga() -> Rect2:
-	return Rect2(678, 470, 482, 70)
+	return Rect2(678, 490, 482, 62) if no_app else Rect2(678, 470, 482, 70)
 
 
 func _toca_opcoes(p: Vector2) -> void:
@@ -3295,6 +3647,10 @@ func _toca_opcoes(p: Vector2) -> void:
 			_jeito_do_aparelho()
 	if _r_treme().has_point(p):
 		progresso.treme = not progresso.treme
+		progresso.guarda()
+		som.toca("toque")
+	elif _r_discord().has_point(p):
+		progresso.no_discord = not progresso.no_discord
 		progresso.guarda()
 		som.toca("toque")
 	elif _r_apaga().has_point(p) and opcoes_de == "menu":
@@ -3341,6 +3697,7 @@ func _recomeca() -> void:
 	progresso.sons = antes.sons
 	progresso.grafico = antes.grafico
 	progresso.treme = antes.treme
+	progresso.no_discord = antes.no_discord
 	progresso.guarda()
 	apaga_t = -9.0
 	som.toca("derrota", 0.0)
@@ -3391,19 +3748,16 @@ func _desenha_opcoes() -> void:
 		_vidro(r, 16, Color(A.FOGO_CLARO, 0.95) if sou else Color(1, 1, 1, 0.22), 1.0, Color(0.36, 0.13, 0.05, 0.92) if sou else Color(0.055, 0.05, 0.085, 0.80))
 		_meio(r.get_center() + Vector2(0, 10), GRAFICOS[i][1], 27, PAPEL if sou else PAPEL.darkened(0.25), f_forte)
 	_meio(Vector2(919, 310 + k), DICA_GRAFICO[progresso.grafico], 25, PAPEL.darkened(0.15), f_forte)
-	var rt := _aperta(Rect2(_r_treme().position + Vector2(0, k), _r_treme().size))
-	_vidro(rt, 16, Color(1, 1, 1, 0.22), 1.0, Color(0.055, 0.05, 0.085, 0.80))
-	_texto(rt.position + Vector2(22, 45), "Tela treme nos golpes", 28, PAPEL, f_forte)
-	var chave := Rect2(rt.end.x - 92, rt.get_center().y - 19, 70, 38)
-	_vidro(chave, 19, Color(1, 1, 1, 0.25), 1.0, A.FOGO if progresso.treme else Color(0.16, 0.15, 0.19), Color(0, 0, 0, 0), 0)
-	hud.draw_circle(Vector2(chave.end.x - 19 if progresso.treme else chave.position.x + 19, chave.get_center().y), 14, Color("ffe9c4"), true, -1, true)
+	_chave(_r_treme(), k, "Tela treme nos golpes", progresso.treme)
+	if no_app:
+		_chave(_r_discord(), k, "Mostrar no Discord", progresso.no_discord)
 	if opcoes_de == "menu":
 		var pede := t - apaga_t < 4.0
 		var ra := _aperta(Rect2(_r_apaga().position + Vector2(0, k), _r_apaga().size))
 		_vidro(ra, 16, Color(VERMELHO, 0.95 if pede else 0.45), 1.0, Color(0.40, 0.05, 0.04, 0.95) if pede else Color(0.055, 0.05, 0.085, 0.80))
 		_meio(ra.get_center() + Vector2(0, 10), "Toque de novo: apaga tudo" if pede else "Recomeçar do zero", 28, PAPEL if pede else VERMELHO.lightened(0.3), f_forte)
 	_meio(Vector2(640, 622), "Músicas criadas com ACE-Step 1.5. Narrador: Kokoro.", 23, PAPEL.darkened(0.25), f_forte)
-	if OS.has_feature("app_pc"):
+	if no_app:
 		_meio(Vector2(640, 690), "F11: tela cheia.  Na luta, 7: velocidade e 8: ver o rival", 23, A.FOGO_CLARO, f_forte)
 	_meio(Vector2(640, 652), "Letras Grenze Gotisch e Alegreya Sans. Feito com Godot.", 23, PAPEL.darkened(0.25), f_forte)
 

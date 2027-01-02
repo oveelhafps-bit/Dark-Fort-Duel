@@ -525,6 +525,8 @@ const EVOLUI := {"nivel": 2.0, "build": 4.0, "dureza": 0.010, "pontos": 6.0, "to
 const DUREZA_REI := [1.15, 1.35, 1.32, 1.24, 1.3, 1.45, 1.13, 1.2, 1.68, 1.3,
 	1.5, 1.35, 1.0, 1.2, 1.1, 1.34, 0.86, 0.75, 1.12, 1.22,
 	1.5, 0.9, 0.9, 1.3, 1.7, 1.6, 0.88, 0.65, 1.0, 1.5]
+## Repetir uma fase já vencida: o que cada vitória nela soma de vida na tropa, de forja no rival e de cinzas no prêmio (até o dobro)
+const REPETE := {"dureza": 0.12, "pontos": 2, "premio": 0.1}
 ## Depois do trigésimo os reis voltam aos números da terceira volta, e cada duelo pesa isto a mais
 const DUREZA_ALEM := 1.03
 ## O rei em pessoa, a partir do duelo "de": mais vida, e um segundo golpe (FURIAS) quando ela cai pela metade
@@ -612,7 +614,8 @@ static func evolucao(forja: Dictionary, nivel: int, tem_build: bool) -> float:
 
 
 ## "evoluiu" vem de evolucao(); sem ele (online) o rival é o de sempre, sem fúria e sem crescer.
-static func rival_do_duelo(n: int, evoluiu := -1.0) -> Dictionary:
+## "vez" é quantas vezes esta fase já foi vencida: cada repetição volta mais difícil.
+static func rival_do_duelo(n: int, evoluiu := -1.0, vez := 0) -> Dictionary:
 	var e: Dictionary = ESCADA[mini(n, ESCADA.size()) - 1]
 	# Depois do último, os nomes voltam e cada duelo fica um pouco mais forte
 	var alem := maxi(n - ESCADA.size(), 0)
@@ -620,14 +623,14 @@ static func rival_do_duelo(n: int, evoluiu := -1.0) -> Dictionary:
 	var volta := int((n - 1) / float(nomes))
 	var forja := {}
 	var cresce := evoluiu >= 0.0
-	var pontos: int = e.forja + alem * 2 + int(maxf(evoluiu, 0.0) / EVOLUI.pontos)
+	var pontos: int = e.forja + alem * 2 + int(maxf(evoluiu, 0.0) / EVOLUI.pontos) + vez * REPETE.pontos
 	for i in mini(pontos, FORJA.size() * FORJA_MAX):
 		var base := FORJA_PAGINA * FORJA_MAX
 		var id: String = FORJA[i % FORJA_PAGINA if i < base else FORJA_PAGINA + (i - base) % (FORJA.size() - FORJA_PAGINA)].id
 		forja[id] = forja.get(id, 0) + 1
 	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" %d" % (volta + 1) if volta > 0 else ""),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
-		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "furia": cresce and n >= REI.de, "dureza": dureza_rei(n) * (1.0 + evoluiu * EVOLUI.dureza) if cresce else 1.0, "poder": PODERES[(n - 1) % nomes].id,
+		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "furia": cresce and n >= REI.de, "dureza": dureza_rei(n) * (1.0 + evoluiu * EVOLUI.dureza) * (1.0 + vez * REPETE.dureza) if cresce else 1.0, "poder": PODERES[(n - 1) % nomes].id,
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}
 
 
@@ -738,9 +741,9 @@ static func premio_semfim(onda: int) -> int:
 	return 6 * maxi(onda - 1, 0)
 
 
-static func premio(n: int, vencedor: int, onda: int) -> int:
+static func premio(n: int, vencedor: int, onda: int, vez := 0) -> int:
 	if vencedor == 0:
-		return 60 + 8 * mini(n, 40)
+		return int((60 + 8 * mini(n, 40)) * (1.0 + REPETE.premio * mini(vez, 10)))
 	return (30 if vencedor == 2 else 12) + 2 * onda + 2 * mini(n, 40)
 
 

@@ -121,6 +121,11 @@ jobs:
           makensis -V2 -DVERSAO=$n -DJOGO=../construcao/pc -DSAIDA=../construcao/DarkFortDuel-Instalar.exe instalador.nsi
           cd ..
           test -s construcao/DarkFortDuel-Instalar.exe
+          # Quem já tem o app baixa só o pacote do jogo, por dentro dele (jogo/atualiza.gd). O .txt serve às versões 0.52 e 0.53
+          cp construcao/pc/DarkFortDuel.pck construcao/site/DarkFortDuel-$n.pck
+          soma=$(sha256sum construcao/pc/DarkFortDuel.pck | cut -d' ' -f1)
+          printf '{"versao":%d,"pacote":"DarkFortDuel-%d.pck","tamanho":%d,"soma":"%s","motor":"%s"}' $n $n $(stat -c %s construcao/pc/DarkFortDuel.pck) $soma $GODOT > construcao/site/versao_pc.json
+          cat construcao/site/versao_pc.json
           echo $n > construcao/site/versao_pc.txt
 
       - uses: actions/upload-pages-artifact@v3

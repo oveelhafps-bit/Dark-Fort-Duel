@@ -11,10 +11,13 @@ var liberado := 1
 var cinzas := 0
 var forja := {}
 var vitorias := 0
+## Quantas vezes cada duelo já foi vencido, a partir da segunda: {"3": 2}
+var repete := {}
 ## Opções: volumes de 0 a 1, qualidade da imagem (auto, bonita, leve) e se a tela treme
 var sons := {"musica": 1.0, "efeitos": 1.0, "voz": 1.0}
 var grafico := "auto"
 var treme := true
+var no_discord := true   # só no app de PC
 ## Quem luta por você, e a onda mais longe do modo Sem Fim
 var heroi := "guardiao"
 var recorde := 0
@@ -52,12 +55,17 @@ func _init() -> void:
 	liberado = maxi(int(d.get("liberado", 1)), 1)
 	cinzas = maxi(int(d.get("cinzas", 0)), 0)
 	vitorias = maxi(int(d.get("vitorias", 0)), 0)
+	if d.get("repete") is Dictionary:
+		for k in d.repete:
+			if str(k).is_valid_int() and (d.repete[k] is float or d.repete[k] is int) and d.repete[k] > 1:
+				repete[str(k)] = int(d.repete[k])
 	var s = d.get("sons", {})
 	for k in sons:
 		# Quem tinha desligado o som antes de existir Opções continua sem som
 		sons[k] = clampf(float(s.get(k, 1.0 if bool(d.get("som", true)) else 0.0)) if s is Dictionary else 1.0, 0.0, 1.0)
 	grafico = str(d.get("grafico", "auto")) if str(d.get("grafico", "auto")) in ["auto", "bonita", "leve"] else "auto"
 	treme = bool(d.get("treme", true))
+	no_discord = bool(d.get("no_discord", true))
 	recorde = maxi(int(d.get("recorde", 0)), 0)
 	torre = clampi(int(d.get("torre", 0)), 0, D.RIVAIS_EM_CAMPO.size())
 	var de = d.get("desafio", {})
@@ -127,7 +135,7 @@ func _le_builds(d: Dictionary) -> void:
 
 ## O que vai para a conta: tudo menos o que é deste aparelho.
 func para_conta() -> Dictionary:
-	return {"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
+	return {"versao": 1, "liberado": liberado, "cinzas": cinzas, "forja": forja, "vitorias": vitorias, "repete": repete, "vistos": vistos, "heroi": heroi, "recorde": recorde, "torre": torre, "desafio": desafio, "treino": treino, "builds": builds, "qual_build": qual_build, "vistos_build": vistos_build,
 		"missoes": {"dia": dia, "feito": feito, "pagas": pagas}}
 
 
@@ -157,7 +165,7 @@ static func avanco(d: Dictionary) -> int:
 ## Grava no aparelho o progresso que veio da conta, com as opções daqui. Depois é só abrir outro Progresso.
 func recebe_da_conta(d: Dictionary, nova_conta: Dictionary) -> void:
 	d = d.duplicate(true)
-	d.merge({"sons": sons, "grafico": grafico, "treme": treme, "conta": nova_conta}, true)
+	d.merge({"sons": sons, "grafico": grafico, "treme": treme, "no_discord": no_discord, "conta": nova_conta}, true)
 	var a := FileAccess.open(arquivo, FileAccess.WRITE)
 	if a != null:
 		a.store_string(JSON.stringify(d))
@@ -174,7 +182,7 @@ func guarda() -> void:
 			conta.sujo = true
 		_da_conta = agora
 	var tudo := para_conta()
-	tudo.merge({"sons": sons, "grafico": grafico, "treme": treme, "conta": conta})
+	tudo.merge({"sons": sons, "grafico": grafico, "treme": treme, "no_discord": no_discord, "conta": conta})
 	var a := FileAccess.open(arquivo, FileAccess.WRITE)
 	if a == null:
 		push_warning("Não deu para guardar o progresso")
@@ -406,12 +414,20 @@ func recebe(m: Dictionary) -> bool:
 
 
 ## Fecha a partida: devolve as cinzas ganhas e se liberou um duelo novo.
+## Quantas vezes este duelo já foi vencido. Quem vem de antes de existir repetição venceu uma vez cada um.
+func vezes(numero: int) -> int:
+	return repete.get(str(numero), 1 if numero < liberado else 0)
+
+
 func fecha(numero: int, vencedor: int, onda: int) -> Dictionary:
-	var ganho := D.premio(numero, vencedor, onda)
+	var vez := vezes(numero)
+	var ganho := D.premio(numero, vencedor, onda, vez)
 	cinzas += ganho
 	var novo := false
 	if vencedor == 0:
 		vitorias += 1
+		if vez > 0:
+			repete[str(numero)] = vez + 1
 		if numero == liberado:
 			liberado += 1
 			novo = true

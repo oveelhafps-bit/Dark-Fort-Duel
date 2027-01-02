@@ -121,5 +121,7 @@ func clica_painel_apaga() -> void:
 
 
 func cena_versao() -> bool:
-	var P = load("res://jogo/principal.gd")
-	return P.versao_nova("12", "13\n") and not P.versao_nova("13", "13") and not P.versao_nova("14", "13") and not P.versao_nova("0", "<html>") and not P.versao_nova("", "13")
+	var A = load("res://jogo/atualiza.gd")
+	var bom := '{"versao":13,"pacote":"DarkFortDuel-13.pck","tamanho":50000000,"soma":"%s","motor":"4.8"}' % "ab".repeat(32)
+	var ruins := ["", "<html>", "[]", "{}", bom.replace("DarkFortDuel-13", "../outro"), bom.replace("50000000", "5"), bom.replace("abab", "zz"), bom.replace("13,", "\"13\",")]
+	return A.le(bom, 12).get("versao") == 13 and A.le(bom, 13).is_empty() and A.le(bom, 14).is_empty() and A.le(bom, 0).is_empty() and ruins.all(func(x): return A.le(x, 12).is_empty())
