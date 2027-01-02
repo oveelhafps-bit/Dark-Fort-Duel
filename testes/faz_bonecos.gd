@@ -11,7 +11,7 @@ const ALVO := {"esqueleto_corpo": 1300, "esqueleto_cabeca": 700, "esqueleto_brac
 	"cao_corpo": 2300, "cao_pata": 220, "cao_patat": 260, "corvo_corpo": 1500, "corvo_asa": 500, "esqueleto_cabeca2": 700, "esqueleto_cabeca3": 750, "esqueleto_braco2": 420, "esqueleto_bracoe2": 380, "cavaleiro_cabeca2": 750,
 	"inchado_corpo": 2800, "inchado_cabeca": 700, "inchado_braco": 650, "inchado_bracoe": 450, "inchado_coxa": 110, "inchado_canela": 200,
 	"fantasma_corpo": 1300, "fantasma_cabeca": 1700, "fantasma_braco": 420, "fantasma_bracoe": 420, "bruxa_corpo": 1500, "bruxa_cabeca": 1700, "bruxa_braco": 600, "bruxa_bracoe": 450,
-	"estaca_0": 420, "coroa_0": 700, "dragao_corpo": 5000, "dragao_asa": 1800,
+	"estaca_0": 420, "dragao_corpo": 5000, "dragao_asa": 1800,
 	"arqueira_corpo": 4200, "arqueira_cabeca": 2600, "arqueira_braco": 900, "arqueira_bracoe": 1300, "arqueira_coxa": 200, "arqueira_canela": 260,
 	"mago_corpo": 4200, "heroi_cabeca": 3000, "mago_cabeca": 2200, "mago_braco": 1300, "mago_bracoe": 900,
 	"heroi_braco2": 1500, "heroi_bracoe2": 1500, "arqueira_braco2": 700, "arqueira_bracoe2": 1500, "arqueira_braco3": 900, "arqueira_bracoe3": 900, "mago_braco2": 1500, "mago_bracoe2": 1300,

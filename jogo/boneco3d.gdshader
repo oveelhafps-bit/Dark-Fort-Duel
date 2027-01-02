@@ -28,9 +28,10 @@ uniform float roxo = 0.0;
 uniform float vento = 0.0;
 // Ouro Podre: o caldo verde que brilha vira ouro
 uniform float dourado = 0.0;
-// Forja Dourada: metal e quinas da torre viram ouro
-uniform float ouro = 0.0;
+// Item lendário: a torre vira ferro negro com veias de lava
+uniform float lava = 0.0;
 varying float cima_local;
+varying float lado_local;
 // Veneno, fogo, gelo: a cor sobe dos pés e acende a beirada; o desenho do boneco continua aparecendo.
 // COLOR.a da cópia = 1 sem nada; abaixo disso, quanto do corpo está tomado (a cor vem em COLOR.rgb da cópia).
 varying float altura;
@@ -60,6 +61,7 @@ void vertex() {
 	}
 	local = VERTEX;
 	cima_local = NORMAL.y;
+	lado_local = abs(NORMAL.x);
 }
 
 void fragment() {
@@ -121,11 +123,17 @@ void fragment() {
 		rug = mix(rug, 0.22, gasta * metal);
 		cor *= 1.0 - 0.55 * smoothstep(0.08, 0.5, -quina);
 	}
-	if (ouro > 0.0) {
-		float pega = ouro * clamp(metal * 1.2 + smoothstep(0.02, 0.30, quina), 0.0, 1.0) * (1.0 - clamp(luz * 8.0, 0.0, 1.0));
+	if (lava > 0.0) {
+		float livre = lava * (1.0 - clamp(luz * 8.0, 0.0, 1.0));
 		float tom = dot(cor, vec3(0.3, 0.5, 0.2));
-		cor = mix(cor, vec3(1.0, 0.60, 0.13) * (0.30 + 1.5 * tom), pega * 0.9);
-		rug = mix(rug, 0.28, pega);
+		cor = mix(cor, vec3(0.052, 0.040, 0.050) + vec3(0.30, 0.25, 0.27) * tom, livre * 0.66);
+		rug = mix(rug, 0.42, livre);
+		// Rachaduras: onde o ruído cruza o meio. Mais quentes embaixo, e respiram devagar
+		float racha = abs(mix(texture(grao, local.xy * 0.36 + 0.13).r, texture(grao, local.zy * 0.36 + 0.57).r, smoothstep(0.35, 0.65, lado_local)) - 0.5);
+		float veia = smoothstep(0.026, 0.004, racha);
+		float calor = smoothstep(0.11, 0.0, racha) * 0.16;
+		float vivo = 0.78 + 0.22 * sin(TIME * 1.7 + local.y * 2.2);
+		EMISSION += (vec3(1.0, 0.17, 0.02) * (veia * 1.5 + calor) + vec3(1.0, 0.55, 0.16) * veia * veia * 0.7) * vivo * livre * mix(0.35, 1.0, ao);
 	}
 	if (camada >= 8) {
 		float r = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);

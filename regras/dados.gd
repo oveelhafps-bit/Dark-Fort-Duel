@@ -445,7 +445,7 @@ const LENDAS := {
 	"arqueiros": {"dica": "Chuva de flechas", "conta": "A cada 5 tiros, flechas caem em volta do alvo", "dano": 1.0, "raio": 75.0},
 	"braseiro": {"dica": "Fogo em dobro", "conta": "A cada 5 tiros, explosão maior e com o dobro do dano", "dano": 2.0, "raio": 1.4},
 	"sino": {"dica": "Badalada que para", "conta": "A cada 5 toques, os monstros em volta param", "para": 0.8},
-	"balista": {"dica": "Lança de ouro", "conta": "A cada 5 tiros, uma lança com o dobro do dano", "dano": 2.0},
+	"balista": {"dica": "Lança em brasa", "conta": "A cada 5 tiros, uma lança com o dobro do dano", "dano": 2.0},
 	"obelisco": {"dica": "Raio sem fim", "conta": "A cada 5 raios, um pula em mais 3 monstros sem perder força", "saltos": 3},
 	"caldeirao": {"dica": "Transborda", "conta": "A cada 5 tiros, a poça é maior e fere o triplo", "dano": 3.0, "raio": 1.4},
 	"heroi": {"dica": "Renasce na hora", "conta": "Na primeira vez que o herói cai, ele levanta na hora"},

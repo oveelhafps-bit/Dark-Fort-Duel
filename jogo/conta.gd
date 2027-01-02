@@ -5,13 +5,15 @@ extends Node
 const Progresso = preload("res://jogo/progresso.gd")
 const Rede = preload("res://jogo/rede.gd")
 const Tela = preload("res://jogo/tela_conta.gd")
+const TelaPc = preload("res://jogo/tela_pc.gd")
 
 ## Trocou o progresso inteiro: o jogo precisa abrir o arquivo de novo
 signal trocou
 signal avisa(texto: String)
 
 var jogo
-var tela := Tela.new()
+## Página por cima do jogo no navegador; no app de PC, janela do próprio jogo
+var tela = TelaPc.new() if TelaPc.tem() else Tela.new()
 ## Esta conta vê quantos jogadores o jogo tem
 var dono := false
 var _ocupado := false
@@ -23,7 +25,7 @@ var _chegou := {}
 
 
 static func tem() -> bool:
-	return Rede.tem() and Tela.tem()
+	return Rede.tem() and (Tela.tem() or TelaPc.tem())
 
 
 ## Só joga quem tem conta
@@ -36,6 +38,8 @@ var _saiu := false
 
 func _ready() -> void:
 	tela.pediu.connect(_pediu)
+	if tela is Node:
+		add_child(tela)
 
 
 func _process(dt: float) -> void:

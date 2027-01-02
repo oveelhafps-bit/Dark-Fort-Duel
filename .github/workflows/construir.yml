@@ -1,4 +1,4 @@
-# A cada envio para a main: versão de navegador no GitHub Pages (iPhone, Android e PC) e APK na página de versões.
+# A cada envio para a main: versão de navegador no GitHub Pages (iPhone, Android e PC), APK e instalador de Windows na página de versões.
 name: Construir e publicar
 
 on:
@@ -32,7 +32,7 @@ jobs:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
-          key: godot-${{ env.GODOT }}-stable-web-android-v1
+          key: godot-${{ env.GODOT }}-stable-web-android-windows-v1
 
       - name: Baixar o Godot oficial (só quando não está guardado)
         if: steps.modelos.outputs.cache-hit != 'true'
@@ -49,7 +49,7 @@ jobs:
           done
           unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
           mv Godot_v${GODOT}-stable_linux.x86_64 godot
-          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/web_nothreads_*' 'templates/version.txt' -d $modelos
+          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/web_nothreads_*' 'templates/windows_release_x86_64.exe' 'templates/version.txt' -d $modelos
           rm -f *.zip *.tpz
 
       # Chave só para os APKs de teste: sempre a mesma, para a versão nova instalar por cima da antiga.
@@ -101,6 +101,28 @@ jobs:
           touch construcao/site/.nojekyll
           ls -la construcao/site
 
+      # Se o instalador falhar, o site e o APK saem do mesmo jeito; só o aviso de versão nova não aparece
+      - name: Gerar o instalador de Windows
+        id: windows
+        continue-on-error: true
+        run: |
+          set -e
+          n=${{ github.run_number }}
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+          cp project.godot /tmp/project.godot && cp export_presets.cfg /tmp/export_presets.cfg
+          trap 'cp /tmp/project.godot project.godot; cp /tmp/export_presets.cfg export_presets.cfg' EXIT
+          sed -i "s/^config\/version=.*/config\/version=\"$n\"/" project.godot
+          sed -i "s/^application\/\(file\|product\)_version=.*/application\/\1_version=\"0.$n.0.0\"/" export_presets.cfg
+          mkdir -p construcao/pc
+          ~/godot/godot --headless --path . --export-release "Windows Desktop" construcao/pc/DarkFortDuel.exe
+          test -s construcao/pc/DarkFortDuel.exe && test -s construcao/pc/DarkFortDuel.pck
+          ls -la construcao/pc
+          cd instalador
+          makensis -V2 -DVERSAO=$n -DJOGO=../construcao/pc -DSAIDA=../construcao/DarkFortDuel-Instalar.exe instalador.nsi
+          cd ..
+          test -s construcao/DarkFortDuel-Instalar.exe
+          echo $n > construcao/site/versao_pc.txt
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: construcao/site
@@ -131,8 +153,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ultima-versao --yes --cleanup-tag || true
-          gh release create ultima-versao construcao/DarkFortDuel.apk --target "$(git rev-parse HEAD)" \
-            --title "Dark Fort Duel 0.${{ github.run_number }}" --notes "APK de teste para Android." --latest
+          gh release create ultima-versao construcao/DarkFortDuel.apk $(ls construcao/DarkFortDuel-Instalar.exe 2>/dev/null) --target "$(git rev-parse HEAD)" \
+            --title "Dark Fort Duel 0.${{ github.run_number }}" --notes "Windows: DarkFortDuel-Instalar.exe. Android: DarkFortDuel.apk (teste)." --latest
 
   publicar:
     needs: construir
