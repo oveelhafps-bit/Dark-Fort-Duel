@@ -167,7 +167,7 @@ func _enviar(lado: int, qual: int) -> bool:
 		return false
 	c.almas -= d.custo
 	c.envio_espera = D.ENVIO_ESPERA
-	campos[1 - lado].por_na_fila(d.tipo, d.quantos, 0.7, 1.5, modo != "guerra")
+	campos[1 - lado].por_na_fila(d.tipo, d.quantos + (D.LENDAS.estandarte.mais if c.lenda("estandarte") else 0), 0.7, 1.5, modo != "guerra", 1.0 + c.fj("estandarte"))
 	campos[1 - lado].eventos.append({"e": "invasao", "qual": qual, "p": campos[1 - lado].caminho[0]})
 	return true
 

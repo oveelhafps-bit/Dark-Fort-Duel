@@ -503,7 +503,8 @@ func _init() -> void:
 	confere("gravação vazia: o computador assume", s.vencedor == 1)
 	for ruim in ["", "{}", "[1]", "[[0]]", "[[0,9]]", "[[0,0,99,0]]", "[[0,0,1,7]]", "[[5,4],[1,4]]", "[[0,6,-1]]", "[[0,3,\"a\",2]]", "[[0,4,1]]", "[[0,1,1.0e999]]"]:
 		confere("recusa " + ruim, G.le(ruim, 0).is_empty())
-	confere("forja de fora é limitada", G.le_forja({"heroi": 999.0, "x": 5.0, "sino": "a"}) == {"arqueiros": 0, "braseiro": 0, "balista": 0, "obelisco": 0, "caldeirao": 0, "heroi": D.FORJA_MAX, "forte": 0, "cofre": 0})
+	var de_fora := G.le_forja({"heroi": 999.0, "x": 5.0, "sino": "a"})
+	confere("forja de fora é limitada", de_fora.size() == D.FORJA.size() - 1 and de_fora.heroi == D.FORJA_MAX and de_fora.values().filter(func(v): return v > 0).size() == 1)
 
 	print("REGRAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)

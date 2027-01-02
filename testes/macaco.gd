@@ -31,7 +31,7 @@ func _onde() -> Vector2:
 		"treino": l = [cena._r_dom(rng.randi_range(0, 2), rng.randi_range(0, 1)), cena.R_VOLTAR]
 		"herois": l = [cena._r_treinar(rng.randi_range(0, 2)), cena._r_heroi(0), cena._r_heroi(1), cena._r_heroi(2), cena._r_partir(), cena.R_VOLTAR]
 		"missoes": l = [cena._r_recebe(0), cena._r_recebe(1), cena.R_VOLTAR]
-		"forja": l = [cena._r_forja(rng.randi_range(0, 8)), cena._r_forja(rng.randi_range(0, 8)), cena.R_VOLTAR]
+		"forja": l = [cena._r_pagina(rng.randi_range(0, 1)), cena._r_forja(rng.randi_range(0, 8)), cena._r_forja(rng.randi_range(0, 8)), cena.R_VOLTAR]
 		"opcoes": l = [cena._r_volume(rng.randi_range(0, 2)), cena._r_grafico(rng.randi_range(0, 2)), cena._r_treme(), cena._r_apaga(), cena.R_VOLTAR, cena.R_VOLTAR]
 		"pausa": l = [cena._r_final(0), cena._r_final(0), cena._r_final(0), cena._r_final(1), cena._r_final(2)]
 		"fim": l = [cena._r_final(0), cena._r_final(1), cena._r_final(2)]

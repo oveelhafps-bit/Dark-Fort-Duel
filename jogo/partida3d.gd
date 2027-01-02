@@ -12,6 +12,12 @@ const TORRE := 1.24
 var outro = null
 var espada2 := 0.0
 var m_gente: ShaderMaterial
+## Os sombreadores ficam na memória de uma luta para a outra. Sem isto cada luta nova compilava todos de novo,
+## o que atrasa a entrada e derrubava o driver da NVIDIA no Windows.
+const _SOMBREADORES := [preload("res://jogo/boneco3d.gdshader"), preload("res://jogo/contorno3d.gdshader"), preload("res://jogo/chao3d.gdshader"),
+	preload("res://jogo/chama3d.gdshader"), preload("res://jogo/ceu.gdshader"), preload("res://jogo/brilho3d.gdshader"),
+	preload("res://jogo/fumaca3d.gdshader"), preload("res://jogo/sombra3d.gdshader")]
+
 var m_torre: ShaderMaterial
 var m_peca: ShaderMaterial
 var copias := {}
@@ -77,6 +83,8 @@ func _ready() -> void:
 	if chefe != "":
 		traz_chefe(chefe)
 	_copias("chama", malha_chama(), m_chama, 220, false)
+	_copias("coroa", B.malha("coroa_0", "_l"), m_gente, 24, true)
+	_copias("estaca", B.malha("estaca_0", "_l"), m_gente, 48, true)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	for par in [["mancha", 0, 520], ["anel", 1, 90], ["rastro", 2, 760], ["estrela", 3, 40]]:
@@ -555,6 +563,10 @@ func ouve(ev: Dictionary, lado := 0) -> void:
 		"tiro":
 			var d: Vector2 = ev.p - ev.de
 			giro_torre[ev.lugar] = atan2(d.x, d.y)
+			if ev.get("dourado", false):
+				_solta(lugar3(ev.p, 0.5), 16, Color(1.0, 0.78, 0.25, 2.2), 3.0, 3.6, 9.0, 0.10, 0.7)
+				_estrela(lugar3(ev.p, 0.7), 1.1, Color(1.0, 0.80, 0.30, 2.0))
+				_solta(lugar3(ev.de, _boca(ev.tipo, 1)), 8, Color(1.0, 0.8, 0.3, 2.0), 1.6, 2.2, 7.0, 0.08, 0.5)
 			# Clarão na boca da torre
 			var boca := lugar3(ev.de, _boca(ev.tipo, 1))
 			var cb: Color = COR_TIRO[ev.tipo] if ev.caminho < 0 else COR_CAMINHO[ev.tipo][ev.caminho]
@@ -802,8 +814,10 @@ func desenha(c, efeitos: Array, passo: float, recuos: Dictionary, marcado: int, 
 		_chama3(p, 0.5 * f)
 		_mancha(p + Vector3(0, 0.4, 0), 1.5, Color(1.0, 0.38, 0.1, 0.28 * f))
 		_poca(p, 2.3, Color(1.0, 0.36, 0.08, 0.6 * f))
+	_cerca(c)
 	_brasas(c)
 	if outro != null:
+		_cerca(outro)
 		_brasas(outro)
 	for ef in efeitos:
 		_efeito3(ef, c)
@@ -829,6 +843,20 @@ func _pedra_do_caminho(tipo: String, qual: int) -> Array:
 	return m_caminho[k]
 
 
+## Torre com o item no nível 10: o mesmo material de antes, com metal e quinas de ouro.
+func _banho_de_ouro(tipo: String, qual: int) -> Array:
+	var k := "ouro_" + tipo + str(qual)
+	if not m_caminho.has(k):
+		var de: Array = _pedra_do_caminho(tipo, qual) if qual >= 0 else [m_torre, m_peca]
+		var par := [de[0].duplicate(), de[1].duplicate()]
+		for m in par:
+			m.set_shader_parameter("ouro", 1.0)
+			m.set_shader_parameter("neve", 0.0)
+			m.next_pass = m_torre.next_pass
+		m_caminho[k] = par
+	return m_caminho[k]
+
+
 ## Chão em chamas do Braseiro de Brasas.
 func _brasas(c) -> void:
 	for l in c.brasas:
@@ -844,6 +872,26 @@ func _brasas(c) -> void:
 
 
 ## Estacas da Arqueira: saltam do chão, ficam e afundam quando o tempo acaba.
+## O Espinheiro da Forja: estacas dos dois lados do fim da estrada. Ardem quando tem monstro entre elas.
+func _cerca(c) -> void:
+	var n: int = c.forja.get("espinheiro", 0)
+	if n <= 0:
+		return
+	var fere: bool = c.inimigos.any(func(e): return not e.morto and e.pos.distance_to(c.forte) <= D.ESPINHEIRO_RAIO)
+	for rota in c.estradas.size():
+		var fim: float = c.tamanho(rota)
+		for k in 4:
+			var aqui: Vector2 = c.ponto(fim - 62.0 - k * 27.0, rota)
+			var vai: Vector2 = (c.ponto(fim - 52.0 - k * 27.0, rota) - aqui).normalized()
+			for s in [-1.0, 1.0]:
+				var b := lugar3(aqui + vai.orthogonal() * s * 36.0)
+				var dentro := lugar3(aqui) - b
+				var alto := 1.35 + 0.05 * n
+				_poe("estaca", Transform3D(Basis(Vector3.UP, atan2(-dentro.z, dentro.x)).scaled(Vector3.ONE * alto), b), Color.WHITE, Color(0, 0, 0, 0))
+				if fere:
+					_mancha(b + Vector3(0, 0.9, 0) + dentro * 0.5, 0.5, Color(1.0, 0.35, 0.10, 0.75 + 0.2 * sin(t * 12.0 + k * 2.0 + s)))
+
+
 func _espinhos(p: Vector3, m: Dictionary) -> void:
 	var sai := minf((D.HEROIS.arqueira.espinhos.dura - m.t) * 6.0, 1.0) * minf(m.t * 2.0, 1.0)
 	var r: float = m.raio / 50.0
@@ -874,7 +922,8 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		var p := lugar3(M.lugares[i])
 		var qual := "" if tr == null else "%s_%d" % [tr.tipo, tr.nivel]
 		var pe: MeshInstance3D = pecas_no[i]
-		var chave := qual if tr == null else "%s/%d" % [qual, tr.caminho]
+		var rica: bool = tr != null and (c if i < c.torres.size() else outro).lenda(tr.tipo)
+		var chave := qual if tr == null else "%s/%d/%s" % [qual, tr.caminho, rica]
 		if chave != torre_qual[i]:
 			torre_qual[i] = chave
 			torres_no[i].visible = tr != null
@@ -883,6 +932,10 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 			if tr != null and tr.caminho >= 0:
 				coluna[i] = 1.0 if nasce[i] < 1.0 or t > 0.5 else 0.0
 				var par := _pedra_do_caminho(tr.tipo, tr.caminho)
+				torres_no[i].material_override = par[0]
+				pe.material_override = par[1]
+			if rica:
+				var par := _banho_de_ouro(tr.tipo, tr.caminho)
 				torres_no[i].material_override = par[0]
 				pe.material_override = par[1]
 			if tr != null:
@@ -908,6 +961,9 @@ func _torres(c, recuos: Dictionary, marcado: int, dt: float) -> void:
 		pe.position = p + Vector3(0, B.encaixe(tr.tipo, tr.nivel) * sobe * TORRE, 0)
 		if outro != null and i >= c.torres.size():
 			_anel(p + Vector3(0, 0.02, 0), 0.92, Color(0.75, 0.30, 1.0, 1.0))
+		if rica and not apagada:
+			_anel(p + Vector3(0, 0.025, 0), 0.86, Color(1.0, 0.74, 0.22, 0.9 + 0.2 * sin(t * 2.0 + i)))
+			_poe("coroa", Transform3D(Basis(Vector3.UP, t * 0.8 + i).scaled(Vector3.ONE * 1.15 * nasce[i]), p + Vector3(0, _boca(tr.tipo, tr.nivel) + {"sino": 2.1, "braseiro": 1.5, "obelisco": 1.35}.get(tr.tipo, 0.95) + 0.06 * sin(t * 2.0 + i), 0)), Color.WHITE, Color(0, 0, 0, 0))
 		if c.furia > 0.0 and i < c.torres.size() and not apagada:
 			# Prece da Fúria: a torre inteira em brasa
 			var fu: float = minf(c.furia, 1.0)
@@ -1791,6 +1847,9 @@ func _efeito3(ef: Dictionary, c) -> void:
 			for i in 8:
 				var a := TAU * i / 8.0
 				_mancha(p + Vector3(cos(a) * 1.0 * sqrt(k), 0.2 + 0.4 * k, sin(a) * 1.0 * sqrt(k)), 0.4, Color(0.75, 0.68, 0.66, 0.55 * (1.0 - k)))
+		"brilho_ouro":
+			_mancha(p + Vector3(0, 0.5, 0), 1.0, Color(1.0, 0.75, 0.25, 1.3 * (1.0 - k)))
+			_anel(p, 0.9 * k, Color(1.0, 0.75, 0.25, 1.6 * (1.0 - k)))
 		"ergue":
 			_mancha(p + Vector3(0, 0.5, 0), 1.1, Color(0.3, 1.0, 0.55, 1.2 * (1.0 - k)))
 			_anel(p, 0.8 * k, Color(0.3, 1.0, 0.55, 1.2 * (1.0 - k)))

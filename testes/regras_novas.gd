@@ -32,6 +32,8 @@ func _init() -> void:
 	_guerra()
 	_guardado()
 	_semfim()
+	_arsenal()
+	_dourada()
 	print("NOVAS: %d certos, %d erros" % [certos, erros])
 	quit(1 if erros > 0 else 0)
 
@@ -417,3 +419,210 @@ func _desafio() -> void:
 		ids["%s %d %s" % [x.regra.id, x.mapa, x.heroi]] = true
 	confere("210 dias sem repetir a combinação", ids.size() == 210)
 
+
+func _campo_forja(f: Dictionary, heroi := "guardiao") -> Campo:
+	var c := Campo.new(0)
+	c.poe_forja(f)
+	c.poe_heroi(heroi)
+	c.onda = 5
+	return c
+
+
+## A segunda página da Forja: cada item faz o que diz, e sem ele nada muda.
+func _arsenal() -> void:
+	confere("dezoito itens, nove por página", D.FORJA.size() == 18 and D.FORJA_PAGINA == 9)
+	confere("a lista dos novos bate com a Forja", D.FORJA.slice(9).map(func(i): return i.id) == D.NOVOS)
+	var zero := _campo_forja({})
+	for i in D.NOVOS:
+		confere("sem nível, %s não muda nada" % i, zero.fj(i) == 0.0)
+	var t := Campo.Torre.new()
+	t.tipo = "arqueiros"
+	confere("Olho de Águia", is_equal_approx(_campo_forja({"alcance": 10}).alcance_de(t), zero.alcance_de(t) * 1.15))
+	var g := _campo_forja({"grimorio": 10})
+	confere("Grimório", is_equal_approx(g.golpe_espera(), zero.golpe_espera() * 0.7) and is_equal_approx(g.muralha_espera(), zero.muralha_espera() * 0.7))
+	confere("Ceifador", zero.almas == 0 and _campo_forja({"ceifador": 4}).almas == 12)
+	var volta := []
+	for c in [zero, _campo_forja({"folego": 10})]:
+		c.heroi.vida = 0.0
+		c.anda(D.PASSO)
+		volta.append(c.heroi.volta)
+	confere("Fôlego", is_equal_approx(volta[1], volta[0] * 0.5))
+	# Dez mortes de 4 de ouro: os centavos também contam
+	var ouro := []
+	for c in [_campo_forja({}), _campo_forja({"saque": 5})]:
+		var antes: int = c.ouro
+		for k in 10:
+			c.ferir(c.nascer("esqueleto", false), 99999.0, true)
+		ouro.append(c.ouro - antes)
+	confere("Saque (%d e %d)" % ouro, absi(ouro[1] - int(ouro[0] * 1.15)) <= 1 and ouro[1] > ouro[0])
+	var dano := []
+	for c in [_campo_forja({}), _campo_forja({"matareis": 10})]:
+		for tipo in ["rei", "esqueleto"]:
+			var e = c.nascer(tipo, false)
+			e.vida = 1000.0
+			c.ferir(e, 10.0, true)
+			dano.append(1000.0 - e.vida)
+	confere("Mata-Reis só vale em rei", is_equal_approx(dano[2], dano[0] * 1.4) and is_equal_approx(dano[3], dano[1]))
+	var tiros := []
+	for c in [_campo_forja({}), _campo_forja({"engrenagem": 10})]:
+		c.ouro = 999
+		c.construir(0, "arqueiros")
+		var n := 0
+		var e = c.nascer("esqueleto", false)
+		e.vida_max = 1.0e9
+		e.vida = e.vida_max
+		c.heroi.volta = 9999.0
+		for k in int(40.0 / D.PASSO):
+			e.pos = c.lugares[0]
+			e.antes = e.pos
+			c._torres_atiram(D.PASSO)
+			n += c.eventos.filter(func(ev): return ev.e == "tiro").size()
+			c.eventos.clear()
+		tiros.append(n)
+	confere("Engrenagens (%d e %d tiros)" % tiros, tiros[1] > tiros[0] * 1.15 and tiros[1] < tiros[0] * 1.26)
+	var vidas := []
+	for f in [{}, {"estandarte": 10}]:
+		var d := Duelo.new(0)
+		d.campos[0].poe_forja(f)
+		d.onda = 1
+		d.campos[0].almas = 500
+		confere("manda a tropa", d.manda(0, {"o": "enviar", "qual": D.CARTAS[0][0]}))
+		d.campos[1].tempo += 3.0
+		d.campos[1].anda(D.PASSO)
+		vidas.append(d.campos[1].inimigos[0].vida_max)
+	confere("Estandarte", is_equal_approx(vidas[1], vidas[0] * 1.6))
+	var perto := []
+	for c in [_campo_forja({}), _campo_forja({"espinheiro": 10})]:
+		for prog in [c.total - 60.0, 50.0]:
+			var e = c.nascer("cavaleiro", false, prog)
+			c._anda_inimigos(D.PASSO)
+			perto.append(e.vida_max - e.vida)
+	confere("Espinheiro fere só perto do castelo", perto[0] == 0.0 and perto[1] == 0.0 and perto[2] > 0.0 and perto[3] == 0.0)
+	confere("item novo pesa menos no rei, e os dois pesam", D.evolucao({"alcance": 1}, 1, false) > 0.0 and D.evolucao({"alcance": 1}, 1, false) < D.evolucao({"sino": 1}, 1, false))
+	var antes_ := -1.0
+	for n in 91:
+		var v := {}
+		for k in n:
+			v[D.NOVOS[k % 9]] = v.get(D.NOVOS[k % 9], 0) + 1
+		var e := D.evolucao(v, 1, false)
+		confere_calado(e > antes_)
+		antes_ = e
+	var cheio := D.rival_do_duelo(400, 600.0)
+	confere("rival com a Forja toda não passa do máximo", cheio.forja.values().max() <= D.FORJA_MAX)
+	var p := Progresso.new()
+	p.cinzas = 40
+	confere("compra com cinzas", p.forjar("espinheiro") and p.nivel("espinheiro") == 1 and p.cinzas == 0)
+
+
+## Forja Dourada: cada item no nível 10 faz o que a carta diz, e no nível 9 ainda não.
+func _dourada() -> void:
+	confere("todo item tem um poder dourado", D.FORJA.all(func(i): return D.LENDAS.has(i.id) and D.LENDAS[i.id].dica.length() <= 19) and D.LENDAS.size() == 18)
+	for i in D.FORJA:
+		confere_calado(not _campo_forja({i.id: 9}).lenda(i.id) and _campo_forja({i.id: 10}).lenda(i.id))
+	# Torres: o quinto tiro é diferente dos outros; no nível 9 são todos iguais
+	for tipo in D.ORDEM_TORRES:
+		var tira := []
+		for n in [9, 10]:
+			var c := _campo_forja({tipo: n})
+			c.ouro = 999
+			c.construir(0, tipo)
+			c.heroi.volta = 9999.0
+			var todos := []
+			for k in 6:
+				# Um no centro, um perto e um mais longe
+				var e = c.nascer("esqueleto", false)
+				e.vida_max = 1.0e9
+				e.vida = e.vida_max
+				e.pos = c.lugares[0] + Vector2(20 + k * 14, 0)
+				todos.append(e)
+			var danos := []
+			while danos.size() < 10:
+				var antes := 0.0
+				for e in todos:
+					e.parado = 0.0
+					e.folga = 0.0
+					e.vida = e.vida_max
+				c.eventos.clear()
+				c._torres_atiram(D.PASSO)
+				if c.eventos.any(func(ev): return ev.e == "tiro"):
+					for e in todos:
+						antes += e.vida_max - e.vida + (1.0e6 if e.parado > 0.0 else 0.0)
+					danos.append(snappedf(antes, 1.0))
+			tira.append(danos)
+		var nove: Array = tira[0]
+		var dez: Array = tira[1]
+		confere("%s: nível 9 tem tiros iguais" % tipo, nove.all(func(x): return absf(x - nove[0]) <= 2.0))
+		confere("%s: só o quinto e o décimo são dourados %s" % [tipo, dez], range(10).all(func(k): return (dez[k] > dez[0] * 1.3) == (k in [4, 9])))
+	var h := _campo_forja({"heroi": 10})
+	h.heroi.vida = 0.0
+	h.anda(D.PASSO)
+	confere("herói renasce na hora", h.heroi.volta <= 0.0 and h.heroi.vida > 0.0)
+	h.heroi.vida = 0.0
+	h.anda(D.PASSO)
+	confere("mas só uma vez", h.heroi.volta > 0.0)
+	var f := _campo_forja({"forte": 10})
+	for vez in 2:
+		f.chama = 1
+		f.heroi.volta = 9999.0
+		f.nascer("esqueleto", false, f.total - 0.1)
+		for k in 30:
+			f.anda(D.PASSO)
+		confere("Última Chama %d" % vez, f.chama == (D.LENDAS.forte.chama if vez == 0 else 0))
+	var o := _campo_forja({"cofre": 10, "engrenagem": 10})
+	var antes_o := o.ouro
+	o.onda = 6
+	o._onda_vista = 5
+	o.anda(D.PASSO)
+	o.anda(D.PASSO)
+	confere("ouro e fúria uma vez por onda", o.ouro == antes_o + 12 and o.furia > 4.5)
+	var g := _campo_forja({"grimorio": 10})
+	var esperas := []
+	for k in 6:
+		g.heroi.golpe = 0.0
+		g.golpe()
+		esperas.append(g.heroi.golpe <= 1.0)
+	confere("terceira magia volta na hora", esperas == [false, false, true, false, false, true])
+	var v := _campo_forja({"folego": 10})
+	v.heroi.volta = 0.01
+	var perto = v.nascer("esqueleto", false, v.total - 90.0)
+	var longe = v.nascer("esqueleto", false, 30.0)
+	v._heroi(D.PASSO)
+	confere("volta congelando só quem está perto", perto.parado > 0.0 and longe.parado == 0.0)
+	var s := _campo_forja({"saque": 10, "ceifador": 10})
+	var almas_zero := _campo_forja({})
+	var pago := []
+	var almas_s: int = s.almas
+	for k in 10:
+		var tinha := s.ouro
+		s.ferir(s.nascer("esqueleto", false), 99999.0, true)
+		almas_zero.ferir(almas_zero.nascer("esqueleto", false), 99999.0, true)
+		pago.append(s.ouro - tinha)
+	confere("décima morte paga mais %s" % [pago], pago[9] >= pago[0] * 4 and pago.slice(0, 9).max() <= pago[0] + 1)
+	confere("décima morte dá almas", s.almas - almas_s == almas_zero.almas + 3)
+	var quantos := []
+	for n in [9, 10]:
+		var d := Duelo.new(0)
+		d.campos[0].poe_forja({"estandarte": n})
+		d.onda = 1
+		d.campos[0].almas = 500
+		d.manda(0, {"o": "enviar", "qual": D.CARTAS[0][0]})
+		quantos.append(d.campos[1].fila.size())
+	confere("envio leva um a mais", quantos[1] == quantos[0] + 1)
+	var m := _campo_forja({"matareis": 10})
+	var dano := []
+	for vida in [1000.0, 400.0]:
+		var r = m.nascer("rei", false)
+		r.vida_max = 1000.0
+		r.vida = vida
+		m.ferir(r, 10.0, true)
+		dano.append(vida - r.vida)
+	confere("rei ferido sofre mais", is_equal_approx(dano[1], dano[0] * 1.25))
+	var andou := []
+	for n in [9, 10]:
+		var c := _campo_forja({"espinheiro": n})
+		c.heroi.volta = 9999.0
+		var e = c.nascer("cavaleiro", false, c.total - 80.0)
+		c._anda_inimigos(D.PASSO)
+		andou.append(e.prog - c.total + 80.0)
+	confere("espinhos seguram", is_equal_approx(andou[1], andou[0] * 0.75))
+	confere("poder dourado também faz o rei crescer", D.evolucao({"sino": 10}, 1, false) >= D.evolucao({"sino": 9}, 1, false) + 1.0 + D.LENDA_PESO - 0.01)

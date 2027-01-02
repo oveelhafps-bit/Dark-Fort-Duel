@@ -1,6 +1,6 @@
 extends "res://testes/poses.gd"
 ## Fotografa os dez rivais em pessoa, cinco por foto, de frente e de costas.
-## Rodar: godot --path . --position 6000,6000 -s res://testes/rivais.gd -- C:/pasta
+## Rodar: godot --path . --position 6000,6000 -s res://testes/rivais.gd -- C:/pasta [perto]   (perto = só o rosto e o peito)
 
 
 func _roda() -> void:
@@ -37,16 +37,25 @@ func _roda() -> void:
 	cam.position = Vector3(0, 1.6, 7.6)
 	cam.look_at(Vector3(0, 0.66, 0))
 	var mat := B.material()
-	for volta in [0, 1]:
+	var perto: bool = "perto" in OS.get_cmdline_user_args()
+	if perto:
+		cam.position = Vector3(0, 1.25, 5.2)
+		cam.look_at(Vector3(0, 1.02, 0))
+		cam.fov = 12
+	for volta in ([0] if perto else [0, 1]):
 		for q in 2:
 			var g := Node3D.new()
 			v.add_child(g)
 			for i in 5:
 				var b := B.monta(B.RIVAIS[q * 5 + i], mat, 0.8, 0.3)
-				b.position.x = (i - 2) * 1.12
-				b.rotation.y = 0.4 + volta * PI
+				b.position.x = (i - 2) * (0.42 if perto else 1.12)
+				b.rotation.y = (0.15 if perto else 0.4) + volta * PI
+				if perto:
+					for k in range(1, b.get_child_count()):
+						b.get_child(k).visible = k == 1
+				b.get_child(0).visible = not perto
 				g.add_child(b)
-			await _foto(v, pasta.path_join("rivais_%d_%d.png" % [volta, q]))
+			await _foto(v, pasta.path_join(("perto_%d_%d.png" if perto else "rivais_%d_%d.png") % [volta, q]))
 			g.queue_free()
 			await process_frame
 	print("RIVAIS prontos")

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cg7im6xq8w4du"
-path="res://.godot/imported/muralha.png-b7437c7d355d19f8a38c65908d757278.ctex"
+uid="uid://dtv4vfjbjr3qn"
+path="res://.godot/imported/carta_alcance.jpg-4f041f6fb7f4f6214ea39126fba961bd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/muralha.png"
-dest_files=["res://.godot/imported/muralha.png-b7437c7d355d19f8a38c65908d757278.ctex"]
+source_file="res://arte/menu/carta_alcance.jpg"
+dest_files=["res://.godot/imported/carta_alcance.jpg-4f041f6fb7f4f6214ea39126fba961bd.ctex"]
 
 [params]
 

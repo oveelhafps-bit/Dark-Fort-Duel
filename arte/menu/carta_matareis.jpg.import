@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dk8rprf7l68gi"
-path="res://.godot/imported/golpe.png-03c8bb023fd18f7a58be194fc1001ab7.ctex"
+uid="uid://8hs15eo2hqye"
+path="res://.godot/imported/carta_matareis.jpg-4aa0cdf84049c8e998c6862750a9c8bd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/menu/golpe.png"
-dest_files=["res://.godot/imported/golpe.png-03c8bb023fd18f7a58be194fc1001ab7.ctex"]
+source_file="res://arte/menu/carta_matareis.jpg"
+dest_files=["res://.godot/imported/carta_matareis.jpg-4aa0cdf84049c8e998c6862750a9c8bd.ctex"]
 
 [params]
 

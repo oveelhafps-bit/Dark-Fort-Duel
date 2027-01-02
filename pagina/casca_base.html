@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #f2e6d0; background: #08060b; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+
+/* Carregando: pintura, brasão, barra de brasa e a porcentagem */
+#carga { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: #08060b; font-family: Georgia, "Times New Roman", serif; text-align: center; transition: opacity .55s ease-out; -webkit-user-select: none; user-select: none; }
+#carga.sai { opacity: 0; pointer-events: none; }
+#carga .fundo { position: absolute; inset: -4%; background: url(@FUNDO@) 50% 60% / cover; animation: anda 26s ease-in-out infinite alternate; }
+#carga .sombra { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, rgba(8,5,10,.30) 0%, rgba(8,5,10,.52) 55%, rgba(8,5,10,.90) 100%), linear-gradient(transparent 45%, rgba(8,5,10,.92) 92%); }
+@keyframes anda { from { transform: scale(1) translateX(-1%); } to { transform: scale(1.07) translateX(1.2%); } }
+#carga .meio { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1vh max(20px, env(safe-area-inset-left)) 2vh; box-sizing: border-box; }
+#carga .brasao { height: min(50vh, 62vw); width: auto; filter: drop-shadow(0 6px 22px rgba(0,0,0,.85)); animation: respira 3.4s ease-in-out infinite; }
+@keyframes respira { 50% { transform: scale(1.018); } }
+#conta { display: flex; align-items: flex-end; justify-content: center; height: 13vh; min-height: 46px; max-height: 92px; margin-top: 1.2vh; }
+#conta i { display: block; height: 100%; aspect-ratio: @LARG@ / @ALTO@; background: url(@NUMEROS@) 0 0 / 1100% 100%; margin: 0 -1.15vh; }
+#barra { position: relative; width: min(560px, 68vw); height: 20px; margin-top: 1.1vh; border-radius: 11px; background: linear-gradient(#0d0a10, #1d1620); box-shadow: 0 0 0 2px #0a070b, 0 0 0 4px #6d5436, 0 0 0 5px #1a120c, 0 5px 16px rgba(0,0,0,.8), inset 0 3px 7px #000; }
+#barra:before, #barra:after { content: ""; position: absolute; top: 50%; width: 17px; height: 17px; margin-top: -8.5px; transform: rotate(45deg); background: linear-gradient(135deg, #d9a75a, #6b4a22); box-shadow: 0 0 0 2px #1a120c, 0 0 9px rgba(255,120,30,.55); z-index: 2; }
+#barra:before { left: -12px; } #barra:after { right: -12px; }
+#trilho { position: absolute; inset: 3px; border-radius: 8px; overflow: hidden; }
+#cheio { overflow: hidden; position: absolute; inset: 0; border-radius: 8px; transform: translateX(-100%); transition: transform .28s ease-out; background: linear-gradient(#ffdf86 0%, #ff9a2c 34%, #e24d10 72%, #8f2208 100%); box-shadow: 0 0 16px rgba(255,120,30,.9); }
+#cheio:before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgba(255,244,190,.34) 0 9px, transparent 9px 30px); width: 200%; animation: corre 1.5s linear infinite; }
+#cheio:after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 26px; background: linear-gradient(90deg, transparent, #fff7d6); }
+@keyframes corre { to { transform: translateX(33.1px); } }
+#passo { margin-top: 1.7vh; font-size: clamp(13px, 3.5vh, 19px); color: #f0cf96; letter-spacing: .3px; text-shadow: 0 2px 5px #000; min-height: 1.3em; }
+#dica { margin-top: .7vh; font-size: clamp(13px, 3.3vh, 18px); font-style: italic; color: #d6c8b4; text-shadow: 0 2px 5px #000; min-height: 2.5em; max-width: 86vw; transition: opacity .35s; }
+#carga.erro #conta, #carga.erro #barra { display: none; }
+#carga.erro #passo { font-size: 18px; max-width: 80vw; }
+#denovo { display: none; margin-top: 14px; padding: 11px 30px; font: bold 18px Georgia, serif; color: #fff3d8; background: linear-gradient(#b5441b, #6d200c); border: 2px solid #e0a352; border-radius: 12px; }
+#carga.erro #denovo { display: block; }
+.faisca { position: absolute; bottom: -8px; width: 4px; height: 4px; border-radius: 50%; background: #ffb04a; box-shadow: 0 0 8px 2px rgba(255,110,20,.75); opacity: 0; animation: sobe linear infinite; }
+@keyframes sobe { 0% { transform: translate(0, 0) scale(1); opacity: 0; } 12% { opacity: .95; } 60% { opacity: .7; } 100% { transform: translate(6vw, -78vh) scale(.25); opacity: 0; } }
+@media (orientation: portrait) { #carga .brasao { height: auto; width: 74vw; } #carga .fundo { background-position: 20% 50%; } }
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">Este navegador não abre o jogo.</canvas>
+		<noscript>O jogo precisa de JavaScript ligado.</noscript>
+		<div id="carga">
+			<div class="fundo"></div><div class="sombra"></div>
+			<div class="meio">
+				<img class="brasao" src="@BRASAO@" alt="Dark Fort Duel">
+				<div id="conta"></div>
+				<div id="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="trilho"><div id="cheio"></div></div></div>
+				<div id="passo">Abrindo os portões</div>
+				<div id="dica"></div>
+				<button id="denovo" onclick="location.reload()">Tentar de novo</button>
+			</div>
+		</div>
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const e = (id) => document.getElementById(id);
+	const carga = e('carga'), conta = e('conta'), cheio = e('cheio'), barra = e('barra'), passo = e('passo'), dica = e('dica');
+	// Baixar vale até 88%; o resto é o jogo acordando no aparelho. A porcentagem nunca anda para trás.
+	const BAIXOU = 88;
+	let alvo = 0, mostra = -1, atual = 0, acabou = false, falhou = false;
+
+	function escreve(n) {
+		if (n === mostra) return;
+		mostra = n;
+		const s = String(n).split('').map(Number).concat(10);
+		while (conta.children.length < s.length) conta.appendChild(document.createElement('i'));
+		while (conta.children.length > s.length) conta.lastChild.remove();
+		s.forEach((v, i) => { conta.children[i].style.backgroundPosition = (v * 10) + '% 0'; });
+		cheio.style.transform = 'translateX(' + (n - 100) + '%)';
+		barra.setAttribute('aria-valuenow', n);
+	}
+	escreve(0);
+	const relogio = setInterval(() => {
+		if (falhou) return;
+		atual = Math.max(atual, atual + (alvo - atual) * .28);
+		if (alvo - atual < .6) atual = Math.max(atual, alvo);
+		escreve(Math.min(100, Math.floor(atual)));
+		if (acabou && mostra >= 100) {
+			clearInterval(relogio); clearInterval(troca);
+			carga.classList.add('sai');
+			setTimeout(() => carga.remove(), 650);
+		}
+	}, 50);
+
+	const DICAS = [
+		'O Sino Maldito deixa os monstros lentos. Combine com o Braseiro.',
+		'Corvos voam: só Arqueiros, Balista e Obelisco acertam.',
+		'Cavaleiro tem armadura grossa. Use Balista ou Caldeirão.',
+		'Derrube a Bruxa primeiro: ela cura os outros.',
+		'Guarde a magia do herói para a hora em que o rei entrar em campo.',
+		'Gaste as almas: mandar monstros aperta o castelo do rival.',
+		'O Inchado estoura quando morre. Tire o herói de perto.',
+		'Melhorar uma torre boa costuma valer mais do que erguer outra fraca.'
+	];
+	let qual = Math.floor(Math.random() * DICAS.length);
+	dica.textContent = DICAS[qual];
+	const troca = setInterval(() => {
+		dica.style.opacity = 0;
+		setTimeout(() => { qual = (qual + 1) % DICAS.length; dica.textContent = DICAS[qual]; dica.style.opacity = 1; }, 360);
+	}, 5200);
+	for (let i = 0; i < 16; i++) {
+		const f = document.createElement('div');
+		f.className = 'faisca';
+		f.style.cssText = 'left:' + (i * 6.3 + Math.random() * 5) + '%;animation-duration:' + (4.5 + Math.random() * 5) + 's;animation-delay:-' + (Math.random() * 9) + 's';
+		carga.insertBefore(f, carga.children[2]);
+	}
+
+	function falha(err) {
+		console.error(err);
+		falhou = true;
+		clearInterval(relogio); clearInterval(troca);
+		dica.textContent = '';
+		passo.textContent = err;
+		carga.classList.add('erro');
+	}
+	function acorda() {
+		// Sem conta de quanto falta: sobe devagar até 99 e espera o jogo dizer que o menu está na tela
+		passo.textContent = 'Acendendo as tochas';
+		const anda = setInterval(() => { if (acabou || falhou) clearInterval(anda); else alvo = Math.min(99, alvo + Math.max(.12, (99 - alvo) * .045)); }, 100);
+	}
+	// O jogo chama quando o menu já está desenhado
+	window.dfdPronto = function () { alvo = 100; acabou = true; };
+
+	const falta = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (falta.length !== 0) {
+		falha('Este navegador não consegue abrir o jogo. Atualize o aparelho ou tente pelo Safari ou Chrome.');
+		return;
+	}
+	let acordando = false;
+	engine.startGame({
+		'onProgress': function (foi, total) {
+			if (!(foi > 0 && total > 0)) return;
+			const p = Math.min(1, foi / total);
+			alvo = Math.max(alvo, p * BAIXOU);
+			if (p >= 1) { if (!acordando) { acordando = true; acorda(); } return; }
+			passo.textContent = 'Baixando o jogo: ' + Math.round(foi / 1048576) + ' de ' + Math.round(total / 1048576) + ' MB';
+		},
+	}).then(() => {
+		if (!acordando) { acordando = true; alvo = Math.max(alvo, BAIXOU); acorda(); }
+		setTimeout(window.dfdPronto, 15000); // se o aviso não vier, não prende ninguém aqui
+	}, () => falha('O jogo não carregou. Confira a internet e tente de novo.'));
+}());
+		</script>
+	</body>
+</html>

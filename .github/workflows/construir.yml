@@ -96,6 +96,8 @@ jobs:
           sed -i "0,/<head>/{/<head>/r pagina/atualiza.html
           }" construcao/site/index.html
           grep -q "cache: \"no-store\"" construcao/site/index.html
+          # A tela de carregando (pagina/casca.html) tem de sair preenchida
+          grep -q "dfdPronto" construcao/site/index.html && ! grep -q "\$GODOT" construcao/site/index.html
           touch construcao/site/.nojekyll
           ls -la construcao/site
 

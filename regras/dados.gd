@@ -417,8 +417,50 @@ const FORJA := [
 	{"id": "heroi", "nome": "Herói", "dica": "+6% vida e dano"},
 	{"id": "forte", "nome": "Forte", "dica": "+1 de chama"},
 	{"id": "cofre", "nome": "Cofre", "dica": "+8 ouro no início"},
+	# Segunda página. "vale" é quanto cada nível soma
+	{"id": "alcance", "nome": "Olho de Águia", "dica": "+1,5% de alcance", "vale": 0.015},
+	{"id": "engrenagem", "nome": "Engrenagens", "dica": "+2% de ritmo", "vale": 0.02},
+	{"id": "grimorio", "nome": "Grimório", "dica": "Magias 3% antes", "vale": 0.03},
+	{"id": "folego", "nome": "Fôlego", "dica": "Volta 5% antes", "vale": 0.05},
+	{"id": "saque", "nome": "Saque", "dica": "+3% ouro por morte", "vale": 0.03},
+	{"id": "ceifador", "nome": "Ceifador", "dica": "+3 almas no início", "vale": 3},
+	{"id": "estandarte", "nome": "Estandarte", "dica": "Tropa: +6% vida", "vale": 0.06},
+	{"id": "matareis", "nome": "Mata-Reis", "dica": "+4% dano em reis", "vale": 0.04},
+	{"id": "espinheiro", "nome": "Espinheiro", "dica": "Espinhos no portão", "vale": 2.5},
 ]
+## Os primeiros itens são os de sempre: os níveis do rival caem neles antes, como os reis foram medidos
+const FORJA_PAGINA := 9
+## Um nível da segunda página ajuda menos que um da primeira: também faz o rei crescer menos (medido com testes/roda_forja.sh)
+const FORJA_PESO_NOVO := 0.2
+const NOVOS := ["alcance", "engrenagem", "grimorio", "folego", "saque", "ceifador", "estandarte", "matareis", "espinheiro"]
+const ESPINHEIRO_RAIO := 150.0
 const FORJA_MAX := 10
+
+## Forja Dourada: o item no nível 10 ganha um poder. "dica" cabe na carta; "conta" é a explicação inteira.
+## As torres soltam um tiro dourado a cada LENDA_TIRO disparos.
+const LENDA_TIRO := 5
+## Quantos níveis comuns um poder dourado vale no crescimento do rei (medido com testes/roda_forja.sh)
+const LENDA_PESO := 4.0
+const LENDAS := {
+	"arqueiros": {"dica": "Chuva de flechas", "conta": "A cada 5 tiros, flechas caem em volta do alvo", "dano": 1.0, "raio": 75.0},
+	"braseiro": {"dica": "Fogo em dobro", "conta": "A cada 5 tiros, explosão maior e com o dobro do dano", "dano": 2.0, "raio": 1.4},
+	"sino": {"dica": "Badalada que para", "conta": "A cada 5 toques, os monstros em volta param", "para": 0.8},
+	"balista": {"dica": "Lança de ouro", "conta": "A cada 5 tiros, uma lança com o dobro do dano", "dano": 2.0},
+	"obelisco": {"dica": "Raio sem fim", "conta": "A cada 5 raios, um pula em mais 3 monstros sem perder força", "saltos": 3},
+	"caldeirao": {"dica": "Transborda", "conta": "A cada 5 tiros, a poça é maior e fere o triplo", "dano": 3.0, "raio": 1.4},
+	"heroi": {"dica": "Renasce na hora", "conta": "Na primeira vez que o herói cai, ele levanta na hora"},
+	"forte": {"dica": "Última chama", "conta": "Uma vez por partida, a chama que ia apagar volta com 3", "chama": 3, "para": 2.5, "dano": 0.5},
+	"cofre": {"dica": "+12 ouro por onda", "conta": "Cada onda que começa traz mais 12 de ouro", "ouro": 12},
+	"alcance": {"dica": "Mira de longe", "conta": "As torres ferem 15% mais quem está longe delas", "dano": 1.15, "longe": 0.6},
+	"engrenagem": {"dica": "Fúria a cada onda", "conta": "No começo de cada onda, as torres disparam por 5 segundos", "dura": 5.0},
+	"grimorio": {"dica": "Terceira é grátis", "conta": "A cada 3 magias, uma volta na hora", "cada": 3, "espera": 1.0},
+	"folego": {"dica": "Volta congelando", "conta": "O herói volta e para os monstros perto do castelo", "raio": 190.0, "para": 2.0},
+	"saque": {"dica": "Bolsa de ouro", "conta": "Cada décimo monstro morto paga 5 vezes mais ouro", "cada": 10, "ouro": 5.0},
+	"ceifador": {"dica": "Colheita de almas", "conta": "Cada décimo monstro morto dá mais 3 almas", "cada": 10, "almas": 3},
+	"estandarte": {"dica": "+1 em cada envio", "conta": "Cada tropa que você manda leva um monstro a mais", "mais": 1},
+	"matareis": {"dica": "Rei ferido: +25%", "conta": "Rei com menos de metade da vida sofre 25% a mais", "dano": 1.25},
+	"espinheiro": {"dica": "Espinhos seguram", "conta": "Quem passa pelos espinhos anda 25% mais devagar", "vel": 0.75},
+}
 const FORJA_PASSO := 0.06
 
 ## Relíquias: no começo destas ondas a partida para e cada um escolhe uma de três. Só na escada; no online ninguém tem.
@@ -481,7 +523,7 @@ const FURIAS := [
 const EVOLUI := {"nivel": 2.0, "build": 4.0, "dureza": 0.010, "pontos": 6.0, "torre": 0.002}
 ## Vida da tropa contra cada rei, sem evolução nenhuma: acertada com testes/roda_carreira.sh para cada um ser mais difícil que o anterior.
 const DUREZA_REI := [1.15, 1.35, 1.32, 1.24, 1.3, 1.45, 1.13, 1.2, 1.68, 1.3,
-	1.5, 1.35, 1.0, 1.2, 1.1, 1.5, 0.79, 0.65, 1.2, 1.22,
+	1.5, 1.35, 1.0, 1.2, 1.1, 1.34, 0.86, 0.75, 1.12, 1.22,
 	1.5, 0.9, 0.9, 1.3, 1.7, 1.6, 0.88, 0.65, 1.0, 1.5]
 ## Depois do trigésimo os reis voltam aos números da terceira volta, e cada duelo pesa isto a mais
 const DUREZA_ALEM := 1.03
@@ -536,6 +578,14 @@ static func chefe(mapa: int) -> String:
 	return ""
 
 
+## Quanto cada nível deste item soma
+static func forja_vale(id: String) -> float:
+	for f in FORJA:
+		if f.id == id:
+			return f.get("vale", FORJA_PASSO)
+	return 0.0
+
+
 static func forja_custo(nivel: int) -> int:
 	return int(round(40.0 * pow(1.32, nivel) / 5.0)) * 5
 
@@ -547,8 +597,17 @@ static func dureza_rei(n: int) -> float:
 ## Quanto quem joga já evoluiu: cada nível da forja vale 1.
 static func evolucao(forja: Dictionary, nivel: int, tem_build: bool) -> float:
 	var p := 0.0
+	var novos := 0.0
 	for f in forja:
-		p += forja[f]
+		if NOVOS.has(f):
+			novos += forja[f]
+		else:
+			p += forja[f]
+	# Juntos os itens novos se ajudam: o peso por nível sobe conforme eles se acumulam
+	p += FORJA_PESO_NOVO * novos * (1.0 + novos / 30.0)
+	# Juntos os poderes se ajudam, como os itens novos
+	var ouros := forja.values().count(FORJA_MAX)
+	p += LENDA_PESO * ouros * (1.0 + ouros / 14.0)
 	return p + (nivel - 1) * EVOLUI.nivel + (EVOLUI.build if tem_build else 0.0)
 
 
@@ -563,9 +622,10 @@ static func rival_do_duelo(n: int, evoluiu := -1.0) -> Dictionary:
 	var cresce := evoluiu >= 0.0
 	var pontos: int = e.forja + alem * 2 + int(maxf(evoluiu, 0.0) / EVOLUI.pontos)
 	for i in mini(pontos, FORJA.size() * FORJA_MAX):
-		var id: String = FORJA[i % FORJA.size()].id
+		var base := FORJA_PAGINA * FORJA_MAX
+		var id: String = FORJA[i % FORJA_PAGINA if i < base else FORJA_PAGINA + (i - base) % (FORJA.size() - FORJA_PAGINA)].id
 		forja[id] = forja.get(id, 0) + 1
-	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" " + "I".repeat(volta + 1) if volta in [1, 2] else (" %d" % (volta + 1) if volta > 2 else "")),
+	return {"mapa": mapa_do_duelo(n), "nome": NOMES_RIVAIS[(n - 1) % nomes] + (" %d" % (volta + 1) if volta > 0 else ""),
 		"pensa": maxf(e.pensa - alem * 0.2, 0.8), "ouro": minf(e.ouro + alem * 0.03, 1.2), "envia": minf(e.envia + alem * 0.05, 1.0),
 		"mira": minf(e.mira + alem * 0.05, 1.0), "forja": forja, "furia": cresce and n >= REI.de, "dureza": dureza_rei(n) * (1.0 + evoluiu * EVOLUI.dureza) if cresce else 1.0, "poder": PODERES[(n - 1) % nomes].id,
 		"chefe": RIVAIS_EM_CAMPO[(n - 1) % nomes], "tropa": TROPAS[(n - 1) % nomes]}

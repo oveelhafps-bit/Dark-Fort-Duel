@@ -28,6 +28,8 @@ uniform float roxo = 0.0;
 uniform float vento = 0.0;
 // Ouro Podre: o caldo verde que brilha vira ouro
 uniform float dourado = 0.0;
+// Forja Dourada: metal e quinas da torre viram ouro
+uniform float ouro = 0.0;
 varying float cima_local;
 // Veneno, fogo, gelo: a cor sobe dos pés e acende a beirada; o desenho do boneco continua aparecendo.
 // COLOR.a da cópia = 1 sem nada; abaixo disso, quanto do corpo está tomado (a cor vem em COLOR.rgb da cópia).
@@ -118,6 +120,12 @@ void fragment() {
 		cor = mix(cor, clara, gasta * mix(0.45, 0.8, metal));
 		rug = mix(rug, 0.22, gasta * metal);
 		cor *= 1.0 - 0.55 * smoothstep(0.08, 0.5, -quina);
+	}
+	if (ouro > 0.0) {
+		float pega = ouro * clamp(metal * 1.2 + smoothstep(0.02, 0.30, quina), 0.0, 1.0) * (1.0 - clamp(luz * 8.0, 0.0, 1.0));
+		float tom = dot(cor, vec3(0.3, 0.5, 0.2));
+		cor = mix(cor, vec3(1.0, 0.60, 0.13) * (0.30 + 1.5 * tom), pega * 0.9);
+		rug = mix(rug, 0.28, pega);
 	}
 	if (camada >= 8) {
 		float r = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);

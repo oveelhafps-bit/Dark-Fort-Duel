@@ -6,7 +6,8 @@ const GENTE = ["Lobo", "Corvo", "Urso", "Javali", "Falcão", "Cão", "Carrasco",
 	"Sentinela", "Vigia", "Andarilho", "Coveiro", "Sineiro", "Barão", "Conde", "Escudeiro", "Cavaleiro", "Bruxo", "Caçador", "Guardião", "Duque"];
 const LUGAR = ["das Cinzas", "do Brejo", "de Ferro", "do Norte", "sem Rosto", "da Noite", "das Brasas", "do Gelo", "da Torre",
 	"do Bosque", "da Neve", "do Trovão", "das Sombras", "do Sino", "da Chama", "de Pedra"];
-const FORJA = ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "heroi", "forte", "cofre"];
+const FORJA = ["arqueiros", "braseiro", "sino", "balista", "obelisco", "caldeirao", "heroi", "forte", "cofre",
+	"alcance", "engrenagem", "grimorio", "folego", "saque", "ceifador", "estandarte", "matareis", "espinheiro"];
 
 const MAPAS = 4;
 // Guerra online: as partidas dela usam versões de 1000 para cima e um mapa só

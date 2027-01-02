@@ -46,12 +46,12 @@ const PECAS := {
 	"heroi": ["braco2", "bracoe2", "corpo", "cabeca", "braco", "bracoe", "coxa", "canela"],
 }
 
-## Rivais que entram em pessoa: só carregam no duelo deles. As pernas de três são emprestadas
+## Rivais que entram em pessoa: só carregam no duelo deles. Só três andam com as próprias pernas; os outros têm saia
 const RIVAIS := ["escudeiro", "monge", "barao", "irmas", "carrasco", "rainha", "bispo", "senhor", "viuva", "afogado"]
 const CAJADO := ["monge", "rainha", "bispo", "senhor", "afogado"]
 ## "golpe" a partir daqui é o golpe especial do chefe (some 0 a 1,25)
 const GOLPE_CHEFE := 10.0
-const PERNAS := {"escudeiro": "esqueleto", "barao": "cavaleiro", "senhor": "cavaleiro"}
+const PERNAS := ["escudeiro", "barao", "senhor"]
 
 
 static func pecas(tipo: String) -> Array:
@@ -75,9 +75,6 @@ static var _malhas := {}
 
 ## jeito: "" na partida, "_p" de perto, "_l" leve para celular fraco
 static func malha(nome: String, jeito := "") -> Mesh:
-	var dono := nome.get_slice("_", 0)
-	if PERNAS.has(dono) and nome.get_slice("_", 1) in ["coxa", "canela"]:
-		nome = PERNAS[dono] + "_" + nome.get_slice("_", 1)
 	var n := nome + jeito
 	if not _malhas.has(n):
 		_malhas[n] = load(PASTA + n + ".res")
